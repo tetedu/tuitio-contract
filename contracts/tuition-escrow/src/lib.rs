@@ -459,6 +459,22 @@ impl TuitionEscrow {
         Ok(Self::load_term(&env, grant_id, term_index))
     }
 
+    /// Every term of a grant, in order, in one read.
+    ///
+    /// Terms that have never been attested are not stored (see
+    /// [`Self::load_term`]), so this synthesises them as `Pending` to return a
+    /// complete `terms_total`-long timeline. It saves a client — the backend
+    /// reconciler, or the grant-detail page — from issuing one call per term.
+    /// The position in the returned vector is the term index.
+    pub fn get_terms(env: Env, grant_id: u64) -> Result<Vec<Term>, EscrowError> {
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        let mut terms = Vec::new(&env);
+        for term_index in 0..grant.terms_total {
+            terms.push_back(Self::load_term(&env, grant_id, term_index));
+        }
+        Ok(terms)
+    }
+
     /// Amount still held in escrow for a grant.
     pub fn locked_amount(env: Env, grant_id: u64) -> Result<i128, EscrowError> {
         let grant = Self::get_grant_or_err(&env, grant_id)?;
