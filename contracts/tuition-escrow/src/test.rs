@@ -640,6 +640,34 @@ fn unattested_terms_default_to_pending() {
     assert_eq!(term.release_after, 0);
 }
 
+#[test]
+fn get_terms_returns_the_full_timeline_in_order() {
+    let f = setup();
+    let grant_id = f.create();
+    // Settle the first term; the rest have never been stored.
+    f.attest_and_wait(grant_id, 0);
+    f.escrow.release_term(&grant_id, &0);
+
+    let terms = f.escrow.get_terms(&grant_id);
+    assert_eq!(terms.len(), TERMS);
+    // Position is the term index: the settled one first, then synthesised
+    // Pending defaults for the terms that were never written.
+    assert_eq!(terms.get(0).unwrap().status, TermStatus::Released);
+    for i in 1..TERMS {
+        let term = terms.get(i).unwrap();
+        assert_eq!(term.status, TermStatus::Pending);
+        assert_eq!(term.attested_at, 0);
+        assert_eq!(term.release_after, 0);
+    }
+}
+
+#[test]
+fn get_terms_reports_unknown_grant() {
+    let f = setup();
+    let err = f.escrow.try_get_terms(&999).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+}
+
 // ----- authorisation --------------------------------------------------------
 
 #[test]
