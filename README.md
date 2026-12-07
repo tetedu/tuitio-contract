@@ -53,6 +53,30 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
   is attested or disputed — the sponsor cannot pull funds out from under an
   open claim.
 
+## Verify in 3 minutes
+
+No toolchain required — confirm the contracts are real and live on testnet:
+
+1. **The escrow is deployed and holding state.** Open its on-chain record as
+   JSON, no JavaScript needed —
+   [api.stellar.expert/escrow](https://api.stellar.expert/explorer/testnet/contract/CDPGTHO2O7LTURTJF7L7ZZZTZCXPNABAPGVRDMBYIJ737R6O3DOPWJ34).
+   The `CDPG…` address resolves to a real contract with creation and
+   invocation history.
+2. **The registry it depends on is live too** —
+   [api.stellar.expert/registry](https://api.stellar.expert/explorer/testnet/contract/CCTZVSPMIYEA4X2Z6UP5IPIO2HBIZWHLV37OUDBV32YUCP64JNIPBCPO).
+   The escrow stores this `CCTZ…` address at initialization and cross-calls it
+   on every grant creation.
+3. **Query it live** (Stellar CLI 27+, no key needed to read):
+
+   ```bash
+   stellar contract invoke --id CCTZVSPMIYEA4X2Z6UP5IPIO2HBIZWHLV37OUDBV32YUCP64JNIPBCPO \
+     --source-account <your-key> --network testnet -- count
+   ```
+
+   returns the number of registered institutions straight from the contract.
+
+The full build-and-test path is under [Quick start](#quick-start).
+
 ## Deployed on testnet
 
 | Contract | Address |
