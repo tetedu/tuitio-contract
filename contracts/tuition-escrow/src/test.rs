@@ -865,3 +865,101 @@ fn sweep_is_idempotent_once_settled() {
     assert_eq!(f.escrow.sweep(&vec![&f.env, grant_id]), 0);
     assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
 }
+
+// ----- settleable preview ----------------------------------------------------
+
+#[test]
+fn settleable_returns_only_the_grants_past_their_window() {
+    let f = setup();
+    let due = f.create();
+    let fresh = f.create();
+    f.escrow.attest_term(&due, &0);
+    f.advance(WINDOW + 1);
+    // Attested after the clock moved, so this one is still disputable.
+    f.escrow.attest_term(&fresh, &0);
+
+    let queue = f.escrow.settleable(&vec![&f.env, due, fresh]);
+
+    assert_eq!(
+        queue.len(),
+        1,
+        "only the grant past its window is settleable"
+    );
+    assert_eq!(queue.get(0).unwrap(), due);
+    // A preview moves no money and does not settle anything.
+    assert_eq!(f.escrow.get_term(&due, &0).status, TermStatus::Attested);
+    assert_eq!(f.token.balance(&f.school_payout), 0);
+}
+
+#[test]
+fn settleable_skips_unknown_cancelled_and_unattested_grants() {
+    let f = setup();
+    let due = f.create();
+    let unattested = f.create();
+    let cancelled = f.create();
+    f.escrow.attest_term(&due, &0);
+    f.advance(WINDOW + 1);
+    f.escrow.cancel_grant(&cancelled);
+
+    // 999 does not exist at all.
+    let queue = f
+        .escrow
+        .settleable(&vec![&f.env, due, unattested, cancelled, 999]);
+
+    assert_eq!(queue.len(), 1);
+    assert_eq!(queue.get(0).unwrap(), due);
+}
+
+/// A term the registry would refuse to pay out is not in fact settleable, so it
+/// must not appear in the queue — the same suspension guard `sweep` applies.
+#[test]
+fn settleable_excludes_a_suspended_institution() {
+    let f = setup();
+    let blocked = f.create();
+    f.escrow.attest_term(&blocked, &0);
+    f.advance(WINDOW + 1);
+
+    assert_eq!(
+        f.escrow.settleable(&vec![&f.env, blocked]).len(),
+        1,
+        "due while the school is in good standing"
+    );
+
+    f.registry.suspend(&f.institution);
+
+    assert_eq!(
+        f.escrow.settleable(&vec![&f.env, blocked]).len(),
+        0,
+        "suspended school drops out of the settlement queue"
+    );
+}
+
+/// The whole point of the view: whatever it returns can be handed straight to
+/// `sweep` and every entry settles, with none skipped.
+#[test]
+fn settleable_output_feeds_sweep_with_no_skips() {
+    let f = setup();
+    let due = f.create();
+    let fresh = f.create();
+    f.escrow.attest_term(&due, &0);
+    f.advance(WINDOW + 1);
+    f.escrow.attest_term(&fresh, &0);
+
+    let queue = f.escrow.settleable(&vec![&f.env, due, fresh]);
+    let released = f.escrow.sweep(&queue);
+
+    assert_eq!(released, queue.len(), "every queued grant settles");
+    assert_eq!(released, 1);
+    assert_eq!(f.escrow.get_term(&due, &0).status, TermStatus::Released);
+}
+
+#[test]
+fn settleable_rejects_an_oversized_batch() {
+    let f = setup();
+    let mut ids = soroban_sdk::Vec::new(&f.env);
+    for i in 0..=MAX_SWEEP as u64 {
+        ids.push_back(i);
+    }
+    let err = f.escrow.try_settleable(&ids).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::BatchTooLarge);
+}

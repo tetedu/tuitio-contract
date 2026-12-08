@@ -48,7 +48,10 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
 - **Release is permissionless** once the window closes, so nobody can stall an
   owed payment by withholding a signature. `sweep` settles a batch of due
   grants in one transaction; entries that are not due — or whose institution
-  has since been suspended — are skipped rather than failing the batch.
+  has since been suspended — are skipped rather than failing the batch. The
+  read-only `settleable` view applies the identical eligibility test, so a
+  keeper can pre-filter a batch down to the grants that will actually settle
+  before paying for a `sweep`.
 - **Cancellation** refunds every unsettled term, and is refused while a term
   is attested or disputed — the sponsor cannot pull funds out from under an
   open claim.
