@@ -475,6 +475,54 @@ impl TuitionEscrow {
         Ok(terms)
     }
 
+    /// Filters `grant_ids` down to those whose current term would release right
+    /// now, applying exactly the eligibility rules [`Self::sweep`] uses: the
+    /// grant is active, its current term is attested, its dispute window has
+    /// elapsed, and its institution still resolves a payout address (a suspended
+    /// or deregistered one traps, so its term is not in fact settleable).
+    ///
+    /// A keeper calls this read-only to build the smallest `sweep` batch that
+    /// does real work, instead of paying for a `sweep` whose entries mostly get
+    /// skipped. Membership and order follow the input; unknown and ineligible
+    /// ids are dropped. The same `MAX_SWEEP` cap applies, so whatever this
+    /// returns can be handed straight back to `sweep` in one call.
+    pub fn settleable(env: Env, grant_ids: Vec<u64>) -> Result<Vec<u64>, EscrowError> {
+        let config = Self::config(&env)?;
+        if grant_ids.len() > MAX_SWEEP {
+            return Err(EscrowError::BatchTooLarge);
+        }
+
+        let now = env.ledger().timestamp();
+        let registry = RegistryClient::new(&env, &config.registry);
+        let mut due = Vec::new(&env);
+
+        for grant_id in grant_ids.iter() {
+            let grant = match Self::get_grant_or_err(&env, grant_id) {
+                Ok(g) => g,
+                Err(_) => continue,
+            };
+            if grant.status != GrantStatus::Active {
+                continue;
+            }
+            let term_index = grant.next_term;
+            if term_index >= grant.terms_total {
+                continue;
+            }
+            let term = Self::load_term(&env, grant_id, term_index);
+            if term.status != TermStatus::Attested || now < term.release_after {
+                continue;
+            }
+            // Mirror sweep's suspension guard: a trapping payout means this term
+            // cannot actually settle, so it does not belong in the queue.
+            if !matches!(registry.try_payout_of(&grant.institution), Ok(Ok(_))) {
+                continue;
+            }
+            due.push_back(grant_id);
+        }
+
+        Ok(due)
+    }
+
     /// Amount still held in escrow for a grant.
     pub fn locked_amount(env: Env, grant_id: u64) -> Result<i128, EscrowError> {
         let grant = Self::get_grant_or_err(&env, grant_id)?;
