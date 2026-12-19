@@ -56,6 +56,51 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
   is attested or disputed — the sponsor cannot pull funds out from under an
   open claim.
 
+## Term lifecycle sequence
+
+The diagram below walks through one term and highlights which party must
+authorise each transition.
+
+```mermaid
+sequenceDiagram
+    participant S as Sponsor
+    participant I as Institution
+    participant E as Tuition escrow
+    participant A as Escrow admin
+    participant R as Institution registry
+
+    S->>E: create_grant (sponsor auth) funds term_amount * terms_total
+    E->>R: payout_of(institution) rejects when suspended
+    E-->>S: grant Active, term 0 Pending
+    I->>E: attest_term (institution auth, no funds move)
+    E-->>I: term Attested, dispute window opens until release_after
+
+    alt Sponsor disputes before release_after
+        S->>E: dispute_term (sponsor auth)
+        E-->>S: term Disputed
+        A->>E: resolve_dispute (escrow admin auth)
+        alt Institution payout
+            E->>I: transfer term_amount
+            E-->>A: term Released, grant advances
+        else Sponsor refund
+            E->>S: refund term_amount
+            E-->>A: term Refunded, grant advances
+        end
+    else Release after the dispute window
+        S->>E: release_term (permissionless once now >= release_after)
+        E->>I: transfer term_amount via registered payout
+        E-->>S: term Released, grant advances
+    end
+
+    Note over S,E: sweep settles a batch of eligible grants; settleable previews eligibility and registry suspension skips payout
+    alt Sponsor cancels while current term is Pending
+        S->>E: cancel_grant (sponsor auth)
+        E->>S: refund term_amount * remaining_terms
+        E-->>S: grant Cancelled
+    end
+    Note over S,E: The grant becomes Completed when its final term settles
+```
+
 ## Verify in 3 minutes
 
 No toolchain required — confirm the contracts are real and live on testnet:
