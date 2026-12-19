@@ -30,11 +30,16 @@ pub struct Institution {
     pub registered_at: u64,
 }
 
+/// Contract version reported by [`crate::InstitutionRegistry::version`].
+pub const CONTRACT_VERSION: &str = "0.1.0";
+
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
     /// Registry administrator address.
     Admin,
+    /// Semver version stored at initialization so it survives upgrades.
+    Version,
     /// Address invited to take over administration, pending its acceptance.
     PendingAdmin,
     /// Institution record, keyed by the institution's controlling address.

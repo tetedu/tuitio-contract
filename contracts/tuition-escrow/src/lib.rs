@@ -35,12 +35,14 @@ mod types;
 mod property_test;
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod version_test;
 
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
-pub use types::{Config, DataKey, Grant, GrantStatus, Term, TermStatus};
+pub use types::{Config, DataKey, Grant, GrantStatus, Term, TermStatus, CONTRACT_VERSION};
 
-use soroban_sdk::{contract, contractimpl, token, Address, Env, Vec};
+use soroban_sdk::{contract, contractimpl, token, Address, Env, String, Vec};
 
 const DAY_IN_LEDGERS: u32 = 17_280;
 const INSTANCE_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
@@ -85,6 +87,9 @@ impl TuitionEscrow {
             },
         );
         env.storage().instance().set(&DataKey::NextGrantId, &0u64);
+        env.storage()
+            .instance()
+            .set(&DataKey::Version, &String::from_str(&env, CONTRACT_VERSION));
         Self::bump_instance(&env);
 
         events::EscrowInitialized {
@@ -537,6 +542,14 @@ impl TuitionEscrow {
 
     pub fn get_config(env: Env) -> Result<Config, EscrowError> {
         Self::config(&env)
+    }
+
+    /// Semver version of the escrow contract stored at initialization.
+    pub fn version(env: Env) -> Result<String, EscrowError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::Version)
+            .ok_or(EscrowError::NotInitialized)
     }
 
     pub fn next_grant_id(env: Env) -> u64 {

@@ -18,9 +18,13 @@ mod types;
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod version_test;
 
 pub use errors::RegistryError;
-pub use types::{DataKey, Institution, InstitutionStatus, COUNTRY_LEN, MAX_NAME_LEN, MAX_PAGE};
+pub use types::{
+    DataKey, Institution, InstitutionStatus, CONTRACT_VERSION, COUNTRY_LEN, MAX_NAME_LEN, MAX_PAGE,
+};
 
 use soroban_sdk::{contract, contractimpl, Address, Env, String, Vec};
 
@@ -46,6 +50,9 @@ impl InstitutionRegistry {
         }
         env.storage().instance().set(&DataKey::Admin, &admin);
         env.storage().instance().set(&DataKey::Count, &0u32);
+        env.storage()
+            .instance()
+            .set(&DataKey::Version, &String::from_str(&env, CONTRACT_VERSION));
         env.storage()
             .instance()
             .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL_EXTEND);
@@ -317,6 +324,14 @@ impl InstitutionRegistry {
     /// or `None` when no handover is in flight.
     pub fn pending_admin(env: Env) -> Option<Address> {
         env.storage().instance().get(&DataKey::PendingAdmin)
+    }
+
+    /// Semver version of the registry contract stored at initialization.
+    pub fn version(env: Env) -> Result<String, RegistryError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::Version)
+            .ok_or(RegistryError::NotInitialized)
     }
 
     // ----- internal helpers -------------------------------------------------

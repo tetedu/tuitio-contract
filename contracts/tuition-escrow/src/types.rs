@@ -81,10 +81,15 @@ pub struct Term {
     pub release_after: u64,
 }
 
+/// Contract version reported by [`crate::TuitionEscrow::version`].
+pub const CONTRACT_VERSION: &str = "0.1.0";
+
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
     Config,
+    /// Semver version stored at initialization so it survives upgrades.
+    Version,
     /// Next grant id to allocate.
     NextGrantId,
     /// Grant record by id.
