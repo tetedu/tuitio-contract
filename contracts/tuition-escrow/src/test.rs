@@ -963,3 +963,134 @@ fn settleable_rejects_an_oversized_batch() {
     let err = f.escrow.try_settleable(&ids).err().unwrap().unwrap();
     assert_eq!(err, EscrowError::BatchTooLarge);
 }
+
+// ----- boundary values ------------------------------------------------------
+
+#[test]
+fn zero_amount_grant_is_rejected_without_moving_funds() {
+    let f = setup();
+    let sponsor_before = f.token.balance(&f.sponsor);
+    let escrow_before = f.token.balance(&f.escrow.address);
+    let next_id_before = f.escrow.next_grant_id();
+
+    let err = f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &0,
+            &3,
+        )
+        .err()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(err, EscrowError::InvalidAmount);
+    assert_eq!(f.token.balance(&f.sponsor), sponsor_before);
+    assert_eq!(f.token.balance(&f.escrow.address), escrow_before);
+    assert_eq!(f.escrow.next_grant_id(), next_id_before);
+}
+
+#[test]
+fn single_term_grant_completes_on_its_only_release() {
+    let f = setup();
+    let payout_before = f.token.balance(&f.school_payout);
+    let grant_id = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &1,
+    );
+
+    assert_eq!(f.escrow.locked_amount(&grant_id), TERM_AMOUNT);
+    assert_eq!(f.escrow.get_grant(&grant_id).terms_total, 1);
+
+    f.escrow.attest_term(&grant_id, &0);
+    f.advance(WINDOW);
+    f.escrow.release_term(&grant_id, &0);
+
+    let grant = f.escrow.get_grant(&grant_id);
+    assert_eq!(grant.status, GrantStatus::Completed);
+    assert_eq!(grant.next_term, 1);
+    assert_eq!(
+        f.token.balance(&f.school_payout),
+        payout_before + TERM_AMOUNT
+    );
+    assert_eq!(f.token.balance(&f.escrow.address), 0);
+    assert_eq!(f.escrow.locked_amount(&grant_id), 0);
+}
+
+#[test]
+fn one_stroop_terms_release_exactly_one_stroop_each() {
+    let f = setup();
+    let amount = 1i128;
+    let terms = 3u32;
+    let payout_before = f.token.balance(&f.school_payout);
+    let grant_id = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &amount,
+        &terms,
+    );
+
+    for term in 0..terms {
+        f.escrow.attest_term(&grant_id, &term);
+        f.advance(WINDOW);
+        f.escrow.release_term(&grant_id, &term);
+        assert_eq!(
+            f.escrow.get_term(&grant_id, &term).status,
+            TermStatus::Released
+        );
+        assert_eq!(
+            f.token.balance(&f.school_payout),
+            payout_before + i128::from(term + 1)
+        );
+    }
+
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
+    assert_eq!(
+        f.token.balance(&f.school_payout),
+        payout_before + i128::from(terms)
+    );
+    assert_eq!(f.token.balance(&f.escrow.address), 0);
+    assert_eq!(f.escrow.locked_amount(&grant_id), 0);
+}
+
+#[test]
+fn identical_term_amounts_settle_their_own_share_each_term() {
+    let f = setup();
+    let amount = 1_234_567i128;
+    let terms = 3u32;
+    let total = amount * i128::from(terms);
+    let payout_before = f.token.balance(&f.school_payout);
+    let grant_id = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &amount,
+        &terms,
+    );
+
+    assert_eq!(f.escrow.locked_amount(&grant_id), total);
+
+    for term in 0..terms {
+        f.escrow.attest_term(&grant_id, &term);
+        f.advance(WINDOW + 1);
+        f.escrow.release_term(&grant_id, &term);
+
+        let settled = amount * i128::from(term + 1);
+        let grant = f.escrow.get_grant(&grant_id);
+        assert_eq!(grant.next_term, term + 1);
+        assert_eq!(f.token.balance(&f.school_payout), payout_before + settled);
+        assert_eq!(f.escrow.locked_amount(&grant_id), total - settled);
+    }
+
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
+}
