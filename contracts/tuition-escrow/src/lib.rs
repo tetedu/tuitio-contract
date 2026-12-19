@@ -549,10 +549,13 @@ impl TuitionEscrow {
     // ----- internal ---------------------------------------------------------
 
     fn config(env: &Env) -> Result<Config, EscrowError> {
-        env.storage()
+        let config: Config = env
+            .storage()
             .instance()
             .get(&DataKey::Config)
-            .ok_or(EscrowError::NotInitialized)
+            .ok_or(EscrowError::NotInitialized)?;
+        Self::bump_instance(env);
+        Ok(config)
     }
 
     fn require_active(grant: &Grant) -> Result<(), EscrowError> {
@@ -581,6 +584,7 @@ impl TuitionEscrow {
         env.storage()
             .persistent()
             .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Self::bump_instance(env);
         Ok(grant)
     }
 
@@ -593,16 +597,24 @@ impl TuitionEscrow {
     }
 
     /// Terms default to `Pending` rather than being written at creation, so a
-    /// 12-term grant costs one storage entry instead of thirteen.
+    /// 12-term grant costs one storage entry instead of thirteen. Stored
+    /// terms are extended on read, like grants, so periodic reads keep an
+    /// attested term alive across a multi-year grant.
     fn load_term(env: &Env, grant_id: u64, term_index: u32) -> Term {
-        env.storage()
-            .persistent()
-            .get(&DataKey::Term(grant_id, term_index))
-            .unwrap_or(Term {
+        let key = DataKey::Term(grant_id, term_index);
+        match env.storage().persistent().get(&key) {
+            Some(term) => {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+                term
+            }
+            None => Term {
                 status: TermStatus::Pending,
                 attested_at: 0,
                 release_after: 0,
-            })
+            },
+        }
     }
 
     fn put_term(env: &Env, grant_id: u64, term_index: u32, term: &Term) {
