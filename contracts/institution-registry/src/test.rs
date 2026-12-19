@@ -439,3 +439,131 @@ fn initialize_emits_a_genesis_event() {
         "initialize should publish exactly one genesis event"
     );
 }
+
+fn events_from(env: &Env, contract_id: &Address) -> usize {
+    env.events()
+        .all()
+        .filter_by_contract(contract_id)
+        .events()
+        .len()
+}
+
+#[test]
+fn full_state_machine_walk_emits_one_event_per_transition() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let admin = Address::generate(&env);
+    let id = env.register(InstitutionRegistry, ());
+    let client = InstitutionRegistryClient::new(&env, &id);
+    client.initialize(&admin);
+    assert_eq!(events_from(&env, &id), 1);
+
+    let school = Address::generate(&env);
+    let payout = Address::generate(&env);
+    client.register(
+        &school,
+        &payout,
+        &String::from_str(&env, "State Machine College"),
+        &String::from_str(&env, "RW"),
+    );
+
+    assert_eq!(events_from(&env, &id), 1);
+    assert_eq!(
+        client.get_institution(&school).status,
+        InstitutionStatus::Pending
+    );
+    assert!(!client.is_verified(&school));
+    assert_eq!(
+        client.try_payout_of(&school).err().unwrap().unwrap(),
+        RegistryError::InvalidStatus
+    );
+
+    client.verify(&school);
+    assert_eq!(events_from(&env, &id), 1);
+    assert_eq!(
+        client.get_institution(&school).status,
+        InstitutionStatus::Verified
+    );
+    assert!(client.is_verified(&school));
+    assert_eq!(client.payout_of(&school), payout);
+
+    client.suspend(&school);
+    assert_eq!(events_from(&env, &id), 1);
+    assert_eq!(
+        client.get_institution(&school).status,
+        InstitutionStatus::Suspended
+    );
+    assert!(!client.is_verified(&school));
+    assert_eq!(
+        client.try_payout_of(&school).err().unwrap().unwrap(),
+        RegistryError::InvalidStatus
+    );
+
+    client.verify(&school);
+    assert_eq!(events_from(&env, &id), 1);
+    assert_eq!(
+        client.get_institution(&school).status,
+        InstitutionStatus::Verified
+    );
+    assert!(client.is_verified(&school));
+    assert_eq!(client.payout_of(&school), payout);
+}
+
+#[test]
+fn invalid_transitions_leave_state_untouched_and_emit_nothing() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let admin = Address::generate(&env);
+    let id = env.register(InstitutionRegistry, ());
+    let client = InstitutionRegistryClient::new(&env, &id);
+    client.initialize(&admin);
+    let (school, payout) = register_school(&env, &client);
+    let pending = client.get_institution(&school);
+
+    // Pending -> Suspended is not a legal transition.
+    assert_eq!(
+        client.try_suspend(&school).err().unwrap().unwrap(),
+        RegistryError::InvalidStatus
+    );
+    assert_eq!(events_from(&env, &id), 0);
+    assert_eq!(
+        client.get_institution(&school).status,
+        InstitutionStatus::Pending
+    );
+
+    client.verify(&school);
+    assert_eq!(events_from(&env, &id), 1);
+    let verified = client.get_institution(&school);
+
+    // Verified -> Verified is rejected and leaves the record unchanged.
+    assert_eq!(
+        client.try_verify(&school).err().unwrap().unwrap(),
+        RegistryError::InvalidStatus
+    );
+    assert_eq!(events_from(&env, &id), 0);
+    assert_eq!(client.get_institution(&school).status, verified.status);
+
+    client.suspend(&school);
+    assert_eq!(events_from(&env, &id), 1);
+
+    // Suspended -> Suspended is rejected.
+    assert_eq!(
+        client.try_suspend(&school).err().unwrap().unwrap(),
+        RegistryError::InvalidStatus
+    );
+    assert_eq!(events_from(&env, &id), 0);
+    assert_eq!(
+        client.get_institution(&school).status,
+        InstitutionStatus::Suspended
+    );
+
+    // Re-verification restores payable status without losing the record.
+    client.verify(&school);
+    assert_eq!(events_from(&env, &id), 1);
+    let restored = client.get_institution(&school);
+    assert_eq!(restored.status, InstitutionStatus::Verified);
+    assert_eq!(restored.admin, school);
+    assert_eq!(restored.payout, payout);
+    assert_eq!(restored.registered_at, pending.registered_at);
+    assert_eq!(pending.status, InstitutionStatus::Pending);
+}
