@@ -327,6 +327,84 @@ fn count_tracks_registrations() {
     assert_eq!(client.count(), 3);
 }
 
+// ----- headline stats -------------------------------------------------------
+
+#[test]
+fn stats_start_at_zero() {
+    let (_env, client, _admin) = setup();
+    let stats = client.stats();
+    assert_eq!(stats.total_count, 0);
+    assert_eq!(stats.verified_count, 0);
+}
+
+#[test]
+fn stats_count_pending_separately_from_verified() {
+    let (env, client, _admin) = setup();
+    let pending = register_named(&env, &client, "Pending College", "RW");
+    let verified = register_named(&env, &client, "Verified Institute", "NG");
+    client.verify(&verified);
+
+    let stats = client.stats();
+    assert_eq!(stats.total_count, 2);
+    assert_eq!(stats.verified_count, 1);
+    assert!(!client.is_verified(&pending));
+}
+
+#[test]
+fn stats_decrement_when_verified_institution_is_suspended() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    client.verify(&school);
+    assert_eq!(client.stats().verified_count, 1);
+
+    client.suspend(&school);
+    let suspended = client.stats();
+    assert_eq!(suspended.total_count, 1);
+    assert_eq!(suspended.verified_count, 0);
+
+    // Reinstating the same institution increments the counter again without
+    // changing the total.
+    client.verify(&school);
+    let reinstated = client.stats();
+    assert_eq!(reinstated.total_count, 1);
+    assert_eq!(reinstated.verified_count, 1);
+}
+
+#[test]
+fn stats_ignore_rejected_verify_calls() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    client.verify(&school);
+
+    let err = client.try_verify(&school).err().unwrap().unwrap();
+    assert_eq!(err, RegistryError::InvalidStatus);
+    assert_eq!(client.stats().verified_count, 1);
+}
+
+#[test]
+fn stats_agree_with_count_and_verified_flags() {
+    let (env, client, _admin) = setup();
+    let first = register_named(&env, &client, "First", "RW");
+    let second = register_named(&env, &client, "Second", "RW");
+    let third = register_named(&env, &client, "Third", "RW");
+    let fourth = register_named(&env, &client, "Fourth", "RW");
+    client.verify(&first);
+    client.verify(&second);
+    client.verify(&third);
+    client.suspend(&second);
+    client.verify(&second);
+    client.suspend(&first);
+
+    let stats = client.stats();
+    assert_eq!(stats.total_count, client.count());
+    assert_eq!(stats.total_count, 4);
+    assert_eq!(stats.verified_count, 2);
+    assert!(!client.is_verified(&first));
+    assert!(client.is_verified(&second));
+    assert!(client.is_verified(&third));
+    assert!(!client.is_verified(&fourth));
+}
+
 // ----- paginated listing ----------------------------------------------------
 
 #[test]

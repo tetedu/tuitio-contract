@@ -41,9 +41,21 @@ pub enum DataKey {
     Institution(Address),
     /// Monotonic count of registered institutions.
     Count,
+    /// Current number of institutions in `Verified` status.
+    VerifiedCount,
     /// Institution address by registration position, so the registry can be
     /// walked without loading every record.
     InstitutionAt(u32),
+}
+
+/// Headline counters for the registry, returned by a single view call.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RegistryStats {
+    /// Number of institutions ever registered, matching `count`.
+    pub total_count: u32,
+    /// Number of institutions currently in `Verified` status.
+    pub verified_count: u32,
 }
 
 /// Maximum accepted length for the `name` field, in bytes.

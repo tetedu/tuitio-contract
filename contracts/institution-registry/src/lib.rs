@@ -20,7 +20,9 @@ mod types;
 mod test;
 
 pub use errors::RegistryError;
-pub use types::{DataKey, Institution, InstitutionStatus, COUNTRY_LEN, MAX_NAME_LEN, MAX_PAGE};
+pub use types::{
+    DataKey, Institution, InstitutionStatus, RegistryStats, COUNTRY_LEN, MAX_NAME_LEN, MAX_PAGE,
+};
 
 use soroban_sdk::{contract, contractimpl, Address, Env, String, Vec};
 
@@ -46,6 +48,7 @@ impl InstitutionRegistry {
         }
         env.storage().instance().set(&DataKey::Admin, &admin);
         env.storage().instance().set(&DataKey::Count, &0u32);
+        env.storage().instance().set(&DataKey::VerifiedCount, &0u32);
         env.storage()
             .instance()
             .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL_EXTEND);
@@ -128,6 +131,14 @@ impl InstitutionRegistry {
         }
         record.status = InstitutionStatus::Verified;
         Self::store(&env, &institution, &record);
+        let verified: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::VerifiedCount)
+            .unwrap_or(0);
+        env.storage()
+            .instance()
+            .set(&DataKey::VerifiedCount, &(verified.saturating_add(1)));
         events::InstitutionVerified {
             institution,
             verified_at: env.ledger().timestamp(),
@@ -148,6 +159,14 @@ impl InstitutionRegistry {
         }
         record.status = InstitutionStatus::Suspended;
         Self::store(&env, &institution, &record);
+        let verified: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::VerifiedCount)
+            .unwrap_or(0);
+        env.storage()
+            .instance()
+            .set(&DataKey::VerifiedCount, &verified.saturating_sub(1));
         events::InstitutionSuspended {
             institution,
             suspended_at: env.ledger().timestamp(),
@@ -303,6 +322,25 @@ impl InstitutionRegistry {
     /// Number of institutions ever registered, verified or not.
     pub fn count(env: Env) -> u32 {
         env.storage().instance().get(&DataKey::Count).unwrap_or(0)
+    }
+
+    /// Headline registry counters in one cheap read.
+    ///
+    /// `total_count` matches [`InstitutionRegistry::count`]; `verified_count`
+    /// counts institutions currently in `Verified` status. Pending and
+    /// suspended institutions count toward the total but not toward
+    /// `verified_count`.
+    pub fn stats(env: Env) -> RegistryStats {
+        let total_count: u32 = env.storage().instance().get(&DataKey::Count).unwrap_or(0);
+        let verified_count: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::VerifiedCount)
+            .unwrap_or(0);
+        RegistryStats {
+            total_count,
+            verified_count,
+        }
     }
 
     /// Current registry administrator.
