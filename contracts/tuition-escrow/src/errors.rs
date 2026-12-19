@@ -40,4 +40,6 @@ pub enum EscrowError {
     InvalidDisputeWindow = 17,
     /// More grants were passed to `sweep` than one transaction can settle.
     BatchTooLarge = 18,
+    /// The configured maximum batch size was zero or above the allowed ceiling.
+    InvalidBatchSize = 19,
 }

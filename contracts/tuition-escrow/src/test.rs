@@ -621,6 +621,7 @@ fn config_is_readable() {
     assert_eq!(config.admin, f.escrow_admin);
     assert_eq!(config.registry, f.registry.address);
     assert_eq!(config.dispute_window, WINDOW);
+    assert_eq!(config.max_batch_size, MAX_SWEEP);
 }
 
 #[test]
@@ -961,5 +962,86 @@ fn settleable_rejects_an_oversized_batch() {
         ids.push_back(i);
     }
     let err = f.escrow.try_settleable(&ids).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::BatchTooLarge);
+}
+
+#[test]
+fn batch_configuration_defaults_and_updates() {
+    let f = setup();
+    assert_eq!(f.escrow.get_max_batch_size(), MAX_SWEEP);
+    assert_eq!(f.escrow.get_config().max_batch_size, MAX_SWEEP);
+
+    f.escrow.set_max_batch_size(&2);
+    assert_eq!(f.escrow.get_max_batch_size(), 2);
+    assert_eq!(f.escrow.get_config().max_batch_size, 2);
+}
+
+#[test]
+fn batch_configuration_accepts_ceiling_and_rejects_out_of_range() {
+    let f = setup();
+
+    let err = f.escrow.try_set_max_batch_size(&0).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::InvalidBatchSize);
+
+    let err = f
+        .escrow
+        .try_set_max_batch_size(&(MAX_BATCH_SIZE_CEILING + 1))
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::InvalidBatchSize);
+
+    f.escrow.set_max_batch_size(&MAX_BATCH_SIZE_CEILING);
+    assert_eq!(f.escrow.get_max_batch_size(), MAX_BATCH_SIZE_CEILING);
+
+    f.escrow.set_max_batch_size(&1);
+    assert_eq!(f.escrow.get_max_batch_size(), 1);
+}
+
+#[test]
+#[should_panic]
+fn set_max_batch_size_requires_admin_signature() {
+    let f = setup();
+    f.env.set_auths(&[]);
+    f.escrow.set_max_batch_size(&5);
+}
+
+#[test]
+fn sweep_respects_the_configured_batch_limit() {
+    let f = setup();
+    f.escrow.set_max_batch_size(&2);
+
+    let first = f.create();
+    let second = f.create();
+    let third = f.create();
+    f.escrow.attest_term(&first, &0);
+    f.escrow.attest_term(&second, &0);
+    f.advance(WINDOW + 1);
+
+    let allowed = vec![&f.env, first, second];
+    assert_eq!(f.escrow.sweep(&allowed), 2);
+
+    let too_many = vec![&f.env, first, second, third];
+    let err = f.escrow.try_sweep(&too_many).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::BatchTooLarge);
+}
+
+#[test]
+fn settleable_respects_the_configured_batch_limit() {
+    let f = setup();
+    f.escrow.set_max_batch_size(&2);
+
+    let first = f.create();
+    let second = f.create();
+    let third = f.create();
+    f.escrow.attest_term(&first, &0);
+    f.escrow.attest_term(&second, &0);
+    f.advance(WINDOW + 1);
+
+    let allowed = vec![&f.env, first, second];
+    assert_eq!(f.escrow.settleable(&allowed), allowed);
+
+    let too_many = vec![&f.env, first, second, third];
+    let err = f.escrow.try_settleable(&too_many).err().unwrap().unwrap();
     assert_eq!(err, EscrowError::BatchTooLarge);
 }

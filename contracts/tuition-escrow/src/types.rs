@@ -42,6 +42,8 @@ pub struct Config {
     pub registry: Address,
     /// Seconds a sponsor has to dispute after an attestation.
     pub dispute_window: u64,
+    /// Maximum number of grants processed by a single batched call.
+    pub max_batch_size: u32,
 }
 
 /// A sponsor's commitment to fund one student at one institution.
