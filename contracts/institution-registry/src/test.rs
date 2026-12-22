@@ -3,7 +3,7 @@
 use super::*;
 use soroban_sdk::{
     testutils::Address as _, testutils::Events as _, testutils::MockAuth,
-    testutils::MockAuthInvoke, Env, String, Vec,
+    testutils::MockAuthInvoke, xdr, Env, Event, FromVal, IntoVal, String, Vec,
 };
 
 fn setup() -> (Env, InstitutionRegistryClient<'static>, Address) {
@@ -201,6 +201,186 @@ fn update_payout_rotates_address() {
     client.update_payout(&school, &new_payout);
 
     assert_eq!(client.payout_of(&school), new_payout);
+}
+
+// ----- payout rotation and custody events -----------------------------------
+
+fn assert_payout_updated_event(
+    env: &Env,
+    contract_id: &Address,
+    institution: &Address,
+    old_payout: &Address,
+    new_payout: &Address,
+) {
+    let events = env.events().all().filter_by_contract(contract_id);
+    assert_eq!(
+        events.events().len(),
+        1,
+        "expected exactly one payout_updated event"
+    );
+
+    let emitted = &events.events()[0];
+    let expected = events::PayoutUpdated {
+        institution: institution.clone(),
+        old_payout: old_payout.clone(),
+        new_payout: new_payout.clone(),
+    }
+    .to_xdr(env, contract_id);
+    assert_eq!(emitted, &expected);
+
+    // Also pin the raw XDR event schema consumed by the off-chain indexer
+    // (`payout_updated` topic, indexed `institution`, and `old_payout` /
+    // `new_payout` data map entries) so any wire-format drift fails here.
+    let xdr::ContractEventBody::V0(body) = &emitted.body;
+    assert_eq!(body.topics.len(), 2);
+    assert_eq!(
+        body.topics[0],
+        xdr::ScVal::Symbol("payout_updated".try_into().unwrap())
+    );
+    assert_eq!(
+        body.topics[1],
+        xdr::ScVal::from_val(env, &institution.to_val())
+    );
+
+    let xdr::ScVal::Map(Some(entries)) = &body.data else {
+        panic!("expected payout_updated data to be a non-empty ScMap");
+    };
+    assert_eq!(entries.len(), 2);
+
+    let find_field = |name: &str| -> &xdr::ScVal {
+        let key = xdr::ScVal::Symbol(name.try_into().unwrap());
+        &entries
+            .iter()
+            .find(|entry| entry.key == key)
+            .unwrap_or_else(|| panic!("missing `{name}` field in payout_updated event"))
+            .val
+    };
+    assert_eq!(
+        find_field("old_payout"),
+        &xdr::ScVal::from_val(env, &old_payout.to_val())
+    );
+    assert_eq!(
+        find_field("new_payout"),
+        &xdr::ScVal::from_val(env, &new_payout.to_val())
+    );
+}
+
+#[test]
+fn update_payout_emits_event_with_old_and_new_addresses() {
+    let (env, client, _admin) = setup();
+    let (school, old_payout) = register_school(&env, &client);
+    client.verify(&school);
+    let new_payout = Address::generate(&env);
+
+    client.update_payout(&school, &new_payout);
+
+    assert_payout_updated_event(&env, &client.address, &school, &old_payout, &new_payout);
+    assert_eq!(client.payout_of(&school), new_payout);
+}
+
+#[test]
+fn update_payout_tracks_consecutive_rotations() {
+    let (env, client, _admin) = setup();
+    let (school, first_payout) = register_school(&env, &client);
+    client.verify(&school);
+    let second_payout = Address::generate(&env);
+    let third_payout = Address::generate(&env);
+
+    client.update_payout(&school, &second_payout);
+    assert_payout_updated_event(
+        &env,
+        &client.address,
+        &school,
+        &first_payout,
+        &second_payout,
+    );
+
+    client.update_payout(&school, &third_payout);
+    assert_payout_updated_event(
+        &env,
+        &client.address,
+        &school,
+        &second_payout,
+        &third_payout,
+    );
+    assert_eq!(client.payout_of(&school), third_payout);
+}
+
+#[test]
+fn update_payout_emits_no_event_when_address_is_unchanged() {
+    let (env, client, _admin) = setup();
+    let (school, payout) = register_school(&env, &client);
+    client.verify(&school);
+
+    client.update_payout(&school, &payout);
+
+    assert_eq!(
+        env.events().all().events().len(),
+        0,
+        "unchanged payout rotation must not emit a custody-change event"
+    );
+    assert_eq!(client.payout_of(&school), payout);
+}
+
+#[test]
+fn update_payout_works_and_emits_event_for_pending_institution() {
+    let (env, client, _admin) = setup();
+    let (school, old_payout) = register_school(&env, &client);
+    let new_payout = Address::generate(&env);
+
+    client.update_payout(&school, &new_payout);
+
+    assert_payout_updated_event(&env, &client.address, &school, &old_payout, &new_payout);
+    assert_eq!(client.get_institution(&school).payout, new_payout);
+}
+
+#[test]
+fn update_payout_rejects_unknown_institution_and_emits_no_event() {
+    let (env, client, _admin) = setup();
+    let ghost = Address::generate(&env);
+    let new_payout = Address::generate(&env);
+
+    let err = client
+        .try_update_payout(&ghost, &new_payout)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, RegistryError::InstitutionNotFound);
+    assert_eq!(env.events().all().events().len(), 0);
+}
+
+#[test]
+fn update_payout_requires_institution_admin_auth() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let registry_admin = Address::generate(&env);
+    let id = env.register(InstitutionRegistry, ());
+    let client = InstitutionRegistryClient::new(&env, &id);
+    client.initialize(&registry_admin);
+    let (school, original_payout) = register_school(&env, &client);
+    client.verify(&school);
+    let new_payout = Address::generate(&env);
+
+    // Neither an unrelated address nor the registry admin may rotate a school's
+    // payout address — only the institution's own admin can, even for a no-op.
+    let intruder = Address::generate(&env);
+    for unauthorized in [&intruder, &registry_admin] {
+        for candidate in [&new_payout, &original_payout] {
+            env.mock_auths(&[MockAuth {
+                address: unauthorized,
+                invoke: &MockAuthInvoke {
+                    contract: &id,
+                    fn_name: "update_payout",
+                    args: (school.clone(), candidate.clone()).into_val(&env),
+                    sub_invokes: &[],
+                },
+            }]);
+            assert!(client.try_update_payout(&school, candidate).is_err());
+            assert_eq!(env.events().all().events().len(), 0);
+        }
+    }
+
+    assert_eq!(client.payout_of(&school), original_payout);
 }
 
 #[test]

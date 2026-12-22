@@ -37,6 +37,8 @@ pub struct InstitutionSuspended {
 }
 
 /// An institution rotated the address that receives tuition transfers.
+/// Carries both the previous and new payout addresses so indexers and auditors
+/// can track custody changes.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PayoutUpdated {

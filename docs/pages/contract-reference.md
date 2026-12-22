@@ -28,7 +28,9 @@ Emits `institution_suspended`.
 
 ### `update_payout(institution: Address, new_payout: Address) -> Result<(), Error>`
 Rotate the address that receives tuition. **Auth:** the institution's own
-admin address. Emits `payout_updated`.
+admin address. Emits `payout_updated` (topic `institution`, data fields
+`old_payout` and `new_payout`) when the payout address changes; passing the
+current payout address is a no-op and emits no event.
 
 ### `propose_admin(new_admin: Address) -> Result<(), Error>`
 Invite `new_admin` to take over registry administration. The role does not

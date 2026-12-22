@@ -158,6 +158,11 @@ impl InstitutionRegistry {
 
     /// Rotates the address that receives tuition transfers.
     ///
+    /// Emits [`events::PayoutUpdated`] carrying both the previous and new
+    /// payout addresses whenever the address actually changes. Passing the
+    /// current payout address is a no-op and emits no event so indexers and
+    /// auditors only observe real custody changes.
+    ///
     /// Authorises: the institution's own `admin` address.
     pub fn update_payout(
         env: Env,
@@ -166,12 +171,15 @@ impl InstitutionRegistry {
     ) -> Result<(), RegistryError> {
         let mut record = Self::load(&env, &institution)?;
         record.admin.require_auth();
-        let old = record.payout.clone();
+        if record.payout == new_payout {
+            return Ok(());
+        }
+        let old_payout = record.payout;
         record.payout = new_payout.clone();
         Self::store(&env, &institution, &record);
         events::PayoutUpdated {
             institution,
-            old_payout: old,
+            old_payout,
             new_payout,
         }
         .publish(&env);
