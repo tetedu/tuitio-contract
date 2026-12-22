@@ -41,10 +41,11 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
                      Disputed ──────────── admin ─────────────┘
 ```
 
-- **Attesting moves no money.** It starts a dispute window (7 days on
-  testnet). This is deliberate: the institution both attests and gets paid,
-  which is a real conflict of interest — the window plus sponsor dispute plus
-  registry suspension are what constrain it.
+- **Attesting moves no money.** It starts a dispute window (7 days by default
+  on testnet, or an optional per-grant override between 1 hour and 90 days).
+  This is deliberate: the institution both attests and gets paid, which is a
+  real conflict of interest — the window plus sponsor dispute plus registry
+  suspension are what constrain it.
 - **Release is permissionless** once the window closes, so nobody can stall an
   owed payment by withholding a signature. `sweep` settles a batch of due
   grants in one transaction; entries that are not due — or whose institution

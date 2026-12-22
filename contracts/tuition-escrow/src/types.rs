@@ -40,7 +40,8 @@ pub struct Config {
     pub admin: Address,
     /// `institution-registry` contract consulted for payee legitimacy.
     pub registry: Address,
-    /// Seconds a sponsor has to dispute after an attestation.
+    /// Default seconds a sponsor has to dispute after an attestation, used when
+    /// a grant does not specify a custom window.
     pub dispute_window: u64,
 }
 
@@ -68,6 +69,10 @@ pub struct Grant {
     pub next_term: u32,
     pub status: GrantStatus,
     pub created_at: u64,
+    /// Effective seconds a sponsor has to dispute an attestation for this
+    /// grant — either the per-grant override passed at creation or the
+    /// contract-wide default from [`Config`].
+    pub dispute_window: u64,
 }
 
 /// Per-term settlement state.
