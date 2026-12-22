@@ -14,8 +14,9 @@ Sets the registry admin. Callable once. **Auth:** none (deployment-time).
 
 ### `register(caller: Address, payout: Address, name: String, country: String) -> Result<(), Error>`
 Self-register as an institution, starting `Pending`. `name` is 1–128 bytes;
-`country` is exactly 2 bytes (ISO alpha-2). **Auth:** `caller`. Emits
-`institution_registered`.
+`country` is exactly 2 bytes (ISO alpha-2). Re-registering an existing address
+fails with `InstitutionExists`, so a `Verified` or `Suspended` record cannot be
+reset to `Pending`. **Auth:** `caller`. Emits `institution_registered`.
 
 ### `verify(institution: Address) -> Result<(), Error>`
 Promote a `Pending` or `Suspended` institution to `Verified`. **Auth:** registry

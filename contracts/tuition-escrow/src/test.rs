@@ -5,7 +5,7 @@
 use super::*;
 use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
 use soroban_sdk::{
-    testutils::{Address as _, Events as _, Ledger as _},
+    testutils::{storage::Persistent as _, Address as _, Events as _, Ledger as _},
     token, vec, Address, Env, String,
 };
 
@@ -567,6 +567,36 @@ fn cancel_is_refused_while_a_dispute_is_open() {
 }
 
 #[test]
+fn cancel_refund_equals_exactly_the_remaining_terms() {
+    for settled in 0..TERMS {
+        let f = setup();
+        let grant_id = f.create();
+        for term in 0..settled {
+            f.attest_and_wait(grant_id, term);
+            f.escrow.release_term(&grant_id, &term);
+        }
+        let remaining = TERMS - settled;
+        let sponsor_before = f.token.balance(&f.sponsor);
+
+        f.escrow.cancel_grant(&grant_id);
+
+        let expected_refund = TERM_AMOUNT * i128::from(remaining);
+        assert_eq!(
+            f.token.balance(&f.sponsor),
+            sponsor_before + expected_refund,
+            "settled {settled} of {TERMS}: refund must equal remaining terms"
+        );
+        assert_eq!(
+            f.token.balance(&f.escrow.address),
+            0,
+            "no tokens remain stranded after cancelling"
+        );
+        assert_eq!(f.escrow.locked_amount(&grant_id), 0);
+        assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
+    }
+}
+
+#[test]
 fn cancel_cannot_run_twice() {
     let f = setup();
     let grant_id = f.create();
@@ -864,6 +894,60 @@ fn sweep_is_idempotent_once_settled() {
     // Nothing is attested now, so a repeat sweep pays nothing more.
     assert_eq!(f.escrow.sweep(&vec![&f.env, grant_id]), 0);
     assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+}
+
+// ----- storage TTL ----------------------------------------------------------
+
+/// A multi-year grant must stay readable even when the ledger moves far past
+/// the entry and instance TTL windows, provided the entries are touched on
+/// the contract's `extend_ttl` cadence.
+#[test]
+fn grant_and_term_entries_survive_a_multi_year_grant() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0);
+
+    // Step just past the 90-day entry TTL minus the 30-day threshold, so each
+    // read finds the entries near expiry and extends them back to 90 days.
+    let step_ledgers = DAY_IN_LEDGERS * 61;
+    let step_seconds = 61 * 24 * 60 * 60;
+    let four_years = DAY_IN_LEDGERS * 365 * 4;
+    let mut elapsed: u32 = 0;
+
+    while elapsed < four_years {
+        f.env.ledger().with_mut(|l| {
+            l.sequence_number += step_ledgers;
+            l.timestamp += step_seconds;
+        });
+        elapsed += step_ledgers;
+
+        let grant = f.escrow.get_grant(&grant_id);
+        assert_eq!(grant.status, GrantStatus::Active);
+        let term = f.escrow.get_term(&grant_id, &0);
+        assert_eq!(term.status, TermStatus::Attested);
+
+        let (grant_ttl, term_ttl) = f.env.as_contract(&f.escrow.address, || {
+            (
+                f.env
+                    .storage()
+                    .persistent()
+                    .get_ttl(&DataKey::Grant(grant_id)),
+                f.env
+                    .storage()
+                    .persistent()
+                    .get_ttl(&DataKey::Term(grant_id, 0)),
+            )
+        });
+        assert_eq!(grant_ttl, ENTRY_TTL_EXTEND);
+        assert_eq!(term_ttl, ENTRY_TTL_EXTEND);
+    }
+
+    assert!(elapsed >= four_years);
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Active);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Attested
+    );
 }
 
 // ----- settleable preview ----------------------------------------------------

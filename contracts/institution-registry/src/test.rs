@@ -93,6 +93,61 @@ fn register_rejects_duplicate_address() {
 }
 
 #[test]
+fn re_register_cannot_reset_a_verified_institution() {
+    let (env, client, _admin) = setup();
+    let (school, payout) = register_school(&env, &client);
+    client.verify(&school);
+    let verified = client.get_institution(&school);
+
+    let err = client
+        .try_register(
+            &school,
+            &Address::generate(&env),
+            &String::from_str(&env, "Attempted Takeover"),
+            &String::from_str(&env, "NG"),
+        )
+        .err()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(err, RegistryError::InstitutionExists);
+    let after = client.get_institution(&school);
+    assert_eq!(after.status, InstitutionStatus::Verified);
+    assert_eq!(after.payout, payout);
+    assert_eq!(after.name, verified.name);
+    assert_eq!(after.registered_at, verified.registered_at);
+    assert_eq!(client.count(), 1);
+}
+
+#[test]
+fn re_register_cannot_reset_a_suspended_institution() {
+    let (env, client, _admin) = setup();
+    let (school, payout) = register_school(&env, &client);
+    client.verify(&school);
+    client.suspend(&school);
+    let suspended = client.get_institution(&school);
+
+    let err = client
+        .try_register(
+            &school,
+            &Address::generate(&env),
+            &String::from_str(&env, "Attempted Takeover"),
+            &String::from_str(&env, "NG"),
+        )
+        .err()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(err, RegistryError::InstitutionExists);
+    let after = client.get_institution(&school);
+    assert_eq!(after.status, InstitutionStatus::Suspended);
+    assert_eq!(after.payout, payout);
+    assert_eq!(after.name, suspended.name);
+    assert_eq!(after.registered_at, suspended.registered_at);
+    assert_eq!(client.count(), 1);
+}
+
+#[test]
 fn register_rejects_bad_metadata() {
     let (env, client, _admin) = setup();
     let school = Address::generate(&env);
