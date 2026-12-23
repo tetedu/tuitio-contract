@@ -135,6 +135,37 @@ the emitted event history. Emits `grant_pruned` once per removed grant.
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
 - `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`
 
+## Upgrades
+
+Both contracts can be upgraded in place, so a change to the interface does not
+need new contract IDs and does not orphan escrowed grants. Upgrades are
+admin-gated and delayed (option B in [issue #11](https://github.com/tetedu/tuitio-contract/issues/11)).
+
+### `propose_upgrade(new_wasm_hash: BytesN<32>) -> Result<(), Error>`
+Admin only. Records the hash and sets `executable_after` to now plus
+`UPGRADE_TIMELOCK_SECS` (7 days). A new proposal replaces the old one and
+restarts the clock. Emits `upgrade_proposed`.
+
+### `cancel_upgrade() -> Result<(), Error>`
+Admin only. Clears the pending proposal; `NoPendingUpgrade` if there is none.
+Emits `upgrade_cancelled`.
+
+### `apply_upgrade() -> Result<(), Error>`
+Admin only. Fails with `NoPendingUpgrade`, or `UpgradeTimelockActive` before
+`executable_after`. Otherwise replaces the contract code with the proposed hash
+and emits `upgraded` with that hash. Only code changes: grant records, the
+registry, and the tokens the escrow holds stay as they are.
+
+### `pending_upgrade() -> Option<PendingUpgrade>`
+Public. The pending hash and its earliest apply time.
+
+**If you are a sponsor and disagree with a pending upgrade:** you have at least
+seven days. Check `pending_upgrade()`, and if you object call `cancel_grant`
+to take back every term that has not been settled (a term already attested or
+disputed must be settled first). After the delay the admin can deploy any code,
+so the delay is a warning period and an exit, not a guarantee; the admin key's
+custody matters as much.
+
 ## Events
 
 Every state change emits a typed event (`registry_initialized`, `escrow_initialized`, `institution_registered`,
@@ -142,5 +173,6 @@ Every state change emits a typed event (`registry_initialized`, `escrow_initiali
 `dispute_resolved`, `term_refunded`, `grant_cancelled`, `grant_completed`,
 `grant_pruned`,
 `institution_verified`, `institution_suspended`, `payout_updated`,
-`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`). The indexer decodes these to build the read model; field
+`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`,
+`upgrade_proposed`, `upgrade_cancelled`, `upgraded`). The indexer decodes these to build the read model; field
 names in events are a public interface for downstream consumers.
