@@ -179,7 +179,9 @@ import sys
 
 text = open(sys.argv[1], encoding="utf-8").read()
 match = re.search(r'name = "soroban-sdk"\nversion = "([^"]+)"', text)
-print(match.group(1) if match else "unknown")
+if match is None:
+    raise SystemExit("error: could not read the soroban-sdk version from Cargo.lock")
+print(match.group(1))
 PY
 )"
 
