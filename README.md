@@ -114,9 +114,20 @@ Requires Rust 1.96+ with the `wasm32v1-none` target and the Stellar CLI 27+.
 
 ```bash
 cargo test                  # unit + property tests, both contracts
+./scripts/coverage.sh       # coverage gate, needs cargo-llvm-cov
 stellar contract build      # wasm artifacts into target/
 SOURCE=my-key ./scripts/deploy_testnet.sh   # deploy + initialize, in order
 ```
+
+Every contract error, the condition that raises it, and the recommended client
+handling are tabulated in the
+[error reference](docs/pages/contract-reference.md#error-reference).
+
+Releases are tag-driven: pushing `vMAJOR.MINOR.PATCH` publishes optimized WASM,
+the contract spec JSON and a changelog. See the
+[releasing guide](docs/pages/releasing.md). Critical properties are recorded as
+machine-readable [invariants](docs/pages/invariants.md) with markers at their
+enforcement points.
 
 The registry deploys **before** the escrow: the escrow stores the registry
 address at initialization and cross-calls it on every grant creation.

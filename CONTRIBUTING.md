@@ -15,6 +15,46 @@ cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo
 
 All three checks must pass before a PR is reviewable.
 
+Two lighter checks keep the documentation honest and run in CI as well:
+
+```bash
+python3 scripts/check_invariants.py                              # spec <-> source <-> docs
+python3 -m unittest discover -s scripts/release -p 'test_*.py'   # release tooling
+```
+
+## Coverage
+
+CI also gates line coverage of the contract code. Run the same gate locally:
+
+```bash
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --locked
+./scripts/coverage.sh
+```
+
+The script fails when line coverage drops below the threshold in
+`scripts/coverage.sh` (currently 97%, baseline 98.21%). Override it for a
+one-off run with `COVERAGE_MIN_LINES=95 ./scripts/coverage.sh`. Test modules
+are excluded from the figure — they run on every invocation, so their own
+coverage measures nothing.
+
+## Invariants
+
+Critical properties — balance conservation, the term state machine, authorization
+— are recorded in [`spec/invariants.toml`](spec/invariants.toml) with their
+enforcement points marked `INVARIANT[...]` in the contract source. If you change
+a state transition, a transfer or an authorization check, update the matching
+invariant and run the checker. See the
+[invariants page](docs/pages/invariants.md) for the format. These are reviewed
+statements, not proofs.
+
+## Releasing
+
+Releases are cut by pushing a `vMAJOR.MINOR.PATCH` tag; the workflow derives the
+release notes from Conventional Commit messages and publishes the WASM, contract
+specs and changelog. The full process, including tag protection and the
+local dry run, is in the [releasing page](docs/pages/releasing.md).
+
 ## Workflow
 
 1. Comment on the issue you want to take, so work isn't duplicated.

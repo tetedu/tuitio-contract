@@ -41,6 +41,8 @@ pub struct InstitutionRegistry;
 impl InstitutionRegistry {
     /// Sets the registry administrator. Callable once.
     pub fn initialize(env: Env, admin: Address) -> Result<(), RegistryError> {
+        // INVARIANT[INV-REG-001]: administration is set once and then only moved
+        // by an accepted handover, never re-initialised.
         if env.storage().instance().has(&DataKey::Admin) {
             return Err(RegistryError::AlreadyInitialized);
         }
@@ -69,13 +71,17 @@ impl InstitutionRegistry {
         name: String,
         country: String,
     ) -> Result<(), RegistryError> {
+        // INVARIANT[INV-REG-005]: an address registers itself and nobody else.
         caller.require_auth();
         Self::require_init(&env)?;
 
+        // INVARIANT[INV-REG-006]: metadata bounds are checked before anything is
+        // stored, so no record can hold an out-of-range name or country.
         if name.is_empty() || name.len() > MAX_NAME_LEN || country.len() != COUNTRY_LEN {
             return Err(RegistryError::InvalidMetadata);
         }
         let key = DataKey::Institution(caller.clone());
+        // INVARIANT[INV-REG-004]: one record per address, ever.
         if env.storage().persistent().has(&key) {
             return Err(RegistryError::InstitutionExists);
         }
@@ -103,6 +109,8 @@ impl InstitutionRegistry {
             .persistent()
             .extend_ttl(&position, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
 
+        // INVARIANT[INV-REG-004]: Count and the position index advance together,
+        // append-only, so list() enumerates exactly the registered addresses.
         env.storage().instance().set(&DataKey::Count, &(count + 1));
         Self::bump_instance(&env);
 
@@ -121,8 +129,11 @@ impl InstitutionRegistry {
     ///
     /// Authorises: registry admin.
     pub fn verify(env: Env, institution: Address) -> Result<(), RegistryError> {
+        // INVARIANT[INV-REG-005]: only the registry admin promotes a record.
         Self::require_admin(&env)?;
         let mut record = Self::load(&env, &institution)?;
+        // INVARIANT[INV-REG-002]: Pending | Suspended -> Verified; verifying an
+        // already verified record is rejected.
         if record.status == InstitutionStatus::Verified {
             return Err(RegistryError::InvalidStatus);
         }
@@ -141,8 +152,10 @@ impl InstitutionRegistry {
     ///
     /// Authorises: registry admin.
     pub fn suspend(env: Env, institution: Address) -> Result<(), RegistryError> {
+        // INVARIANT[INV-REG-005]: only the registry admin suspends a record.
         Self::require_admin(&env)?;
         let mut record = Self::load(&env, &institution)?;
+        // INVARIANT[INV-REG-002]: Verified -> Suspended is the only inbound edge.
         if record.status != InstitutionStatus::Verified {
             return Err(RegistryError::InvalidStatus);
         }
@@ -165,6 +178,8 @@ impl InstitutionRegistry {
         new_payout: Address,
     ) -> Result<(), RegistryError> {
         let mut record = Self::load(&env, &institution)?;
+        // INVARIANT[INV-REG-005]: only the institution's own admin may redirect its
+        // tuition payments.
         record.admin.require_auth();
         let old = record.payout.clone();
         record.payout = new_payout.clone();
@@ -190,6 +205,8 @@ impl InstitutionRegistry {
     ///
     /// Authorises: current registry admin.
     pub fn propose_admin(env: Env, new_admin: Address) -> Result<(), RegistryError> {
+        // INVARIANT[INV-REG-001]: proposing records intent only; Admin is unchanged
+        // until the proposed address accepts.
         let current = Self::require_admin(&env)?;
         env.storage()
             .instance()
@@ -208,6 +225,7 @@ impl InstitutionRegistry {
     ///
     /// Authorises: current registry admin.
     pub fn cancel_admin_proposal(env: Env) -> Result<(), RegistryError> {
+        // INVARIANT[INV-REG-001]: withdrawing a handover leaves Admin untouched.
         let current = Self::require_admin(&env)?;
         let pending = Self::pending_or_err(&env)?;
         env.storage().instance().remove(&DataKey::PendingAdmin);
@@ -226,6 +244,9 @@ impl InstitutionRegistry {
     /// Authorises: the proposed admin.
     pub fn accept_admin(env: Env) -> Result<(), RegistryError> {
         let pending = Self::pending_or_err(&env)?;
+        // INVARIANT[INV-REG-001]: the role moves only when the proposed address
+        // proves control of it, in the same call that clears PendingAdmin.
+        // INVARIANT[INV-REG-005]: and only to that proposed address.
         pending.require_auth();
 
         let old: Address = env
@@ -254,6 +275,8 @@ impl InstitutionRegistry {
     /// The escrow uses this so a suspended school cannot be paid.
     pub fn payout_of(env: Env, institution: Address) -> Result<Address, RegistryError> {
         let record = Self::load(&env, &institution)?;
+        // INVARIANT[INV-REG-003]: a suspended or unknown institution resolves no
+        // payout address, which is what blocks the escrow from paying it.
         if record.status != InstitutionStatus::Verified {
             return Err(RegistryError::InvalidStatus);
         }
@@ -264,6 +287,8 @@ impl InstitutionRegistry {
     /// Returns `false` rather than erroring for unknown addresses so callers
     /// can use it as a plain predicate.
     pub fn is_verified(env: Env, institution: Address) -> bool {
+        // INVARIANT[INV-REG-003]: true exactly when the record exists and is
+        // Verified; unknown addresses are false, not an error.
         match Self::load(&env, &institution) {
             Ok(record) => record.status == InstitutionStatus::Verified,
             Err(_) => false,
@@ -281,6 +306,8 @@ impl InstitutionRegistry {
     /// ledger's read budget.
     pub fn list(env: Env, start: u32, limit: u32) -> Vec<Address> {
         let total: u32 = env.storage().instance().get(&DataKey::Count).unwrap_or(0);
+        // INVARIANT[INV-REG-004]: the page walks the append-only position index, so
+        // it cannot return an address that never registered or repeat one.
         let mut page = Vec::new(&env);
         if start >= total || limit == 0 {
             return page;
@@ -301,6 +328,7 @@ impl InstitutionRegistry {
     }
 
     /// Number of institutions ever registered, verified or not.
+    /// INVARIANT[INV-REG-004]: equals the number of successful registrations.
     pub fn count(env: Env) -> u32 {
         env.storage().instance().get(&DataKey::Count).unwrap_or(0)
     }
@@ -329,6 +357,8 @@ impl InstitutionRegistry {
         }
     }
 
+    /// INVARIANT[INV-REG-005]: every admin-gated call authorises the stored
+    /// Admin address; PendingAdmin never carries authority.
     fn require_admin(env: &Env) -> Result<Address, RegistryError> {
         let admin: Address = env
             .storage()

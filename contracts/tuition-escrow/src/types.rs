@@ -1,6 +1,8 @@
 use soroban_sdk::{contracttype, Address};
 
 /// Lifecycle of a whole grant.
+///
+/// INVARIANT[INV-ESC-011]: `Completed` and `Cancelled` are terminal.
 #[contracttype]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum GrantStatus {
@@ -17,6 +19,9 @@ pub enum GrantStatus {
 /// Terms settle strictly in order. A term moves
 /// `Pending -> Attested -> Released`, or diverts through
 /// `Disputed -> Released | Refunded` when the sponsor objects.
+///
+/// INVARIANT[INV-ESC-003]: these are the only transitions, and `Released` and
+/// `Refunded` are final.
 #[contracttype]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum TermStatus {
@@ -47,7 +52,9 @@ pub struct Config {
 /// A sponsor's commitment to fund one student at one institution.
 ///
 /// The full amount (`term_amount * terms_total`) is transferred into the
-/// contract at creation, so a grant is always fully collateralised. The
+/// contract at creation, so a grant is always fully collateralised.
+/// INVARIANT[INV-ESC-001]: the contract's balance therefore covers every
+/// outstanding term of every active grant. The
 /// beneficiary never has a claim on the principal — only the institution's
 /// registered payout address can receive it.
 #[contracttype]

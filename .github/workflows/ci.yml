@@ -47,3 +47,64 @@ jobs:
 
       - name: Build wasm
         run: stellar contract build
+
+  specs:
+    name: Invariants and release tooling
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Fails when the spec, the INVARIANT[...] markers, the named functions and
+      # tests, or docs/pages/invariants.md disagree with each other.
+      - name: Check the invariant spec
+        run: python3 scripts/check_invariants.py
+
+      - name: Test the release tooling
+        run: python3 -m unittest discover -s scripts/release -p 'test_*.py' -v
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.96.0
+        with:
+          targets: wasm32v1-none
+          components: llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      # Fails below the threshold committed in scripts/coverage.sh.
+      - name: Coverage gate
+        run: ./scripts/coverage.sh
+
+      - name: Write lcov report
+        run: |
+          cargo llvm-cov report --lcov --output-path lcov.info \
+            --ignore-filename-regex '(^|/)(test|.*_test)\.rs$'
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-lcov
+          path: lcov.info
+          retention-days: 7

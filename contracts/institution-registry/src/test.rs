@@ -439,3 +439,33 @@ fn initialize_emits_a_genesis_event() {
         "initialize should publish exactly one genesis event"
     );
 }
+
+#[test]
+#[should_panic]
+fn verify_requires_the_admin_signature() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    // Drop the blanket auth mock so require_auth is actually enforced.
+    env.set_auths(&[]);
+    client.verify(&school);
+}
+
+#[test]
+#[should_panic]
+fn suspend_requires_the_admin_signature() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    client.verify(&school);
+    env.set_auths(&[]);
+    client.suspend(&school);
+}
+
+#[test]
+#[should_panic]
+fn update_payout_requires_the_institution_admin() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    let new_payout = Address::generate(&env);
+    env.set_auths(&[]);
+    client.update_payout(&school, &new_payout);
+}

@@ -9,3 +9,7 @@ target/
 deployments/*local*.json
 !deployments/testnet.json
 test_snapshots/
+lcov.info
+dist/
+build/
+__pycache__/

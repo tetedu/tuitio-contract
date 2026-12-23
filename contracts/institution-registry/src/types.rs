@@ -2,6 +2,10 @@ use soroban_sdk::{contracttype, Address, String};
 
 /// Lifecycle of a registered institution.
 ///
+/// INVARIANT[INV-REG-002]: the only transitions are `Pending -> Verified`,
+/// `Verified -> Suspended` and `Suspended -> Verified`; every other move is
+/// rejected by the entry points.
+///
 /// `Pending` institutions cannot receive tuition disbursements. Only the
 /// registry admin can move an institution to `Verified`, and only a
 /// `Verified` institution passes `is_verified`.

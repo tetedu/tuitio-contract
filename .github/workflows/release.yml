@@ -1,0 +1,135 @@
+name: Release
+
+# Publishing happens on a version tag and nowhere else, so merging a PR cannot
+# ship a release by itself. See docs/pages/releasing.md for the process.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+# Least privilege: create the release and upload its assets, nothing else.
+# No pull-requests, packages, or id-token scopes, and no personal token.
+permissions:
+  contents: write
+
+# A second run for the same tag queues behind the first instead of racing it.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  STELLAR_CLI_VERSION: 27.0.0
+
+jobs:
+  release:
+    name: Publish ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse to overwrite an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" \
+               > /tmp/existing-release.json 2>/dev/null; then
+            DRAFT=$(python3 -c 'import json;print(json.load(open("/tmp/existing-release.json"))["draft"])')
+            echo "::error::a release for $GITHUB_REF_NAME already exists (draft=$DRAFT); inspect and delete it before re-running"
+            exit 1
+          fi
+          echo "no release exists for $GITHUB_REF_NAME yet"
+
+      - name: Check out the tagged commit
+        uses: actions/checkout@v4
+        with:
+          # Full history and tags: the changelog spans from the previous release.
+          fetch-depth: 0
+
+      - name: Fetch release tags
+        run: git fetch --tags --force origin
+
+      - name: Verify the tag is on the default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$DEFAULT_BRANCH"
+          # HEAD is the tag's commit; github.sha is the tag object for annotated
+          # tags, which is-ancestor would reject.
+          git merge-base --is-ancestor HEAD "origin/$DEFAULT_BRANCH"
+          echo "$GITHUB_REF_NAME is on $DEFAULT_BRANCH"
+
+      - name: Test the release tooling
+        run: python3 -m unittest discover -s scripts/release -p 'test_*.py'
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.96.0
+        with:
+          targets: wasm32v1-none
+
+      - name: Install stellar CLI
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/bin"
+          curl -sSfL "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar xz -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # Fails when the tag under-bumps the conventional commits since the last
+      # release, or disagrees with workspace.package.version in Cargo.toml.
+      - name: Validate the version tag and write notes
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          python3 scripts/release/release.py plan \
+            --tag "$GITHUB_REF_NAME" \
+            --notes-file build/RELEASE_NOTES.md \
+            --changelog build/CHANGELOG.md | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Build optimized contracts
+        run: stellar contract build
+
+      - name: Extract contract specs
+        run: |
+          set -euo pipefail
+          mkdir -p build/spec
+          for crate in institution_registry tuition_escrow; do
+            stellar contract info interface \
+              --wasm "target/wasm32v1-none/release/$crate.wasm" \
+              --output json > "build/spec/$crate.spec.json"
+          done
+
+      - name: Package release assets
+        run: |
+          set -euo pipefail
+          python3 scripts/release/release.py package \
+            --tag "$GITHUB_REF_NAME" \
+            --wasm-dir target/wasm32v1-none/release \
+            --spec-dir build/spec \
+            --out-dir dist \
+            --changelog build/CHANGELOG.md
+
+      # Draft first: a failure while uploading leaves a draft nobody sees
+      # rather than a half-populated published release.
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Tuitio contracts $GITHUB_REF_NAME" \
+            --notes-file build/RELEASE_NOTES.md \
+            --verify-tag \
+            --draft \
+            dist/*
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release edit "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft=false \
+            --latest

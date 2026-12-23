@@ -15,7 +15,8 @@ Contracts (Rust 1.96+, `wasm32v1-none`, Stellar CLI 27+):
 ```bash
 git clone https://github.com/tetedu/tuitio-contract
 cd tuitio-contract
-cargo test               # 52 tests
+cargo test               # 89 tests
+./scripts/coverage.sh    # coverage gate (needs cargo-llvm-cov)
 stellar contract build
 ```
 
@@ -119,7 +120,10 @@ then the escrow, then initializes both, printing the contract IDs.
 
 ## Tests
 
-- Contract: `cargo test` — 52 unit tests.
+- Contract: `cargo test` — 89 unit tests.
+- Contract coverage: `./scripts/coverage.sh` — `cargo-llvm-cov` report with a
+  line-coverage gate (97% threshold, 98.21% baseline). Test modules are
+  excluded; CI runs the same script.
 - Backend: `go test ./...` — unit + embedded-Postgres integration; plus
   `TestLiveIngestion` (env-guarded) which runs the entire pipeline against
   testnet.
