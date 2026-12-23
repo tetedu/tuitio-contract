@@ -104,6 +104,14 @@ pub struct GrantCompleted {
     pub terms_total: u32,
 }
 
+/// A completed or cancelled grant record was removed from persistent storage.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GrantPruned {
+    #[topic]
+    pub grant_id: u64,
+}
+
 /// The escrow was configured. Records the registry it trusts and the dispute
 /// window it enforces, so both are auditable from the event log alone.
 #[contractevent]
