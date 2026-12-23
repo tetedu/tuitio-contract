@@ -1006,3 +1006,255 @@ fn settleable_rejects_an_oversized_batch() {
     let err = f.escrow.try_settleable(&ids).err().unwrap().unwrap();
     assert_eq!(err, EscrowError::BatchTooLarge);
 }
+
+// ----- per-sponsor grant index ----------------------------------------------
+
+#[test]
+fn grants_by_sponsor_returns_creation_order() {
+    let f = setup();
+    let first = f.create();
+    let second = f.create();
+    let third = f.create();
+
+    let page = f.escrow.grants_by_sponsor(&f.sponsor, &0, &10);
+    assert_eq!(page.len(), 3);
+    assert_eq!(page.get(0).unwrap(), first);
+    assert_eq!(page.get(1).unwrap(), second);
+    assert_eq!(page.get(2).unwrap(), third);
+}
+
+#[test]
+fn grants_by_sponsor_pages_through_index() {
+    let f = setup();
+    let a = f.create();
+    let b = f.create();
+    let c = f.create();
+
+    let first = f.escrow.grants_by_sponsor(&f.sponsor, &0, &2);
+    assert_eq!(first.len(), 2);
+    assert_eq!(first.get(0).unwrap(), a);
+    assert_eq!(first.get(1).unwrap(), b);
+
+    let second = f.escrow.grants_by_sponsor(&f.sponsor, &2, &2);
+    assert_eq!(second.len(), 1, "last page is short");
+    assert_eq!(second.get(0).unwrap(), c);
+}
+
+#[test]
+fn grants_by_sponsor_isolates_different_sponsors() {
+    let f = setup();
+    let other_sponsor = Address::generate(&f.env);
+    token::StellarAssetClient::new(&f.env, &f.token.address).mint(&other_sponsor, &SPONSOR_FUNDING);
+
+    // Interleave grant creations across both sponsors so global grant ids
+    // are non-contiguous within each sponsor's index.
+    let a0 = f.create();
+    let b0 = f.escrow.create_grant(
+        &other_sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+    let a1 = f.create();
+    let b1 = f.escrow.create_grant(
+        &other_sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+    let a2 = f.create();
+
+    assert_eq!(f.escrow.sponsor_grant_count(&f.sponsor), 3);
+    assert_eq!(f.escrow.sponsor_grant_count(&other_sponsor), 2);
+
+    let a_grants = f.escrow.grants_by_sponsor(&f.sponsor, &0, &10);
+    assert_eq!(a_grants.len(), 3);
+    assert_eq!(a_grants.get(0).unwrap(), a0);
+    assert_eq!(a_grants.get(1).unwrap(), a1);
+    assert_eq!(a_grants.get(2).unwrap(), a2);
+
+    let b_grants = f.escrow.grants_by_sponsor(&other_sponsor, &0, &10);
+    assert_eq!(b_grants.len(), 2);
+    assert_eq!(b_grants.get(0).unwrap(), b0);
+    assert_eq!(b_grants.get(1).unwrap(), b1);
+}
+
+#[test]
+fn grants_by_sponsor_spans_multiple_institutions() {
+    let f = setup();
+    let second_school = Address::generate(&f.env);
+    f.registry.register(
+        &second_school,
+        &Address::generate(&f.env),
+        &String::from_str(&f.env, "Second College"),
+        &String::from_str(&f.env, "KE"),
+    );
+    f.registry.verify(&second_school);
+
+    let g0 = f.create();
+    let g1 = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &second_school,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+
+    assert_eq!(f.escrow.sponsor_grant_count(&f.sponsor), 2);
+    let page = f.escrow.grants_by_sponsor(&f.sponsor, &0, &10);
+    assert_eq!(page.len(), 2);
+    assert_eq!(page.get(0).unwrap(), g0);
+    assert_eq!(page.get(1).unwrap(), g1);
+}
+
+#[test]
+fn grants_by_sponsor_past_the_end_is_empty_not_an_error() {
+    let f = setup();
+    f.create();
+    assert_eq!(f.escrow.grants_by_sponsor(&f.sponsor, &1, &10).len(), 0);
+    assert_eq!(f.escrow.grants_by_sponsor(&f.sponsor, &99, &10).len(), 0);
+    assert_eq!(
+        f.escrow.grants_by_sponsor(&f.sponsor, &u32::MAX, &10).len(),
+        0
+    );
+}
+
+#[test]
+fn grants_by_sponsor_unknown_sponsor_is_empty() {
+    let f = setup();
+    f.create();
+    let unknown = Address::generate(&f.env);
+
+    assert_eq!(f.escrow.sponsor_grant_count(&unknown), 0);
+    assert_eq!(f.escrow.grants_by_sponsor(&unknown, &0, &10).len(), 0);
+}
+
+#[test]
+fn grants_by_sponsor_zero_limit_returns_empty() {
+    let f = setup();
+    f.create();
+    assert_eq!(f.escrow.grants_by_sponsor(&f.sponsor, &0, &0).len(), 0);
+}
+
+#[test]
+fn grants_by_sponsor_clamps_oversized_limit() {
+    let f = setup();
+    let total = MAX_PAGE + 2;
+    for _ in 0..total {
+        f.escrow.create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &1,
+            &1,
+        );
+    }
+
+    // Asking for more than MAX_PAGE must not error; it caps the page at MAX_PAGE.
+    let first = f
+        .escrow
+        .grants_by_sponsor(&f.sponsor, &0, &(MAX_PAGE + 5_000));
+    assert_eq!(first.len(), MAX_PAGE);
+    assert_eq!(first.get(0).unwrap(), 0);
+    assert_eq!(first.get(MAX_PAGE - 1).unwrap(), u64::from(MAX_PAGE - 1));
+
+    let rest = f.escrow.grants_by_sponsor(&f.sponsor, &MAX_PAGE, &10);
+    assert_eq!(rest.len(), 2);
+    assert_eq!(rest.get(0).unwrap(), u64::from(MAX_PAGE));
+    assert_eq!(rest.get(1).unwrap(), u64::from(MAX_PAGE + 1));
+}
+
+#[test]
+fn grants_by_sponsor_retains_completed_and_cancelled_grants() {
+    let f = setup();
+    let active = f.create();
+    let completed = f.create();
+    let cancelled = f.create();
+
+    for term in 0..TERMS {
+        f.attest_and_wait(completed, term);
+        f.escrow.release_term(&completed, &term);
+    }
+    f.escrow.cancel_grant(&cancelled);
+
+    assert_eq!(f.escrow.get_grant(&active).status, GrantStatus::Active);
+    assert_eq!(
+        f.escrow.get_grant(&completed).status,
+        GrantStatus::Completed
+    );
+    assert_eq!(
+        f.escrow.get_grant(&cancelled).status,
+        GrantStatus::Cancelled
+    );
+
+    // The index records every grant the sponsor created regardless of status;
+    // callers filter by status if they want only active grants.
+    assert_eq!(f.escrow.sponsor_grant_count(&f.sponsor), 3);
+    let page = f.escrow.grants_by_sponsor(&f.sponsor, &0, &10);
+    assert_eq!(page.len(), 3);
+    assert_eq!(page.get(0).unwrap(), active);
+    assert_eq!(page.get(1).unwrap(), completed);
+    assert_eq!(page.get(2).unwrap(), cancelled);
+}
+
+#[test]
+fn grants_by_sponsor_ignores_failed_grant_creation() {
+    let f = setup();
+    let ghost_school = Address::generate(&f.env);
+
+    assert!(f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &ghost_school,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &TERMS,
+        )
+        .is_err());
+    assert!(f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &0,
+            &TERMS,
+        )
+        .is_err());
+    assert!(f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &0,
+        )
+        .is_err());
+
+    assert_eq!(f.escrow.sponsor_grant_count(&f.sponsor), 0);
+    assert_eq!(f.escrow.grants_by_sponsor(&f.sponsor, &0, &10).len(), 0);
+}
+
+#[test]
+fn grants_by_sponsor_agrees_with_sponsor_grant_count() {
+    let f = setup();
+    for _ in 0..5 {
+        f.create();
+    }
+    assert_eq!(f.escrow.sponsor_grant_count(&f.sponsor), 5);
+    assert_eq!(
+        f.escrow.grants_by_sponsor(&f.sponsor, &0, &MAX_PAGE).len(),
+        f.escrow.sponsor_grant_count(&f.sponsor)
+    );
+}

@@ -91,4 +91,13 @@ pub enum DataKey {
     Grant(u64),
     /// Term record by (grant id, term index).
     Term(u64, u32),
+    /// Monotonic count of grants created by a sponsor.
+    SponsorGrantCount(Address),
+    /// Grant id by (sponsor, creation position), so a sponsor's grants can be
+    /// walked on-chain without loading every grant in the contract.
+    SponsorGrantAt(Address, u32),
 }
+
+/// Largest page returned by paginated index views, to keep a call inside the
+/// ledger's read budget regardless of what the caller asks for.
+pub const MAX_PAGE: u32 = 100;
