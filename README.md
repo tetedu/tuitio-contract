@@ -106,28 +106,54 @@ stellar contract invoke --id CCTZVSPMIYEA4X2Z6UP5IPIO2HBIZWHLV37OUDBV32YUCP64JNI
   --source-account <your-key> --network testnet -- count
 ```
 
-Deployments are recorded in [`deployments/`](deployments/).
+Deployments are recorded in [`deployments/`](deployments/). The authoritative
+machine-readable testnet manifest is
+[`deployments/testnet-addresses.json`](deployments/testnet-addresses.json);
+[`deployments/testnet.json`](deployments/testnet.json) is the older v0.2.0
+record kept for existing consumers.
 
 ## Quick start
 
-Requires Rust 1.96+ with the `wasm32v1-none` target and the Stellar CLI 27+.
+Requires Rust 1.96 with the `wasm32v1-none` target and Stellar CLI 27.0.0.
 
 ```bash
-cargo test                  # unit + property tests, both contracts
-stellar contract build      # wasm artifacts into target/
+cargo test                              # unit + property tests, both contracts
+./scripts/build_contracts.sh            # optimized wasm + spec JSON
+python3 scripts/check_wasm_size.py      # enforce config/wasm-budgets.json
+python3 scripts/generate_api_reference.py --check
+python3 scripts/verify_wasm_hashes.py --build-source --fetch-onchain
 SOURCE=my-key ./scripts/deploy_testnet.sh   # deploy + initialize, in order
 ```
 
 The registry deploys **before** the escrow: the escrow stores the registry
 address at initialization and cross-calls it on every grant creation.
 
+## CI and deployments
+
+Every pull request runs formatting, clippy, the Rust test suite, the CI tooling
+tests, a canonical optimized build, WASM size-budget checks, API-reference
+drift checks, and reproducible-build plus deployed-hash verification. Merging a
+pull request into `main` deploys the same artifacts to Stellar testnet and
+records the verified addresses in `deployments/testnet-addresses.json`. The
+workflow never targets mainnet.
+
+See [CI and testnet deployments](docs/pages/ci-and-deployments.md) for the
+checks, required GitHub secrets, local commands, and recovery steps.
+
 ## Repository layout
 
 ```
 contracts/institution-registry/   verification of tuition payees
 contracts/tuition-escrow/         grant lifecycle and fund custody
-scripts/deploy_testnet.sh         ordered deploy + initialize
-deployments/testnet.json          deployed contract addresses
+config/wasm-budgets.json          committed size budget per contract
+scripts/build_contracts.sh        canonical optimized build + spec JSON
+scripts/check_wasm_size.py        size-budget enforcement
+scripts/verify_wasm_hashes.py     reproducible build + on-chain hash checks
+scripts/generate_api_reference.py generated API reference
+scripts/deploy_testnet.sh         ordered deploy, verify, record
+deployments/testnet-addresses.json authoritative testnet manifest
+deployments/testnet.json          legacy v0.2.0 deployment record
+docs/pages/api-reference.md       generated API reference
 ```
 
 ## Related repositories

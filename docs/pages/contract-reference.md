@@ -1,5 +1,9 @@
 # Smart contract reference
 
+> This page is a hand-written overview. The generated reference, built from the
+> contract spec embedded in each WASM artifact, is in
+> [Generated API reference](api-reference.md).
+
 Both contracts are deployed on Stellar testnet. Errors are `contracterror`
 enums; values below are the on-chain codes.
 
