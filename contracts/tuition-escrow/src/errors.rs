@@ -40,4 +40,6 @@ pub enum EscrowError {
     InvalidDisputeWindow = 17,
     /// More grants were passed to `sweep` than one transaction can settle.
     BatchTooLarge = 18,
+    /// An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`.
+    InvalidEvidenceHash = 19,
 }

@@ -195,7 +195,7 @@ impl World {
             // cleanly and changes nothing, not that the test only makes legal
             // moves.
             Action::Attest => {
-                let _ = self.escrow.try_attest_term(&self.grant_id, &index);
+                let _ = self.escrow.try_attest_term(&self.grant_id, &index, &None);
             }
             Action::Release => {
                 let _ = self.escrow.try_release_term(&self.grant_id, &index);

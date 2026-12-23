@@ -20,7 +20,9 @@ mod types;
 mod test;
 
 pub use errors::RegistryError;
-pub use types::{DataKey, Institution, InstitutionStatus, COUNTRY_LEN, MAX_NAME_LEN, MAX_PAGE};
+pub use types::{
+    DataKey, Institution, InstitutionStatus, COUNTRY_LEN, MAX_CONTACT_LEN, MAX_NAME_LEN, MAX_PAGE,
+};
 
 use soroban_sdk::{contract, contractimpl, Address, Env, String, Vec};
 
@@ -87,6 +89,8 @@ impl InstitutionRegistry {
             country: country.clone(),
             status: InstitutionStatus::Pending,
             registered_at: env.ledger().timestamp(),
+            contact_hash: None,
+            contact_channel: None,
         };
         env.storage().persistent().set(&key, &record);
         env.storage()
@@ -173,6 +177,46 @@ impl InstitutionRegistry {
             institution,
             old_payout: old,
             new_payout,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Sets or clears optional dispute contact metadata for an institution.
+    ///
+    /// Both fields are bounded and stored exactly as supplied — callers should
+    /// pass an already-hashed or encrypted email digest, never plaintext.
+    /// Passing `None` clears the field.
+    ///
+    /// Authorises: the institution's own `admin` address.
+    pub fn update_contact(
+        env: Env,
+        institution: Address,
+        contact_hash: Option<String>,
+        contact_channel: Option<String>,
+    ) -> Result<(), RegistryError> {
+        let mut record = Self::load(&env, &institution)?;
+        record.admin.require_auth();
+
+        if let Some(value) = &contact_hash {
+            if value.is_empty() || value.len() > MAX_CONTACT_LEN {
+                return Err(RegistryError::InvalidMetadata);
+            }
+        }
+        if let Some(value) = &contact_channel {
+            if value.is_empty() || value.len() > MAX_CONTACT_LEN {
+                return Err(RegistryError::InvalidMetadata);
+            }
+        }
+
+        record.contact_hash = contact_hash.clone();
+        record.contact_channel = contact_channel.clone();
+        Self::store(&env, &institution, &record);
+
+        events::InstitutionContactUpdated {
+            institution,
+            contact_hash,
+            contact_channel,
         }
         .publish(&env);
         Ok(())
