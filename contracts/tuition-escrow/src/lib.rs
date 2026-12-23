@@ -52,6 +52,8 @@ const MAX_SWEEP: u32 = 20;
 /// Grants outlive the instance bump cadence; a multi-year degree is in scope.
 const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
+/// Maximum grants a single prune call will inspect.
+const MAX_PRUNE: u32 = 20;
 
 #[contract]
 pub struct TuitionEscrow;
@@ -495,6 +497,61 @@ impl TuitionEscrow {
         }
         .publish(&env);
         Ok(())
+    }
+
+    /// Removes completed or cancelled grant records from persistent storage.
+    ///
+    /// Active grants and unknown ids are skipped. The per-term records of
+    /// pruned grants are left to expire under their existing TTL; callers
+    /// should rely on the event history for historical grant data.
+    /// Permissionless and limited to `MAX_PRUNE` ids per call.
+    pub fn prune(env: Env, grant_ids: Vec<u64>) -> Result<u32, EscrowError> {
+        Self::config(&env)?;
+        if grant_ids.len() > MAX_PRUNE {
+            return Err(EscrowError::BatchTooLarge);
+        }
+
+        let mut pruned: u32 = 0;
+        for grant_id in grant_ids.iter() {
+            let key = DataKey::Grant(grant_id);
+            let grant: Option<Grant> = env.storage().persistent().get(&key);
+            let Some(grant) = grant else {
+                continue;
+            };
+            if grant.status == GrantStatus::Active {
+                continue;
+            }
+
+            env.storage().persistent().remove(&key);
+            let beneficiary_key = DataKey::BeneficiaryGrants(grant.beneficiary.clone());
+            if let Some(ids) = env
+                .storage()
+                .persistent()
+                .get::<_, Vec<u64>>(&beneficiary_key)
+            {
+                let mut remaining = Vec::new(&env);
+                for id in ids.iter() {
+                    if id != grant_id {
+                        remaining.push_back(id);
+                    }
+                }
+                if remaining.is_empty() {
+                    env.storage().persistent().remove(&beneficiary_key);
+                } else {
+                    env.storage().persistent().set(&beneficiary_key, &remaining);
+                    env.storage().persistent().extend_ttl(
+                        &beneficiary_key,
+                        ENTRY_TTL_THRESHOLD,
+                        ENTRY_TTL_EXTEND,
+                    );
+                }
+            }
+            events::GrantPruned { grant_id }.publish(&env);
+            pruned += 1;
+        }
+
+        Self::bump_instance(&env);
+        Ok(pruned)
     }
 
     // ----- views ------------------------------------------------------------

@@ -747,6 +747,69 @@ fn cancelling_a_grant_emits_the_lifecycle_summary_event() {
     );
 }
 
+// ----- pruning --------------------------------------------------------------
+
+#[test]
+fn prune_removes_only_completed_or_cancelled_grants() {
+    let f = setup();
+    let completed = f.create();
+    let cancelled = f.create();
+    let active = f.create();
+
+    for term in 0..TERMS {
+        f.attest_and_wait(completed, term);
+        f.escrow.release_term(&completed, &term);
+    }
+    f.escrow.cancel_grant(&cancelled);
+
+    let pruned = f
+        .escrow
+        .prune(&vec![&f.env, completed, cancelled, active, 99]);
+
+    assert_eq!(pruned, 2);
+    assert_eq!(
+        f.escrow.try_get_grant(&completed).err().unwrap().unwrap(),
+        EscrowError::GrantNotFound
+    );
+    assert_eq!(
+        f.escrow.try_get_grant(&cancelled).err().unwrap().unwrap(),
+        EscrowError::GrantNotFound
+    );
+    assert_eq!(f.escrow.get_grant(&active).status, GrantStatus::Active);
+}
+
+#[test]
+fn prune_rejects_an_oversized_batch() {
+    let f = setup();
+    let mut ids = soroban_sdk::Vec::new(&f.env);
+    for id in 0..=MAX_PRUNE as u64 {
+        ids.push_back(id);
+    }
+
+    let err = f.escrow.try_prune(&ids).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::BatchTooLarge);
+}
+
+#[test]
+fn prune_removes_pruned_grants_from_the_beneficiary_index() {
+    let f = setup();
+    let completed = f.create();
+    let cancelled = f.create();
+    let active = f.create();
+
+    for term in 0..TERMS {
+        f.attest_and_wait(completed, term);
+        f.escrow.release_term(&completed, &term);
+    }
+    f.escrow.cancel_grant(&cancelled);
+
+    f.escrow.prune(&vec![&f.env, completed, cancelled, active]);
+
+    let grants = f.escrow.beneficiary_grants(&f.beneficiary);
+    assert_eq!(grants.len(), 1);
+    assert_eq!(grants.get(0).unwrap(), active);
+}
+
 // ----- configuration and lookups --------------------------------------------
 
 #[test]
