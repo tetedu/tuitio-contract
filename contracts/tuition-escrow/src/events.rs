@@ -3,7 +3,8 @@
 //! Topic names and field order are a public interface. Changing them breaks
 //! downstream consumers and requires an indexer migration.
 
-use soroban_sdk::{contractevent, Address};
+use crate::types::GrantStatus;
+use soroban_sdk::{contractevent, Address, String};
 
 /// A sponsor created and fully funded a grant.
 #[contractevent]
@@ -33,6 +34,8 @@ pub struct TermAttested {
     pub institution: Address,
     pub attested_at: u64,
     pub release_after: u64,
+    /// Optional off-chain proof hash submitted alongside the attestation.
+    pub evidence_hash: Option<String>,
 }
 
 /// Term funds moved to the institution's payout address.
@@ -102,6 +105,22 @@ pub struct GrantCompleted {
     #[topic]
     pub grant_id: u64,
     pub terms_total: u32,
+}
+
+/// The grant reached a terminal state, either fully settled or cancelled.
+///
+/// This is the single summary event an indexer can use to detect a finished
+/// grant without scanning every term. `status` is `Completed` (1) when every
+/// term settled or `Cancelled` (2) when the sponsor withdrew the remainder.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GrantLifecycleComplete {
+    #[topic]
+    pub grant_id: u64,
+    pub status: GrantStatus,
+    pub total_released: i128,
+    pub total_refunded: i128,
+    pub total_disputed: i128,
 }
 
 /// A completed or cancelled grant record was removed from persistent storage.
