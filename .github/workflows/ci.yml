@@ -36,6 +36,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
+      # The contract-spec golden test reads the built wasm's contractspecv0
+      # section, so build it before cargo test.
+      - name: Build escrow wasm for spec golden test
+        run: cargo build --release --target wasm32v1-none -p tuition-escrow
+
       - name: Tests
         run: cargo test
 

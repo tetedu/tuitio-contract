@@ -13,6 +13,7 @@ soroban-sdk = { workspace = true }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+soroban-spec = "27.0.6"
 institution-registry = { path = "../institution-registry" }
 # Test-only: shrinks a failing action sequence to a minimal reproduction.
 proptest = "1"

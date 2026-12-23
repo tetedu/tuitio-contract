@@ -15,7 +15,8 @@ Contracts (Rust 1.96+, `wasm32v1-none`, Stellar CLI 27+):
 ```bash
 git clone https://github.com/tetedu/tuitio-contract
 cd tuitio-contract
-cargo test               # 52 tests
+cargo build --release --target wasm32v1-none -p tuition-escrow
+cargo test               # unit, resource-benchmark and spec-golden tests
 stellar contract build
 ```
 
@@ -117,9 +118,79 @@ SOURCE=my-key ./scripts/deploy_testnet.sh
 Deploys the registry first (the escrow stores its address at initialization),
 then the escrow, then initializes both, printing the contract IDs.
 
+## Contract specification snapshot
+
+`contracts/tuition-escrow/spec/tuition-escrow.contractspec.xdr.txt` is the
+golden contract spec: one XDR entry per line for every exported function, struct,
+enum and error code. The `contract_spec_golden` test rebuilds nothing itself; it
+reads `target/wasm32v1-none/release/tuition_escrow.wasm` and fails when the
+generated spec differs from the committed file. Build the wasm before running
+`cargo test`:
+
+```bash
+cargo build --release --target wasm32v1-none -p tuition-escrow
+cargo test -p tuition-escrow --test contract_spec_golden
+```
+
+A failure is a public interface change. Confirm it is intended, regenerate the
+snapshot deliberately, and review the diff like any other source change:
+
+```bash
+UPDATE_CONTRACT_SPEC_GOLDEN=1 cargo test -p tuition-escrow --test contract_spec_golden
+```
+
+Set `TUITION_ESCROW_WASM` to point at a wasm at a different path.
+
+Storage keys, value schemas, TTL policy and the entrypoints that read or write
+each entry are documented in the [storage reference](storage-reference.md).
+
+## Local quickstart integration
+
+`scripts/local_integration.sh` starts a pinned `stellar/quickstart` container
+(Docker, protocol 30), builds both contracts for `wasm32v1-none`, then runs the
+end-to-end lifecycle test from `scripts/local_smoke_test.sh`. That test deploys
+the native Stellar Asset Contract, the registry and the escrow, registers and
+verifies an institution, creates and funds a grant, attests a term, waits out
+the dispute window, sweeps the payout, and asserts the final records and token
+balances. Every call goes through the container's RPC; nothing is mocked.
+
+Requirements: Docker running, Rust 1.96 with the `wasm32v1-none` target, and
+Stellar CLI 30.1.0 on `PATH` (or `STELLAR_BIN`). CI installs the pinned CLI
+release and uses the same scripts.
+
+```bash
+cargo build --release --target wasm32v1-none --workspace
+./scripts/local_integration.sh
+```
+
+Useful overrides:
+
+```bash
+QUICKSTART_PORT=8001 ./scripts/local_integration.sh   # 8000 already in use
+DOCKER="sudo docker" ./scripts/local_integration.sh   # docker needs sudo
+```
+
+To run just the lifecycle test against an already-running network:
+
+```bash
+cargo build --release --target wasm32v1-none --workspace
+RPC_URL=http://localhost:8000/rpc \
+  FRIENDBOT_URL=http://localhost:8000/friendbot \
+  ./scripts/local_smoke_test.sh
+```
+
+The scripts keep keys and network configuration in a temporary `XDG_CONFIG_HOME`
+that is deleted on exit. The container is removed on success and on failure;
+failures print the last 200 container log lines. The quickstart image digest,
+protocol version and Stellar CLI version are pinned in the script and workflow,
+so update them together.
+
 ## Tests
 
-- Contract: `cargo test` — 52 unit tests.
+- Contract: `cargo test` — unit tests, resource benchmarks at maximum sizes, and
+  the contract-spec golden regression test.
+- Local network: `./scripts/local_integration.sh` — quickstart deployment and
+  full grant lifecycle; also runs in the `local-integration` CI workflow.
 - Backend: `go test ./...` — unit + embedded-Postgres integration; plus
   `TestLiveIngestion` (env-guarded) which runs the entire pipeline against
   testnet.

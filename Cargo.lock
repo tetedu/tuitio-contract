@@ -2090,6 +2090,7 @@ dependencies = [
  "institution-registry",
  "proptest",
  "soroban-sdk",
+ "soroban-spec",
 ]
 
 [[package]]
