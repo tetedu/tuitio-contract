@@ -5,7 +5,7 @@
 use super::*;
 use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
 use soroban_sdk::{
-    testutils::{Address as _, Events as _, Ledger as _},
+    testutils::{Address as _, Events as _, IssuerFlags, Ledger as _},
     token, vec, Address, Env, String,
 };
 
@@ -962,4 +962,598 @@ fn settleable_rejects_an_oversized_batch() {
     }
     let err = f.escrow.try_settleable(&ids).err().unwrap().unwrap();
     assert_eq!(err, EscrowError::BatchTooLarge);
+}
+
+// ----- emergency recovery ---------------------------------------------------
+
+#[test]
+fn propose_recovery_starts_timelock_without_moving_funds_and_emits_event() {
+    let f = setup();
+    let grant_id = f.create();
+    let recipient = Address::generate(&f.env);
+    let locked_before = f.token.balance(&f.escrow.address);
+
+    f.escrow.propose_recovery(&grant_id, &recipient);
+
+    assert_eq!(
+        f.env
+            .events()
+            .all()
+            .filter_by_contract(&f.escrow.address)
+            .events()
+            .len(),
+        1,
+        "propose_recovery should emit one RecoveryProposed event"
+    );
+    assert_eq!(f.token.balance(&f.escrow.address), locked_before);
+    assert_eq!(f.token.balance(&recipient), 0);
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Active);
+
+    let proposal = f
+        .escrow
+        .get_recovery(&grant_id)
+        .expect("pending recovery should be stored");
+    assert_eq!(proposal.recipient, recipient);
+    assert_eq!(
+        proposal.execute_after,
+        proposal.proposed_at + MIN_RECOVERY_DELAY
+    );
+}
+
+#[test]
+fn propose_recovery_enforces_minimum_delay_floor_when_dispute_window_is_short() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let registry_admin = Address::generate(&env);
+    let escrow_admin = Address::generate(&env);
+    let sponsor = Address::generate(&env);
+    let beneficiary = Address::generate(&env);
+    let institution = Address::generate(&env);
+    let payout = Address::generate(&env);
+    let token_admin = Address::generate(&env);
+
+    let registry_id = env.register(InstitutionRegistry, ());
+    let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    registry.initialize(&registry_admin);
+    registry.register(
+        &institution,
+        &payout,
+        &String::from_str(&env, "Fast Window College"),
+        &String::from_str(&env, "RW"),
+    );
+    registry.verify(&institution);
+
+    let escrow_id = env.register(TuitionEscrow, ());
+    let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    // 60-second dispute window is well below MIN_RECOVERY_DELAY.
+    escrow.initialize(&escrow_admin, &registry_id, &60u64);
+
+    let sac = env.register_stellar_asset_contract_v2(token_admin);
+    let token_id = sac.address();
+    token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &SPONSOR_FUNDING);
+
+    let grant_id = escrow.create_grant(
+        &sponsor,
+        &beneficiary,
+        &institution,
+        &token_id,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+    let recipient = Address::generate(&env);
+    escrow.propose_recovery(&grant_id, &recipient);
+
+    let proposal = escrow.get_recovery(&grant_id).unwrap();
+    assert_eq!(
+        proposal.execute_after,
+        proposal.proposed_at + MIN_RECOVERY_DELAY,
+        "timelock must never drop below MIN_RECOVERY_DELAY"
+    );
+}
+
+#[test]
+fn propose_recovery_respects_dispute_window_longer_than_minimum() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let registry_admin = Address::generate(&env);
+    let escrow_admin = Address::generate(&env);
+    let sponsor = Address::generate(&env);
+    let beneficiary = Address::generate(&env);
+    let institution = Address::generate(&env);
+    let payout = Address::generate(&env);
+    let token_admin = Address::generate(&env);
+
+    let registry_id = env.register(InstitutionRegistry, ());
+    let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    registry.initialize(&registry_admin);
+    registry.register(
+        &institution,
+        &payout,
+        &String::from_str(&env, "Long Window College"),
+        &String::from_str(&env, "KE"),
+    );
+    registry.verify(&institution);
+
+    let long_window = MIN_RECOVERY_DELAY * 2;
+    let escrow_id = env.register(TuitionEscrow, ());
+    let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    escrow.initialize(&escrow_admin, &registry_id, &long_window);
+
+    let sac = env.register_stellar_asset_contract_v2(token_admin);
+    let token_id = sac.address();
+    token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &SPONSOR_FUNDING);
+
+    let grant_id = escrow.create_grant(
+        &sponsor,
+        &beneficiary,
+        &institution,
+        &token_id,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+    let recipient = Address::generate(&env);
+    escrow.propose_recovery(&grant_id, &recipient);
+
+    let proposal = escrow.get_recovery(&grant_id).unwrap();
+    assert_eq!(proposal.execute_after, proposal.proposed_at + long_window);
+}
+
+#[test]
+fn propose_recovery_rejects_duplicate_self_recipient_and_inactive_grants() {
+    let f = setup();
+    let active = f.create();
+    let cancelled = f.create();
+    let completed = f.create();
+    let recipient = Address::generate(&f.env);
+
+    // Self-recipient would strand tokens inside the escrow contract.
+    let err = f
+        .escrow
+        .try_propose_recovery(&active, &f.escrow.address)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::InvalidRecipient);
+
+    // Unknown grant.
+    let err = f
+        .escrow
+        .try_propose_recovery(&999, &recipient)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+
+    // Duplicate proposal while one is already pending.
+    f.escrow.propose_recovery(&active, &recipient);
+    let err = f
+        .escrow
+        .try_propose_recovery(&active, &Address::generate(&f.env))
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::RecoveryAlreadyPending);
+
+    // Cancelled grant cannot be recovered.
+    f.escrow.cancel_grant(&cancelled);
+    let err = f
+        .escrow
+        .try_propose_recovery(&cancelled, &recipient)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+
+    // Completed grant cannot be recovered.
+    for term in 0..TERMS {
+        f.attest_and_wait(completed, term);
+        f.escrow.release_term(&completed, &term);
+    }
+    let err = f
+        .escrow
+        .try_propose_recovery(&completed, &recipient)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+}
+
+#[test]
+fn execute_recovery_enforces_timelock_boundary_and_closes_grant() {
+    let f = setup();
+    let grant_id = f.create();
+    let recipient = Address::generate(&f.env);
+    let total = TERM_AMOUNT * i128::from(TERMS);
+
+    f.escrow.propose_recovery(&grant_id, &recipient);
+
+    // One second before the timelock elapses must still be blocked.
+    f.advance(MIN_RECOVERY_DELAY - 1);
+    let err = f
+        .escrow
+        .try_execute_recovery(&grant_id)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::RecoveryTimelockActive);
+    assert_eq!(f.token.balance(&recipient), 0);
+    assert!(f.escrow.get_recovery(&grant_id).is_some());
+
+    // Exact boundary `now == execute_after` succeeds.
+    f.advance(1);
+    f.escrow.execute_recovery(&grant_id);
+    assert_eq!(
+        f.env
+            .events()
+            .all()
+            .filter_by_contract(&f.escrow.address)
+            .events()
+            .len(),
+        1,
+        "execute_recovery should emit one RecoveryExecuted event"
+    );
+
+    assert_eq!(f.token.balance(&recipient), total);
+    assert_eq!(f.token.balance(&f.escrow.address), 0);
+    assert_eq!(f.escrow.locked_amount(&grant_id), 0);
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Recovered);
+    assert_eq!(f.escrow.get_recovery(&grant_id), None);
+
+    // A recovered grant rejects all further lifecycle actions and sweeps.
+    assert_eq!(
+        f.escrow
+            .try_attest_term(&grant_id, &0)
+            .err()
+            .unwrap()
+            .unwrap(),
+        EscrowError::GrantNotActive
+    );
+    assert_eq!(
+        f.escrow.try_cancel_grant(&grant_id).err().unwrap().unwrap(),
+        EscrowError::GrantNotActive
+    );
+    assert_eq!(
+        f.escrow
+            .try_propose_recovery(&grant_id, &recipient)
+            .err()
+            .unwrap()
+            .unwrap(),
+        EscrowError::GrantNotActive
+    );
+    assert_eq!(
+        f.escrow
+            .try_execute_recovery(&grant_id)
+            .err()
+            .unwrap()
+            .unwrap(),
+        EscrowError::GrantNotActive
+    );
+    assert_eq!(f.escrow.settleable(&vec![&f.env, grant_id]).len(), 0);
+    assert_eq!(f.escrow.sweep(&vec![&f.env, grant_id]), 0);
+}
+
+#[test]
+fn execute_recovery_rejects_missing_proposal_and_unknown_grant() {
+    let f = setup();
+    let grant_id = f.create();
+
+    let err = f
+        .escrow
+        .try_execute_recovery(&grant_id)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::NoPendingRecovery);
+
+    let err = f.escrow.try_execute_recovery(&999).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+}
+
+#[test]
+fn sponsor_can_object_and_cancel_a_pending_recovery() {
+    let f = setup();
+    let grant_id = f.create();
+    let recipient = Address::generate(&f.env);
+
+    f.escrow.propose_recovery(&grant_id, &recipient);
+    f.advance(MIN_RECOVERY_DELAY / 2);
+
+    // Sponsor objects during the timelock window.
+    f.escrow.cancel_recovery(&grant_id, &f.sponsor);
+    assert_eq!(
+        f.env
+            .events()
+            .all()
+            .filter_by_contract(&f.escrow.address)
+            .events()
+            .len(),
+        1,
+        "cancel_recovery should emit one RecoveryCancelled event"
+    );
+    assert_eq!(f.escrow.get_recovery(&grant_id), None);
+
+    // Even after the original timelock elapses, execution is blocked.
+    f.advance(MIN_RECOVERY_DELAY);
+    let err = f
+        .escrow
+        .try_execute_recovery(&grant_id)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::NoPendingRecovery);
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Active);
+    assert_eq!(f.token.balance(&recipient), 0);
+
+    // A later proposal must start a fresh full timelock from the new timestamp.
+    let new_recipient = Address::generate(&f.env);
+    let re_proposed_at = f.env.ledger().timestamp();
+    f.escrow.propose_recovery(&grant_id, &new_recipient);
+    let proposal = f.escrow.get_recovery(&grant_id).unwrap();
+    assert_eq!(proposal.recipient, new_recipient);
+    assert_eq!(proposal.execute_after, re_proposed_at + MIN_RECOVERY_DELAY);
+}
+
+#[test]
+fn admin_can_withdraw_a_pending_recovery() {
+    let f = setup();
+    let grant_id = f.create();
+    let recipient = Address::generate(&f.env);
+
+    f.escrow.propose_recovery(&grant_id, &recipient);
+    f.escrow.cancel_recovery(&grant_id, &f.escrow_admin);
+
+    assert_eq!(f.escrow.get_recovery(&grant_id), None);
+    let err = f
+        .escrow
+        .try_execute_recovery(&grant_id)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::NoPendingRecovery);
+}
+
+#[test]
+fn cancel_recovery_rejects_unauthorized_callers_and_missing_proposals() {
+    let f = setup();
+    let grant_id = f.create();
+    let recipient = Address::generate(&f.env);
+    let stranger = Address::generate(&f.env);
+
+    f.escrow.propose_recovery(&grant_id, &recipient);
+
+    for unauthorized in [&f.institution, &f.beneficiary, &stranger] {
+        let err = f
+            .escrow
+            .try_cancel_recovery(&grant_id, unauthorized)
+            .err()
+            .unwrap()
+            .unwrap();
+        assert_eq!(err, EscrowError::Unauthorized);
+    }
+    // Proposal remains untouched after rejected attempts.
+    assert!(f.escrow.get_recovery(&grant_id).is_some());
+
+    // Cancelling when nothing is pending fails with NoPendingRecovery.
+    f.escrow.cancel_recovery(&grant_id, &f.sponsor);
+    let err = f
+        .escrow
+        .try_cancel_recovery(&grant_id, &f.escrow_admin)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::NoPendingRecovery);
+
+    // Unknown grant fails with GrantNotFound.
+    let err = f
+        .escrow
+        .try_cancel_recovery(&999, &f.escrow_admin)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+}
+
+/// Real-world scenario: a regulated asset (`AUTH_REVOCABLE`, like USDC on
+/// Stellar) freezes the sponsor's account, so `cancel_grant` cannot refund to
+/// `grant.sponsor`. Admin schedules recovery to an unfrozen fallback address
+/// and executes after the timelock elapses.
+#[test]
+fn recovery_unwedges_grant_with_frozen_sponsor_token_account() {
+    let f = setup();
+    let regulated_issuer = Address::generate(&f.env);
+    let sac = f.env.register_stellar_asset_contract_v2(regulated_issuer);
+    sac.issuer().set_flag(IssuerFlags::RevocableFlag);
+    let token_id = sac.address();
+    let sac_admin = token::StellarAssetClient::new(&f.env, &token_id);
+    let tok = token::TokenClient::new(&f.env, &token_id);
+    sac_admin.mint(&f.sponsor, &SPONSOR_FUNDING);
+
+    let grant_id = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &token_id,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+    // Settle term 0 normally; 3 terms remain locked in escrow.
+    f.attest_and_wait(grant_id, 0);
+    f.escrow.release_term(&grant_id, &0);
+
+    // Token issuer freezes the sponsor's trustline/authorization.
+    sac_admin.set_authorized(&f.sponsor, &false);
+
+    // Normal sponsor cancellation now traps because transfer to sponsor fails.
+    assert!(f.escrow.try_cancel_grant(&grant_id).is_err());
+
+    let fallback = Address::generate(&f.env);
+    f.escrow.propose_recovery(&grant_id, &fallback);
+    f.advance(MIN_RECOVERY_DELAY);
+    f.escrow.execute_recovery(&grant_id);
+
+    let remaining = TERM_AMOUNT * i128::from(TERMS - 1);
+    assert_eq!(tok.balance(&fallback), remaining);
+    assert_eq!(tok.balance(&f.escrow.address), 0);
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Recovered);
+    assert_eq!(f.escrow.locked_amount(&grant_id), 0);
+}
+
+/// Real-world scenario: an institution attests a term, the dispute window
+/// closes, and then the institution is suspended before release runs.
+/// `release_term` traps, `dispute_term` rejects (`DisputeWindowClosed`), and
+/// `cancel_grant` rejects (`SettlementInFlight`). Recovery unwinds it.
+#[test]
+fn recovery_unwedges_attested_term_of_suspended_institution_after_window() {
+    let f = setup();
+    let grant_id = f.create();
+    let sponsor_after_fund = f.token.balance(&f.sponsor);
+
+    f.attest_and_wait(grant_id, 0);
+    f.registry.suspend(&f.institution);
+
+    // Confirm every standard exit is blocked.
+    assert!(f.escrow.try_release_term(&grant_id, &0).is_err());
+    assert_eq!(
+        f.escrow
+            .try_dispute_term(&grant_id, &0)
+            .err()
+            .unwrap()
+            .unwrap(),
+        EscrowError::DisputeWindowClosed
+    );
+    assert_eq!(
+        f.escrow.try_cancel_grant(&grant_id).err().unwrap().unwrap(),
+        EscrowError::SettlementInFlight
+    );
+
+    // Admin schedules recovery back to sponsor and executes after timelock.
+    f.escrow.propose_recovery(&grant_id, &f.sponsor);
+    f.advance(MIN_RECOVERY_DELAY);
+    f.escrow.execute_recovery(&grant_id);
+
+    let total = TERM_AMOUNT * i128::from(TERMS);
+    assert_eq!(f.token.balance(&f.sponsor), sponsor_after_fund + total);
+    assert_eq!(f.token.balance(&f.escrow.address), 0);
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Recovered);
+}
+
+/// If a term settles while a recovery is pending, `execute_recovery` must
+/// compute the remaining liability at execution time so it never pulls funds
+/// belonging to another grant in the same escrow contract.
+#[test]
+fn execute_recovery_pays_only_remaining_liability_and_isolates_other_grants() {
+    let f = setup();
+    let grant_a = f.create();
+    let grant_b = f.create();
+    let recipient = Address::generate(&f.env);
+
+    // Propose recovery on grant_a while all 4 terms are locked.
+    f.escrow.propose_recovery(&grant_a, &recipient);
+
+    // During the timelock, term 0 of grant_a settles normally.
+    f.escrow.attest_term(&grant_a, &0);
+    f.advance(WINDOW + 1);
+    f.escrow.release_term(&grant_a, &0);
+
+    // Now the recovery timelock has also elapsed; execute recovery on grant_a.
+    f.escrow.execute_recovery(&grant_a);
+
+    assert_eq!(
+        f.token.balance(&recipient),
+        TERM_AMOUNT * i128::from(TERMS - 1),
+        "only the 3 unsettled terms should be recovered"
+    );
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+    assert_eq!(
+        f.token.balance(&f.escrow.address),
+        TERM_AMOUNT * i128::from(TERMS),
+        "grant_b's escrowed balance must remain intact"
+    );
+    assert_eq!(
+        f.escrow.locked_amount(&grant_b),
+        TERM_AMOUNT * i128::from(TERMS)
+    );
+}
+
+#[test]
+fn closing_grant_during_timelock_clears_pending_recovery() {
+    let f = setup();
+    let grant_cancel = f.create();
+    let grant_complete = f.create();
+    let recipient = Address::generate(&f.env);
+
+    // Path A: sponsor cancels grant during the timelock.
+    f.escrow.propose_recovery(&grant_cancel, &recipient);
+    f.escrow.cancel_grant(&grant_cancel);
+    assert_eq!(f.escrow.get_recovery(&grant_cancel), None);
+    f.advance(MIN_RECOVERY_DELAY);
+    assert_eq!(
+        f.escrow
+            .try_execute_recovery(&grant_cancel)
+            .err()
+            .unwrap()
+            .unwrap(),
+        EscrowError::GrantNotActive
+    );
+
+    // Path B: grant completes normally during the timelock.
+    for term in 0..TERMS - 1 {
+        f.attest_and_wait(grant_complete, term);
+        f.escrow.release_term(&grant_complete, &term);
+    }
+    f.escrow.propose_recovery(&grant_complete, &recipient);
+    f.attest_and_wait(grant_complete, TERMS - 1);
+    f.escrow.release_term(&grant_complete, &(TERMS - 1));
+    assert_eq!(f.escrow.get_recovery(&grant_complete), None);
+    assert_eq!(
+        f.escrow
+            .try_execute_recovery(&grant_complete)
+            .err()
+            .unwrap()
+            .unwrap(),
+        EscrowError::GrantNotActive
+    );
+}
+
+#[test]
+fn get_recovery_returns_none_when_no_proposal_exists() {
+    let f = setup();
+    let grant_id = f.create();
+    assert_eq!(f.escrow.get_recovery(&grant_id), None);
+    assert_eq!(f.escrow.get_recovery(&999), None);
+}
+
+#[test]
+#[should_panic]
+fn propose_recovery_requires_admin_signature() {
+    let f = setup();
+    let grant_id = f.create();
+    let recipient = Address::generate(&f.env);
+    f.env.set_auths(&[]);
+    f.escrow.propose_recovery(&grant_id, &recipient);
+}
+
+#[test]
+#[should_panic]
+fn execute_recovery_requires_admin_signature() {
+    let f = setup();
+    let grant_id = f.create();
+    let recipient = Address::generate(&f.env);
+    f.escrow.propose_recovery(&grant_id, &recipient);
+    f.advance(MIN_RECOVERY_DELAY);
+    f.env.set_auths(&[]);
+    f.escrow.execute_recovery(&grant_id);
+}
+
+#[test]
+#[should_panic]
+fn cancel_recovery_requires_caller_signature() {
+    let f = setup();
+    let grant_id = f.create();
+    let recipient = Address::generate(&f.env);
+    f.escrow.propose_recovery(&grant_id, &recipient);
+    f.env.set_auths(&[]);
+    f.escrow.cancel_recovery(&grant_id, &f.sponsor);
 }

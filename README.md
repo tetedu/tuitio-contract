@@ -55,6 +55,11 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
 - **Cancellation** refunds every unsettled term, and is refused while a term
   is attested or disputed — the sponsor cannot pull funds out from under an
   open claim.
+- **Emergency recovery** is a last-resort, timelocked admin path
+  (`propose_recovery` → timelock → `execute_recovery`) for grants wedged by an
+  external failure such as a frozen token. Proposing emits `recovery_proposed`
+  and moves no funds; during the delay (at least 7 days) the sponsor can
+  object and cancel via `cancel_recovery`.
 
 ## Verify in 3 minutes
 

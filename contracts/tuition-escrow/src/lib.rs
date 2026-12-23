@@ -25,6 +25,19 @@
 //!
 //! A suspended institution's attested term therefore cannot be released. The
 //! sponsor disputes it and the admin refunds — funds are never stranded.
+//!
+//! ## Last-resort emergency recovery
+//!
+//! External failures (such as a frozen token or a suspended institution whose
+//! dispute window has already elapsed) can still wedge an active grant so
+//! normal settlement and sponsor cancellation cannot proceed. The escrow admin
+//! can recover remaining funds through a two-step, timelocked path:
+//! [`TuitionEscrow::propose_recovery`] announces the target recipient and
+//! starts a delay of at least [`MIN_RECOVERY_DELAY`] seconds (or
+//! `dispute_window`, whichever is longer) without moving funds. During that
+//! window the sponsor (or admin) may call [`TuitionEscrow::cancel_recovery`]
+//! to veto the proposal. Only after the timelock elapses without objection may
+//! the admin call [`TuitionEscrow::execute_recovery`].
 
 mod errors;
 mod events;
@@ -38,7 +51,7 @@ mod test;
 
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
-pub use types::{Config, DataKey, Grant, GrantStatus, Term, TermStatus};
+pub use types::{Config, DataKey, Grant, GrantStatus, RecoveryProposal, Term, TermStatus};
 
 use soroban_sdk::{contract, contractimpl, token, Address, Env, Vec};
 
@@ -52,6 +65,10 @@ const MAX_SWEEP: u32 = 20;
 /// Grants outlive the instance bump cadence; a multi-year degree is in scope.
 const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
+/// Minimum timelock delay (in seconds) before a proposed emergency recovery
+/// can be executed. Seven days ensures sponsors always have a real window to
+/// notice the event and object even if `dispute_window` is shorter.
+pub const MIN_RECOVERY_DELAY: u64 = 7 * 24 * 60 * 60;
 
 #[contract]
 pub struct TuitionEscrow;
@@ -436,12 +453,160 @@ impl TuitionEscrow {
 
         grant.status = GrantStatus::Cancelled;
         Self::put_grant(&env, grant_id, &grant);
+        Self::clear_recovery(&env, grant_id);
 
         events::GrantCancelled {
             grant_id,
             sponsor: grant.sponsor,
             terms_refunded: remaining_terms,
             amount_refunded: refund,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    // ----- emergency recovery -----------------------------------------------
+
+    /// Proposes a last-resort recovery of all remaining locked funds in an
+    /// active grant to `recipient`. Moves no funds.
+    ///
+    /// Intended solely for grants wedged by an external failure (for example, a
+    /// frozen token account or a suspended institution whose dispute window has
+    /// already closed). Emits [`events::RecoveryProposed`] and starts a
+    /// timelock of `max(dispute_window, MIN_RECOVERY_DELAY)` seconds so the
+    /// sponsor can observe the proposal and object via
+    /// [`Self::cancel_recovery`] before any funds move.
+    ///
+    /// Rejects if a recovery is already pending for this grant or if
+    /// `recipient` is the escrow contract itself.
+    ///
+    /// Authorises: the escrow `admin`.
+    pub fn propose_recovery(
+        env: Env,
+        grant_id: u64,
+        recipient: Address,
+    ) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        config.admin.require_auth();
+
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        Self::require_active(&grant)?;
+
+        if recipient == env.current_contract_address() {
+            return Err(EscrowError::InvalidRecipient);
+        }
+
+        let key = DataKey::Recovery(grant_id);
+        if env.storage().persistent().has(&key) {
+            return Err(EscrowError::RecoveryAlreadyPending);
+        }
+
+        let now = env.ledger().timestamp();
+        let delay = Self::recovery_delay(&config);
+        let execute_after = now.checked_add(delay).ok_or(EscrowError::Overflow)?;
+
+        let proposal = RecoveryProposal {
+            recipient: recipient.clone(),
+            proposed_at: now,
+            execute_after,
+        };
+        env.storage().persistent().set(&key, &proposal);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Self::bump_instance(&env);
+
+        events::RecoveryProposed {
+            grant_id,
+            recipient,
+            proposed_at: now,
+            execute_after,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Cancels a pending emergency recovery before execution.
+    ///
+    /// Both the grant's `sponsor` (objecting to the recovery during the
+    /// timelock) and the escrow `admin` (withdrawing a proposal) may cancel.
+    ///
+    /// Authorises: `caller`, which must be either `grant.sponsor` or
+    /// `config.admin`.
+    pub fn cancel_recovery(env: Env, grant_id: u64, caller: Address) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+
+        if caller != config.admin && caller != grant.sponsor {
+            return Err(EscrowError::Unauthorized);
+        }
+        caller.require_auth();
+
+        let key = DataKey::Recovery(grant_id);
+        if !env.storage().persistent().has(&key) {
+            return Err(EscrowError::NoPendingRecovery);
+        }
+
+        env.storage().persistent().remove(&key);
+        Self::bump_instance(&env);
+
+        events::RecoveryCancelled {
+            grant_id,
+            cancelled_by: caller,
+            cancelled_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Executes a pending emergency recovery once its timelock has elapsed.
+    ///
+    /// Transfers all remaining unsettled funds (`term_amount * (terms_total -
+    /// next_term)`) computed at execution time to the proposed `recipient` and
+    /// closes the grant as [`GrantStatus::Recovered`]. Unlike
+    /// [`Self::cancel_grant`], this succeeds even when a term is `Attested` or
+    /// `Disputed`, because wedged in-flight claims are a primary failure mode
+    /// this path resolves.
+    ///
+    /// Authorises: the escrow `admin`.
+    pub fn execute_recovery(env: Env, grant_id: u64) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        config.admin.require_auth();
+
+        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
+        Self::require_active(&grant)?;
+
+        let key = DataKey::Recovery(grant_id);
+        let proposal: RecoveryProposal = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(EscrowError::NoPendingRecovery)?;
+
+        if env.ledger().timestamp() < proposal.execute_after {
+            return Err(EscrowError::RecoveryTimelockActive);
+        }
+
+        let remaining_terms = grant.terms_total - grant.next_term;
+        let amount = grant
+            .term_amount
+            .checked_mul(i128::from(remaining_terms))
+            .ok_or(EscrowError::Overflow)?;
+
+        env.storage().persistent().remove(&key);
+        grant.status = GrantStatus::Recovered;
+        Self::put_grant(&env, grant_id, &grant);
+        Self::bump_instance(&env);
+
+        if amount > 0 {
+            Self::pay(&env, &grant.token, &proposal.recipient, amount);
+        }
+
+        events::RecoveryExecuted {
+            grant_id,
+            recipient: proposal.recipient,
+            terms_recovered: remaining_terms,
+            amount_recovered: amount,
         }
         .publish(&env);
         Ok(())
@@ -535,6 +700,19 @@ impl TuitionEscrow {
             .ok_or(EscrowError::Overflow)
     }
 
+    /// Returns the pending emergency recovery proposal for `grant_id`, or
+    /// `None` when no recovery is in flight.
+    pub fn get_recovery(env: Env, grant_id: u64) -> Option<RecoveryProposal> {
+        let key = DataKey::Recovery(grant_id);
+        let proposal: Option<RecoveryProposal> = env.storage().persistent().get(&key);
+        if proposal.is_some() {
+            env.storage()
+                .persistent()
+                .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        }
+        proposal
+    }
+
     pub fn get_config(env: Env) -> Result<Config, EscrowError> {
         Self::config(&env)
     }
@@ -626,6 +804,7 @@ impl TuitionEscrow {
         grant.next_term += 1;
         if grant.next_term == grant.terms_total {
             grant.status = GrantStatus::Completed;
+            Self::clear_recovery(env, grant_id);
             events::GrantCompleted {
                 grant_id,
                 terms_total: grant.terms_total,
@@ -633,6 +812,17 @@ impl TuitionEscrow {
             .publish(env);
         }
         Self::put_grant(env, grant_id, grant);
+    }
+
+    fn recovery_delay(config: &Config) -> u64 {
+        core::cmp::max(config.dispute_window, MIN_RECOVERY_DELAY)
+    }
+
+    fn clear_recovery(env: &Env, grant_id: u64) {
+        let key = DataKey::Recovery(grant_id);
+        if env.storage().persistent().has(&key) {
+            env.storage().persistent().remove(&key);
+        }
     }
 
     fn bump_instance(env: &Env) {

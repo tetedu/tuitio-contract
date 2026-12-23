@@ -115,3 +115,40 @@ pub struct EscrowInitialized {
     pub dispute_window: u64,
     pub initialized_at: u64,
 }
+
+/// Admin proposed a timelocked emergency recovery for a wedged grant.
+/// Moves no funds; gives the sponsor until `execute_after` to object.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryProposed {
+    #[topic]
+    pub grant_id: u64,
+    #[topic]
+    pub recipient: Address,
+    pub proposed_at: u64,
+    pub execute_after: u64,
+}
+
+/// A pending emergency recovery was cancelled before execution — either by the
+/// sponsor objecting during the timelock or by the admin withdrawing it.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryCancelled {
+    #[topic]
+    pub grant_id: u64,
+    pub cancelled_by: Address,
+    pub cancelled_at: u64,
+}
+
+/// Emergency recovery executed after its timelock elapsed; all remaining
+/// unsettled funds were transferred to `recipient` and the grant closed.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryExecuted {
+    #[topic]
+    pub grant_id: u64,
+    #[topic]
+    pub recipient: Address,
+    pub terms_recovered: u32,
+    pub amount_recovered: i128,
+}

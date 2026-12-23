@@ -10,6 +10,8 @@ pub enum GrantStatus {
     Completed = 1,
     /// The sponsor withdrew before all terms settled; remainder refunded.
     Cancelled = 2,
+    /// Admin recovered remaining funds after the emergency timelock elapsed.
+    Recovered = 3,
 }
 
 /// Lifecycle of a single term within a grant.
@@ -81,6 +83,20 @@ pub struct Term {
     pub release_after: u64,
 }
 
+/// Pending last-resort recovery request for a grant wedged by an external
+/// failure (such as a frozen token or a suspended institution after the
+/// dispute window has closed).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryProposal {
+    /// Address that will receive the grant's remaining locked funds.
+    pub recipient: Address,
+    /// Ledger timestamp when the admin scheduled this recovery.
+    pub proposed_at: u64,
+    /// Earliest ledger timestamp at which `execute_recovery` may run.
+    pub execute_after: u64,
+}
+
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
@@ -91,4 +107,6 @@ pub enum DataKey {
     Grant(u64),
     /// Term record by (grant id, term index).
     Term(u64, u32),
+    /// Pending emergency recovery proposal by grant id.
+    Recovery(u64),
 }

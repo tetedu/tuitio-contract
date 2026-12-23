@@ -40,4 +40,14 @@ pub enum EscrowError {
     InvalidDisputeWindow = 17,
     /// More grants were passed to `sweep` than one transaction can settle.
     BatchTooLarge = 18,
+    /// An emergency recovery is already pending for this grant.
+    RecoveryAlreadyPending = 19,
+    /// No emergency recovery is pending for this grant.
+    NoPendingRecovery = 20,
+    /// The emergency recovery timelock has not yet elapsed.
+    RecoveryTimelockActive = 21,
+    /// The recovery recipient is invalid (for example, the escrow contract itself).
+    InvalidRecipient = 22,
+    /// The caller is not permitted to perform this action.
+    Unauthorized = 23,
 }

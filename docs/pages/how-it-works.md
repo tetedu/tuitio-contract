@@ -46,6 +46,15 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
    unsettled term back in one transfer. Cancellation is refused while any
    term is attested or disputed — the institution has done work it is claiming
    for, and the sponsor cannot pull funds out from under an open claim.
+6. **Emergency recovery.** As a last resort when an external failure wedges an
+   active grant (for example, a frozen token account or an institution
+   suspended after a dispute window closed), the escrow admin can call
+   `propose_recovery`, emitting `recovery_proposed` and starting a timelock of
+   at least 7 days (`max(dispute_window, MIN_RECOVERY_DELAY)`). During the
+   delay the sponsor (or admin) can object and cancel via `cancel_recovery`.
+   Only once the timelock elapses without objection can `execute_recovery`
+   transfer the remaining locked funds to the proposed recipient and close the
+   grant as `Recovered`.
 
 When the last term settles, the grant completes.
 

@@ -34,6 +34,10 @@ enum Action {
     ResolveRelease,
     ResolveRefund,
     Cancel,
+    ProposeRecovery,
+    CancelRecoveryAsSponsor,
+    CancelRecoveryAsAdmin,
+    ExecuteRecovery,
     /// Push the ledger clock forward far enough to close a dispute window.
     PassWindow,
     /// Push it forward, but not far enough.
@@ -41,15 +45,22 @@ enum Action {
 }
 
 fn action_strategy() -> impl Strategy<Value = Action> {
+    let recovery = prop_oneof![
+        Just(Action::ProposeRecovery),
+        Just(Action::CancelRecoveryAsSponsor),
+        Just(Action::CancelRecoveryAsAdmin),
+        Just(Action::ExecuteRecovery),
+    ];
     prop_oneof![
-        3 => Just(Action::Attest),
-        3 => Just(Action::Release),
-        2 => Just(Action::Dispute),
-        1 => Just(Action::ResolveRelease),
-        1 => Just(Action::ResolveRefund),
-        1 => Just(Action::Cancel),
-        3 => Just(Action::PassWindow),
-        2 => Just(Action::Tick),
+        3 => Just(Action::Attest).boxed(),
+        3 => Just(Action::Release).boxed(),
+        2 => Just(Action::Dispute).boxed(),
+        1 => Just(Action::ResolveRelease).boxed(),
+        1 => Just(Action::ResolveRefund).boxed(),
+        1 => Just(Action::Cancel).boxed(),
+        4 => recovery.boxed(),
+        3 => Just(Action::PassWindow).boxed(),
+        2 => Just(Action::Tick).boxed(),
     ]
 }
 
@@ -58,7 +69,9 @@ struct World {
     escrow: TuitionEscrowClient<'static>,
     token: token::TokenClient<'static>,
     sponsor: Address,
+    escrow_admin: Address,
     school_payout: Address,
+    recovery_recipient: Address,
     escrow_address: Address,
     grant_id: u64,
     terms_total: u32,
@@ -74,6 +87,7 @@ fn world(terms_total: u32) -> World {
     let beneficiary = Address::generate(&env);
     let institution = Address::generate(&env);
     let school_payout = Address::generate(&env);
+    let recovery_recipient = Address::generate(&env);
     let token_admin = Address::generate(&env);
 
     let registry_id = env.register(InstitutionRegistry, ());
@@ -112,25 +126,30 @@ fn world(terms_total: u32) -> World {
         escrow,
         token,
         sponsor,
+        escrow_admin,
         school_payout,
+        recovery_recipient,
         grant_id,
         terms_total,
     }
 }
 
 impl World {
-    /// Every token is either with the sponsor, with the school, or still in
-    /// escrow. Nothing is minted and nothing disappears.
+    /// Every token is either with the sponsor, with the school, with the
+    /// emergency recovery recipient, or still in escrow. Nothing is minted and
+    /// nothing disappears.
     fn assert_conservation(&self) {
         let total = self.token.balance(&self.sponsor)
             + self.token.balance(&self.school_payout)
+            + self.token.balance(&self.recovery_recipient)
             + self.token.balance(&self.escrow_address);
         assert_eq!(
             total,
             FUNDING,
-            "tokens were created or destroyed: sponsor {} + school {} + escrow {} != {}",
+            "tokens were created or destroyed: sponsor {} + school {} + recovery {} + escrow {} != {}",
             self.token.balance(&self.sponsor),
             self.token.balance(&self.school_payout),
+            self.token.balance(&self.recovery_recipient),
             self.token.balance(&self.escrow_address),
             FUNDING
         );
@@ -160,6 +179,13 @@ impl World {
             expected,
             "locked_amount disagrees with the contract's own balance"
         );
+        if grant.status != GrantStatus::Active {
+            assert!(
+                self.escrow.get_recovery(&self.grant_id).is_none(),
+                "inactive grant ({:?}) must not retain a pending recovery",
+                grant.status
+            );
+        }
     }
 
     /// Settlement is ordered: everything before `next_term` is final, and
@@ -215,6 +241,24 @@ impl World {
             }
             Action::Cancel => {
                 let _ = self.escrow.try_cancel_grant(&self.grant_id);
+            }
+            Action::ProposeRecovery => {
+                let _ = self
+                    .escrow
+                    .try_propose_recovery(&self.grant_id, &self.recovery_recipient);
+            }
+            Action::CancelRecoveryAsSponsor => {
+                let _ = self
+                    .escrow
+                    .try_cancel_recovery(&self.grant_id, &self.sponsor);
+            }
+            Action::CancelRecoveryAsAdmin => {
+                let _ = self
+                    .escrow
+                    .try_cancel_recovery(&self.grant_id, &self.escrow_admin);
+            }
+            Action::ExecuteRecovery => {
+                let _ = self.escrow.try_execute_recovery(&self.grant_id);
             }
             Action::PassWindow => {
                 let now = self.env.ledger().timestamp();
@@ -291,6 +335,35 @@ proptest! {
             prop_assert_eq!(grant.next_term, terms_total);
             prop_assert_eq!(w.token.balance(&w.escrow_address), 0);
             prop_assert_eq!(w.escrow.locked_amount(&w.grant_id), 0);
+        }
+    }
+
+    /// Emergency recovery must never execute before its timelock elapses, and
+    /// once recovered the grant holds nothing and clears its proposal.
+    #[test]
+    fn recovery_never_executes_before_timelock(
+        terms_total in 1u32..4,
+        actions in proptest::collection::vec(action_strategy(), 1..32),
+    ) {
+        let w = world(terms_total);
+        for action in &actions {
+            let before_proposal = w.escrow.get_recovery(&w.grant_id);
+            let now = w.env.ledger().timestamp();
+            w.apply(action);
+            let grant = w.escrow.get_grant(&w.grant_id);
+            if grant.status == GrantStatus::Recovered {
+                if let Some(proposal) = before_proposal {
+                    prop_assert!(
+                        now >= proposal.execute_after,
+                        "recovery executed at {} before execute_after {}",
+                        now,
+                        proposal.execute_after
+                    );
+                }
+                prop_assert_eq!(w.token.balance(&w.escrow_address), 0);
+                prop_assert_eq!(w.escrow.locked_amount(&w.grant_id), 0);
+                prop_assert!(w.escrow.get_recovery(&w.grant_id).is_none());
+            }
         }
     }
 }
