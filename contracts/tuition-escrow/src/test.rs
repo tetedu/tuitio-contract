@@ -711,6 +711,201 @@ fn get_terms_reports_unknown_grant() {
     assert_eq!(err, EscrowError::GrantNotFound);
 }
 
+// ----- term counts ----------------------------------------------------------
+
+#[test]
+fn term_counts_on_fresh_grant_are_all_pending() {
+    let f = setup();
+    let grant_id = f.create();
+
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS,
+            attested: 0,
+            disputed: 0,
+            released: 0,
+            refunded: 0,
+        }
+    );
+}
+
+#[test]
+fn term_counts_tracks_every_status_through_lifecycle() {
+    let f = setup();
+    let grant_id = f.create();
+
+    // Term 0: Pending -> Attested -> Released
+    f.escrow.attest_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 1,
+            attested: 1,
+            disputed: 0,
+            released: 0,
+            refunded: 0,
+        }
+    );
+    f.advance(WINDOW + 1);
+    f.escrow.release_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 1,
+            attested: 0,
+            disputed: 0,
+            released: 1,
+            refunded: 0,
+        }
+    );
+
+    // Term 1: Attested -> Disputed -> Refunded
+    f.escrow.attest_term(&grant_id, &1);
+    f.escrow.dispute_term(&grant_id, &1);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 2,
+            attested: 0,
+            disputed: 1,
+            released: 1,
+            refunded: 0,
+        }
+    );
+    f.escrow.resolve_dispute(&grant_id, &1, &false);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 2,
+            attested: 0,
+            disputed: 0,
+            released: 1,
+            refunded: 1,
+        }
+    );
+
+    // Term 2: Attested -> Disputed -> Released
+    f.escrow.attest_term(&grant_id, &2);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 3,
+            attested: 1,
+            disputed: 0,
+            released: 1,
+            refunded: 1,
+        }
+    );
+    f.escrow.dispute_term(&grant_id, &2);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 3,
+            attested: 0,
+            disputed: 1,
+            released: 1,
+            refunded: 1,
+        }
+    );
+    f.escrow.resolve_dispute(&grant_id, &2, &true);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 3,
+            attested: 0,
+            disputed: 0,
+            released: 2,
+            refunded: 1,
+        }
+    );
+
+    // Final term 3: Attested -> Released (grant completes)
+    f.attest_and_wait(grant_id, 3);
+    f.escrow.release_term(&grant_id, &3);
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: 0,
+            attested: 0,
+            disputed: 0,
+            released: 3,
+            refunded: 1,
+        }
+    );
+}
+
+#[test]
+fn term_counts_on_cancelled_grant_matches_get_terms() {
+    let f = setup();
+    let grant_id = f.create();
+
+    // Release term 0, refund term 1 via dispute, then cancel the rest.
+    f.attest_and_wait(grant_id, 0);
+    f.escrow.release_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &1);
+    f.escrow.dispute_term(&grant_id, &1);
+    f.escrow.resolve_dispute(&grant_id, &1, &false);
+    f.escrow.cancel_grant(&grant_id);
+
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 2,
+            attested: 0,
+            disputed: 0,
+            released: 1,
+            refunded: 1,
+        }
+    );
+}
+
+#[test]
+fn term_counts_handles_single_term_grant() {
+    let f = setup();
+    let grant_id = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &1u32,
+    );
+
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: 1,
+            ..Default::default()
+        }
+    );
+    f.escrow.attest_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            attested: 1,
+            ..Default::default()
+        }
+    );
+    f.advance(WINDOW + 1);
+    f.escrow.release_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            released: 1,
+            ..Default::default()
+        }
+    );
+}
+
+#[test]
+fn term_counts_reports_unknown_grant() {
+    let f = setup();
+    let err = f.escrow.try_term_counts(&999).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+}
+
 // ----- authorisation --------------------------------------------------------
 
 #[test]

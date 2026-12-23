@@ -81,6 +81,20 @@ pub struct Term {
     pub release_after: u64,
 }
 
+/// Counts of a grant's terms grouped by [`TermStatus`].
+///
+/// Returned by `term_counts` so a client can render progress without pulling
+/// the full per-term timeline. The five fields always sum to `grant.terms_total`.
+#[contracttype]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
+pub struct TermCounts {
+    pub pending: u32,
+    pub attested: u32,
+    pub disputed: u32,
+    pub released: u32,
+    pub refunded: u32,
+}
+
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {

@@ -38,7 +38,7 @@ mod test;
 
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
-pub use types::{Config, DataKey, Grant, GrantStatus, Term, TermStatus};
+pub use types::{Config, DataKey, Grant, GrantStatus, Term, TermCounts, TermStatus};
 
 use soroban_sdk::{contract, contractimpl, token, Address, Env, Vec};
 
@@ -507,6 +507,34 @@ impl TuitionEscrow {
             terms.push_back(Self::load_term(&env, grant_id, term_index));
         }
         Ok(terms)
+    }
+
+    /// Counts of a grant's terms broken down by [`TermStatus`].
+    ///
+    /// Returns the summary in one read so a client can render progress without
+    /// pulling the full timeline via [`Self::get_terms`]. Because terms settle
+    /// strictly in order, nothing past `next_term` has ever been written to
+    /// storage, so only indices up through `next_term` are read and the
+    /// remaining tail is folded directly into `pending`.
+    ///
+    /// Counts match the statuses reported by [`Self::get_terms`] and always sum
+    /// to `grant.terms_total`. On a cancelled grant, unsettled terms were never
+    /// written as `Refunded` and therefore still count as `pending`.
+    pub fn term_counts(env: Env, grant_id: u64) -> Result<TermCounts, EscrowError> {
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        let mut counts = TermCounts::default();
+        let written_end = core::cmp::min(grant.next_term.saturating_add(1), grant.terms_total);
+        for term_index in 0..written_end {
+            match Self::load_term(&env, grant_id, term_index).status {
+                TermStatus::Pending => counts.pending += 1,
+                TermStatus::Attested => counts.attested += 1,
+                TermStatus::Disputed => counts.disputed += 1,
+                TermStatus::Released => counts.released += 1,
+                TermStatus::Refunded => counts.refunded += 1,
+            }
+        }
+        counts.pending += grant.terms_total - written_end;
+        Ok(counts)
     }
 
     /// Filters `grant_ids` down to those whose current term would release right

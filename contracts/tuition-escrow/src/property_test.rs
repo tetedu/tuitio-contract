@@ -186,6 +186,32 @@ impl World {
         }
     }
 
+    /// `term_counts` must always agree with tallying `get_terms` and sum to
+    /// `terms_total`.
+    fn assert_term_counts_match_timeline(&self) {
+        let counts = self.escrow.term_counts(&self.grant_id);
+        let terms = self.escrow.get_terms(&self.grant_id);
+        let mut expected = TermCounts::default();
+        for term in terms.iter() {
+            match term.status {
+                TermStatus::Pending => expected.pending += 1,
+                TermStatus::Attested => expected.attested += 1,
+                TermStatus::Disputed => expected.disputed += 1,
+                TermStatus::Released => expected.released += 1,
+                TermStatus::Refunded => expected.refunded += 1,
+            }
+        }
+        assert_eq!(
+            counts, expected,
+            "term_counts disagrees with get_terms timeline"
+        );
+        assert_eq!(
+            counts.pending + counts.attested + counts.disputed + counts.released + counts.refunded,
+            self.terms_total,
+            "term_counts total does not equal terms_total"
+        );
+    }
+
     fn apply(&self, action: &Action) {
         let grant = self.escrow.get_grant(&self.grant_id);
         let index = grant.next_term.min(self.terms_total.saturating_sub(1));
@@ -244,12 +270,14 @@ proptest! {
         let w = world(terms_total);
         w.assert_conservation();
         w.assert_escrow_matches_liability();
+        w.assert_term_counts_match_timeline();
 
         for action in &actions {
             w.apply(action);
             w.assert_conservation();
             w.assert_escrow_matches_liability();
             w.assert_terms_consistent();
+            w.assert_term_counts_match_timeline();
         }
     }
 
