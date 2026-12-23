@@ -14,7 +14,8 @@ Sets the registry admin. Callable once. **Auth:** none (deployment-time).
 
 ### `register(caller: Address, payout: Address, name: String, country: String) -> Result<(), Error>`
 Self-register as an institution, starting `Pending`. `name` is 1–128 bytes;
-`country` is exactly 2 bytes (ISO alpha-2). **Auth:** `caller`. Emits
+`country` is exactly 2 bytes (ISO alpha-2). Contact metadata starts empty and
+can be set with `update_contact`. **Auth:** `caller`. Emits
 `institution_registered`.
 
 ### `verify(institution: Address) -> Result<(), Error>`
@@ -29,6 +30,13 @@ Emits `institution_suspended`.
 ### `update_payout(institution: Address, new_payout: Address) -> Result<(), Error>`
 Rotate the address that receives tuition. **Auth:** the institution's own
 admin address. Emits `payout_updated`.
+
+### `update_contact(institution: Address, contact_hash: Option<String>, contact_channel: Option<String>) -> Result<(), Error>`
+Set or clear optional dispute contact metadata. `contact_hash` carries an
+encrypted email hash and `contact_channel` a communication identifier; each is
+1–128 bytes when present, and `None` clears it. Stores values as supplied, so
+callers must hash or encrypt before submitting. **Auth:** the institution's own
+admin address. Emits `institution_contact_updated`.
 
 ### `propose_admin(new_admin: Address) -> Result<(), Error>`
 Invite `new_admin` to take over registry administration. The role does not
@@ -47,7 +55,8 @@ Withdraw an outstanding handover. Traps with `NoPendingAdmin` when there is
 none. **Auth:** current admin. Emits `admin_proposal_cancelled`.
 
 ### `get_institution(institution: Address) -> Result<Institution, Error>`
-Read. Returns `{admin, payout, name, country, status, registered_at}`.
+Read. Returns `{admin, payout, name, country, status, registered_at,
+contact_hash, contact_channel}`.
 
 ### `payout_of(institution: Address) -> Result<Address, Error>`
 Read, but only for `Verified` institutions — traps with `InvalidStatus`
@@ -73,7 +82,8 @@ Errors: `AlreadyInitialized=1, NotInitialized=2, GrantNotFound=3,
 TermNotFound=4, InstitutionNotVerified=5, InvalidAmount=6, InvalidTermCount=7,
 GrantNotActive=8, TermNotPending=9, TermNotAttested=10, TermNotDisputed=11,
 OutOfOrderTerm=12, DisputeWindowOpen=13, DisputeWindowClosed=14, Overflow=15,
-SettlementInFlight=16, InvalidDisputeWindow=17`
+SettlementInFlight=16, InvalidDisputeWindow=17, BatchTooLarge=18,
+InvalidEvidenceHash=19`
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the
@@ -82,14 +92,17 @@ non-zero. **Auth:** none (deployment-time).
 
 ### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32) -> Result<u64, Error>`
 Creates a grant and pulls `term_amount × terms_total` from the sponsor into
-the contract. Rejects unverified institutions, non-positive amounts, zero
+the contract. `beneficiary` is the student address, recorded for attribution
+and dashboards; it has no authority over grant state and can never receive
+escrowed funds. Rejects unverified institutions, non-positive amounts, zero
 terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`. Returns the
 grant id.
 
-### `attest_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
+### `attest_term(grant_id: u64, term_index: u32, evidence_hash: Option<String>) -> Result<(), Error>`
 The institution attests a completed term. Only the grant's *next* term is
-accepted. Moves no funds; starts the dispute window. **Auth:** the grant's
-institution. Emits `term_attested`.
+accepted. Moves no funds; starts the dispute window. `evidence_hash` is an
+optional off-chain proof, such as an IPFS CID or SHA-256 digest, of 1–256
+bytes when present. **Auth:** the grant's institution. Emits `term_attested`.
 
 ### `release_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Pays an attested term to the institution's registered payout address, once
@@ -118,7 +131,7 @@ path) and `dispute_resolved`.
 ### `cancel_grant(grant_id: u64) -> Result<(), Error>`
 Refunds every unsettled term (`term_amount × (terms_total − next_term)`) and
 closes the grant. Refused while a term is attested or disputed. **Auth:** the
-grant's sponsor. Emits `grant_cancelled`.
+grant's sponsor. Emits `grant_cancelled` and `grant_lifecycle_complete`.
 
 ### `prune(grant_ids: Vec<u64>) -> Result<u32, Error>`
 Permissionlessly removes the persistent grant records for completed or
@@ -126,12 +139,17 @@ cancelled grants, returning the number removed. Active grants and unknown ids
 are skipped. Accepts at most 20 ids per call; larger batches return
 `BatchTooLarge`. Per-term records expire through their existing storage TTL.
 Pruned grant and term views are no longer available, so indexers should retain
-the emitted event history. Emits `grant_pruned` once per removed grant.
+the emitted event history. Pruning also removes the grant id from its
+beneficiary's grant index. Emits `grant_pruned` once per removed grant.
 
 ### Reads
-- `get_grant(grant_id) -> Result<Grant, Error>`
+- `get_grant(grant_id) -> Result<Grant, Error>` — includes cumulative
+  `total_released`, `total_refunded`, and `total_disputed` amounts
 - `get_term(grant_id, term_index) -> Result<Term, Error>` — unattested terms
-  read as `Pending`
+  read as `Pending`; attested terms expose the stored `evidence_hash`
+- `get_terms(grant_id) -> Result<Vec<Term>, Error>` — full ordered timeline
+- `beneficiary_grants(beneficiary) -> Vec<u64>` — grant ids for one student
+- `settleable(grant_ids) -> Result<Vec<u64>, Error>` — prefilter a sweep batch
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
 - `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`
 
@@ -140,7 +158,10 @@ the emitted event history. Emits `grant_pruned` once per removed grant.
 Every state change emits a typed event (`registry_initialized`, `escrow_initialized`, `institution_registered`,
 `grant_created`, `term_attested`, `term_released`, `term_disputed`,
 `dispute_resolved`, `term_refunded`, `grant_cancelled`, `grant_completed`,
-`grant_pruned`,
-`institution_verified`, `institution_suspended`, `payout_updated`,
-`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`). The indexer decodes these to build the read model; field
+`grant_lifecycle_complete`, `grant_pruned`, `institution_verified`,
+`institution_suspended`, `payout_updated`, `institution_contact_updated`,
+`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`).
+`grant_lifecycle_complete` is the single terminal summary event for both
+completion and cancellation, including `total_released`, `total_refunded`,
+and `total_disputed`. The indexer decodes these to build the read model; field
 names in events are a public interface for downstream consumers.

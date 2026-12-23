@@ -210,6 +210,64 @@ fn is_verified_is_false_for_unknown_address() {
     assert!(!client.is_verified(&ghost));
 }
 
+// ----- dispute contact metadata ---------------------------------------------
+
+#[test]
+fn register_defaults_contact_metadata_to_none() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+
+    let record = client.get_institution(&school);
+    assert_eq!(record.contact_hash, None);
+    assert_eq!(record.contact_channel, None);
+}
+
+#[test]
+fn institution_can_set_and_clear_contact_metadata() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    let hash = String::from_str(
+        &env,
+        "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    );
+    let channel = String::from_str(&env, "disputes@school.example");
+
+    client.update_contact(&school, &Some(hash.clone()), &Some(channel.clone()));
+
+    let record = client.get_institution(&school);
+    assert_eq!(record.contact_hash, Some(hash));
+    assert_eq!(record.contact_channel, Some(channel));
+
+    client.update_contact(&school, &None, &None);
+
+    let cleared = client.get_institution(&school);
+    assert_eq!(cleared.contact_hash, None);
+    assert_eq!(cleared.contact_channel, None);
+}
+
+#[test]
+fn update_contact_rejects_empty_metadata() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    let empty = String::from_str(&env, "");
+
+    let err = client
+        .try_update_contact(&school, &Some(empty), &None)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, RegistryError::InvalidMetadata);
+}
+
+#[test]
+fn update_contact_requires_the_institution_admin() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    env.set_auths(&[]);
+
+    assert!(client.try_update_contact(&school, &None, &None).is_err());
+}
+
 // ----- two-step administration handover -------------------------------------
 
 #[test]
