@@ -66,6 +66,23 @@ impl TuitionEscrow {
     /// registry admin. `dispute_window` is in seconds and must be non-zero —
     /// a zero window would let an institution attest and release atomically,
     /// removing the sponsor's only check.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// assert_eq!(escrow.get_config().dispute_window, 604_800);
+    /// ```
     pub fn initialize(
         env: Env,
         admin: Address,
@@ -106,6 +123,39 @@ impl TuitionEscrow {
     /// cannot promise money it does not have.
     ///
     /// Authorises: `sponsor`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// let grant_id = escrow.create_grant(
+    ///     &sponsor,
+    ///     &beneficiary,
+    ///     &institution,
+    ///     &token_id,
+    ///     &50_0000000, // per term, 7 decimals
+    ///     &4,
+    /// );
+    /// assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
+    /// ```
     pub fn create_grant(
         env: Env,
         sponsor: Address,
@@ -184,6 +234,33 @@ impl TuitionEscrow {
     /// while term 2 is unresolved.
     ///
     /// Authorises: the grant's `institution` address.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// escrow.attest_term(&grant_id, &0);
+    /// assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
+    /// ```
     pub fn attest_term(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
         let grant = Self::get_grant_or_err(&env, grant_id)?;
@@ -225,6 +302,35 @@ impl TuitionEscrow {
     ///
     /// Traps if the institution has since been suspended — see the module docs
     /// for how that unwinds.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// # escrow.attest_term(&grant_id, &0);
+    /// # env.ledger().with_mut(|l| l.timestamp += 604_801);
+    /// escrow.release_term(&grant_id, &0);
+    /// assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
+    /// ```
     pub fn release_term(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
         let mut grant = Self::get_grant_or_err(&env, grant_id)?;
@@ -271,6 +377,35 @@ impl TuitionEscrow {
     /// bad entry cannot block the rest, which is the whole point of batching.
     ///
     /// Returns how many terms were released.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// # escrow.attest_term(&grant_id, &0);
+    /// # env.ledger().with_mut(|l| l.timestamp += 604_801);
+    /// let released = escrow.sweep(&vec![&env, grant_id]);
+    /// assert_eq!(released, 1);
+    /// ```
     pub fn sweep(env: Env, grant_ids: Vec<u64>) -> Result<u32, EscrowError> {
         let config = Self::config(&env)?;
         if grant_ids.len() > MAX_SWEEP {
@@ -327,6 +462,34 @@ impl TuitionEscrow {
     /// Freezes an attested term before its window closes.
     ///
     /// Authorises: the grant's `sponsor`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// # escrow.attest_term(&grant_id, &0);
+    /// escrow.dispute_term(&grant_id, &0);
+    /// assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Disputed);
+    /// ```
     pub fn dispute_term(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
         Self::config(&env)?;
         let grant = Self::get_grant_or_err(&env, grant_id)?;
@@ -360,6 +523,35 @@ impl TuitionEscrow {
     /// sponsor. Either way the term is final and the grant advances.
     ///
     /// Authorises: the escrow `admin`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// # escrow.attest_term(&grant_id, &0);
+    /// # escrow.dispute_term(&grant_id, &0);
+    /// escrow.resolve_dispute(&grant_id, &0, &false); // refund the sponsor
+    /// assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
+    /// ```
     pub fn resolve_dispute(
         env: Env,
         grant_id: u64,
@@ -413,6 +605,33 @@ impl TuitionEscrow {
     /// funds out from under an open claim.
     ///
     /// Authorises: the grant's `sponsor`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// escrow.cancel_grant(&grant_id);
+    /// assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
+    /// ```
     pub fn cancel_grant(env: Env, grant_id: u64) -> Result<(), EscrowError> {
         Self::config(&env)?;
         let mut grant = Self::get_grant_or_err(&env, grant_id)?;
@@ -455,6 +674,34 @@ impl TuitionEscrow {
     /// pruned grants are left to expire under their existing TTL; callers
     /// should rely on the event history for historical grant data.
     /// Permissionless and limited to `MAX_PRUNE` ids per call.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// # escrow.cancel_grant(&grant_id);
+    /// let pruned = escrow.prune(&vec![&env, grant_id]);
+    /// assert_eq!(pruned, 1);
+    /// ```
     pub fn prune(env: Env, grant_ids: Vec<u64>) -> Result<u32, EscrowError> {
         Self::config(&env)?;
         if grant_ids.len() > MAX_PRUNE {
@@ -483,10 +730,63 @@ impl TuitionEscrow {
 
     // ----- views ------------------------------------------------------------
 
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// let grant = escrow.get_grant(&grant_id);
+    /// assert_eq!(grant.terms_total, 4);
+    /// ```
     pub fn get_grant(env: Env, grant_id: u64) -> Result<Grant, EscrowError> {
         Self::get_grant_or_err(&env, grant_id)
     }
 
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Pending);
+    /// ```
     pub fn get_term(env: Env, grant_id: u64, term_index: u32) -> Result<Term, EscrowError> {
         let grant = Self::get_grant_or_err(&env, grant_id)?;
         Self::require_in_range(&grant, term_index)?;
@@ -500,6 +800,32 @@ impl TuitionEscrow {
     /// complete `terms_total`-long timeline. It saves a client — the backend
     /// reconciler, or the grant-detail page — from issuing one call per term.
     /// The position in the returned vector is the term index.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// assert_eq!(escrow.get_terms(&grant_id).len(), 4);
+    /// ```
     pub fn get_terms(env: Env, grant_id: u64) -> Result<Vec<Term>, EscrowError> {
         let grant = Self::get_grant_or_err(&env, grant_id)?;
         let mut terms = Vec::new(&env);
@@ -520,6 +846,34 @@ impl TuitionEscrow {
     /// skipped. Membership and order follow the input; unknown and ineligible
     /// ids are dropped. The same `MAX_SWEEP` cap applies, so whatever this
     /// returns can be handed straight back to `sweep` in one call.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// # escrow.attest_term(&grant_id, &0);
+    /// # env.ledger().with_mut(|l| l.timestamp += 604_801);
+    /// assert_eq!(escrow.settleable(&vec![&env, grant_id]), vec![&env, grant_id]);
+    /// ```
     pub fn settleable(env: Env, grant_ids: Vec<u64>) -> Result<Vec<u64>, EscrowError> {
         let config = Self::config(&env)?;
         if grant_ids.len() > MAX_SWEEP {
@@ -558,6 +912,32 @@ impl TuitionEscrow {
     }
 
     /// Amount still held in escrow for a grant.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4);
+    /// assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
+    /// ```
     pub fn locked_amount(env: Env, grant_id: u64) -> Result<i128, EscrowError> {
         let grant = Self::get_grant_or_err(&env, grant_id)?;
         if grant.status != GrantStatus::Active {
@@ -569,10 +949,60 @@ impl TuitionEscrow {
             .ok_or(EscrowError::Overflow)
     }
 
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// assert_eq!(escrow.get_config().dispute_window, 604_800);
+    /// ```
     pub fn get_config(env: Env) -> Result<Config, EscrowError> {
         Self::config(&env)
     }
 
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+    /// # use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+    /// # use tuition_escrow::{GrantStatus, TermStatus, TuitionEscrow, TuitionEscrowClient};
+    /// # let env = Env::default();
+    /// # env.mock_all_auths();
+    /// # let registry_id = env.register(InstitutionRegistry, ());
+    /// # let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    /// # registry.initialize(&Address::generate(&env));
+    /// # let escrow_id = env.register(TuitionEscrow, ());
+    /// # let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    /// # escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+    /// # let sponsor = Address::generate(&env);
+    /// # let beneficiary = Address::generate(&env);
+    /// # let institution = Address::generate(&env);
+    /// # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    /// # let token_id = sac.address();
+    /// # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+    /// # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+    /// # registry.verify(&institution);
+    /// assert_eq!(escrow.next_grant_id(), 0);
+    /// ```
     pub fn next_grant_id(env: Env) -> u64 {
         env.storage()
             .instance()
