@@ -110,9 +110,10 @@ generation rather than producing invented API details.
 ## Automated testnet deployment
 
 The `Deploy Stellar testnet` workflow runs only when a pull request that
-changes contract source, `Cargo.toml`, `Cargo.lock`, or `rust-toolchain.toml`
-is merged into the repository's default branch. It does not run for pushes, so
-the manifest commit it creates cannot trigger another deployment. It uses
+changes contract source, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, or
+the canonical build script is merged into the repository's default branch. It
+does not run for pushes, so the manifest commit it creates cannot trigger
+another deployment. It uses
 `pull_request_target` so fork pull requests can reach repository secrets after
 merge, and it always checks out the default branch rather than the pull request
 head.
