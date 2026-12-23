@@ -32,15 +32,19 @@ mod registry;
 mod types;
 
 #[cfg(test)]
+mod negative_test;
+#[cfg(test)]
 mod property_test;
 #[cfg(test)]
 mod test;
 
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
-pub use types::{Config, DataKey, Grant, GrantStatus, PendingUpgrade, Term, TermStatus};
+pub use types::{
+    Config, DataKey, Grant, GrantStatus, PendingUpgrade, Term, TermStatus, MAX_EVIDENCE_HASH_LEN,
+};
 
-use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, Vec};
+use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, String, Vec};
 
 const DAY_IN_LEDGERS: u32 = 17_280;
 const INSTANCE_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
@@ -159,8 +163,26 @@ impl TuitionEscrow {
             next_term: 0,
             status: GrantStatus::Active,
             created_at: env.ledger().timestamp(),
+            total_released: 0,
+            total_refunded: 0,
+            total_disputed: 0,
         };
         Self::put_grant(&env, grant_id, &grant);
+        let beneficiary_key = DataKey::BeneficiaryGrants(beneficiary.clone());
+        let mut beneficiary_grants: Vec<u64> = env
+            .storage()
+            .persistent()
+            .get(&beneficiary_key)
+            .unwrap_or_else(|| Vec::new(&env));
+        beneficiary_grants.push_back(grant_id);
+        env.storage()
+            .persistent()
+            .set(&beneficiary_key, &beneficiary_grants);
+        env.storage().persistent().extend_ttl(
+            &beneficiary_key,
+            ENTRY_TTL_THRESHOLD,
+            ENTRY_TTL_EXTEND,
+        );
         env.storage()
             .instance()
             .set(&DataKey::NextGrantId, &(grant_id + 1));
@@ -185,13 +207,25 @@ impl TuitionEscrow {
     /// window. Moves no funds.
     ///
     /// Terms must be attested in order, so an institution cannot claim term 5
-    /// while term 2 is unresolved.
+    /// while term 2 is unresolved. An optional off-chain proof hash (an IPFS
+    /// CID or SHA-256 digest) can be attached to the attestation for audit.
     ///
     /// Authorises: the grant's `institution` address.
-    pub fn attest_term(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
+    pub fn attest_term(
+        env: Env,
+        grant_id: u64,
+        term_index: u32,
+        evidence_hash: Option<String>,
+    ) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
         let grant = Self::get_grant_or_err(&env, grant_id)?;
         grant.institution.require_auth();
+
+        if let Some(hash) = &evidence_hash {
+            if hash.is_empty() || hash.len() > MAX_EVIDENCE_HASH_LEN {
+                return Err(EscrowError::InvalidEvidenceHash);
+            }
+        }
 
         Self::require_active(&grant)?;
         Self::require_in_range(&grant, term_index)?;
@@ -208,6 +242,7 @@ impl TuitionEscrow {
         term.status = TermStatus::Attested;
         term.attested_at = now;
         term.release_after = now + config.dispute_window;
+        term.evidence_hash = evidence_hash.clone();
         Self::put_term(&env, grant_id, term_index, &term);
 
         events::TermAttested {
@@ -216,6 +251,7 @@ impl TuitionEscrow {
             institution: grant.institution,
             attested_at: now,
             release_after: term.release_after,
+            evidence_hash,
         }
         .publish(&env);
         Ok(())
@@ -248,6 +284,7 @@ impl TuitionEscrow {
 
         term.status = TermStatus::Released;
         Self::put_term(&env, grant_id, term_index, &term);
+        grant.total_released += grant.term_amount;
         Self::advance(&env, grant_id, &mut grant);
 
         events::TermReleased {
@@ -313,6 +350,7 @@ impl TuitionEscrow {
             Self::pay(&env, &grant.token, &payout, grant.term_amount);
             term.status = TermStatus::Released;
             Self::put_term(&env, grant_id, term_index, &term);
+            grant.total_released += grant.term_amount;
             Self::advance(&env, grant_id, &mut grant);
 
             events::TermReleased {
@@ -333,7 +371,7 @@ impl TuitionEscrow {
     /// Authorises: the grant's `sponsor`.
     pub fn dispute_term(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
         Self::config(&env)?;
-        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
         grant.sponsor.require_auth();
 
         Self::require_active(&grant)?;
@@ -349,6 +387,8 @@ impl TuitionEscrow {
 
         term.status = TermStatus::Disputed;
         Self::put_term(&env, grant_id, term_index, &term);
+        grant.total_disputed += grant.term_amount;
+        Self::put_grant(&env, grant_id, &grant);
 
         events::TermDisputed {
             grant_id,
@@ -385,9 +425,11 @@ impl TuitionEscrow {
         if release {
             let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
             Self::pay(&env, &grant.token, &payout, grant.term_amount);
+            grant.total_released += grant.term_amount;
             term.status = TermStatus::Released;
         } else {
             Self::pay(&env, &grant.token, &grant.sponsor, grant.term_amount);
+            grant.total_refunded += grant.term_amount;
             term.status = TermStatus::Refunded;
             events::TermRefunded {
                 grant_id,
@@ -440,7 +482,11 @@ impl TuitionEscrow {
             Self::pay(&env, &grant.token, &grant.sponsor, refund);
         }
 
+        grant.total_refunded += refund;
         grant.status = GrantStatus::Cancelled;
+        let total_released = grant.total_released;
+        let total_refunded = grant.total_refunded;
+        let total_disputed = grant.total_disputed;
         Self::put_grant(&env, grant_id, &grant);
 
         events::GrantCancelled {
@@ -448,6 +494,14 @@ impl TuitionEscrow {
             sponsor: grant.sponsor,
             terms_refunded: remaining_terms,
             amount_refunded: refund,
+        }
+        .publish(&env);
+        events::GrantLifecycleComplete {
+            grant_id,
+            status: GrantStatus::Cancelled,
+            total_released,
+            total_refunded,
+            total_disputed,
         }
         .publish(&env);
         Ok(())
@@ -477,6 +531,29 @@ impl TuitionEscrow {
             }
 
             env.storage().persistent().remove(&key);
+            let beneficiary_key = DataKey::BeneficiaryGrants(grant.beneficiary.clone());
+            if let Some(ids) = env
+                .storage()
+                .persistent()
+                .get::<_, Vec<u64>>(&beneficiary_key)
+            {
+                let mut remaining = Vec::new(&env);
+                for id in ids.iter() {
+                    if id != grant_id {
+                        remaining.push_back(id);
+                    }
+                }
+                if remaining.is_empty() {
+                    env.storage().persistent().remove(&beneficiary_key);
+                } else {
+                    env.storage().persistent().set(&beneficiary_key, &remaining);
+                    env.storage().persistent().extend_ttl(
+                        &beneficiary_key,
+                        ENTRY_TTL_THRESHOLD,
+                        ENTRY_TTL_EXTEND,
+                    );
+                }
+            }
             events::GrantPruned { grant_id }.publish(&env);
             pruned += 1;
         }
@@ -559,6 +636,23 @@ impl TuitionEscrow {
         }
 
         Ok(due)
+    }
+
+    /// Grant ids created for a beneficiary, in creation order.
+    ///
+    /// Lets a student-facing dashboard list the grants a student can follow
+    /// without scanning every grant in the contract.
+    pub fn beneficiary_grants(env: Env, beneficiary: Address) -> Vec<u64> {
+        let key = DataKey::BeneficiaryGrants(beneficiary);
+        match env.storage().persistent().get::<_, Vec<u64>>(&key) {
+            Some(ids) => {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+                ids
+            }
+            None => Vec::new(&env),
+        }
     }
 
     /// Amount still held in escrow for a grant.
@@ -712,6 +806,7 @@ impl TuitionEscrow {
                 status: TermStatus::Pending,
                 attested_at: 0,
                 release_after: 0,
+                evidence_hash: None,
             })
     }
 
@@ -739,6 +834,14 @@ impl TuitionEscrow {
             events::GrantCompleted {
                 grant_id,
                 terms_total: grant.terms_total,
+            }
+            .publish(env);
+            events::GrantLifecycleComplete {
+                grant_id,
+                status: GrantStatus::Completed,
+                total_released: grant.total_released,
+                total_refunded: grant.total_refunded,
+                total_disputed: grant.total_disputed,
             }
             .publish(env);
         }

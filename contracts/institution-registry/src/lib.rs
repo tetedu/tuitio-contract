@@ -21,13 +21,16 @@ mod test;
 
 pub use errors::RegistryError;
 pub use types::{
-    DataKey, Institution, InstitutionStatus, PendingUpgrade, COUNTRY_LEN, MAX_NAME_LEN, MAX_PAGE,
+    DataKey, Institution, InstitutionStatus, PendingUpgrade, COUNTRY_LEN, MAX_CONTACT_LEN,
+    MAX_NAME_LEN, MAX_PAGE,
 };
 
 use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, String, Vec};
 
 /// Ledgers produced in roughly one day at ~5s close time.
 const DAY_IN_LEDGERS: u32 = 17_280;
+/// Suspension takes effect after 1 day (roughly).
+const SUSPENSION_TIMELOCK: u64 = 86_400;
 /// Extend the instance TTL when it drops below 30 days.
 const INSTANCE_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 /// Extend the instance TTL out to 60 days.
@@ -93,6 +96,8 @@ impl InstitutionRegistry {
             country: country.clone(),
             status: InstitutionStatus::Pending,
             registered_at: env.ledger().timestamp(),
+            contact_hash: None,
+            contact_channel: None,
         };
         env.storage().persistent().set(&key, &record);
         env.storage()
@@ -153,16 +158,22 @@ impl InstitutionRegistry {
             return Err(RegistryError::InvalidStatus);
         }
         record.status = InstitutionStatus::Suspended;
+        record.registered_at = env.ledger().timestamp();
         Self::store(&env, &institution, &record);
         events::InstitutionSuspended {
             institution,
-            suspended_at: env.ledger().timestamp(),
+            suspended_at: record.registered_at,
         }
         .publish(&env);
         Ok(())
     }
 
     /// Rotates the address that receives tuition transfers.
+    ///
+    /// Emits [`events::PayoutUpdated`] carrying both the previous and new
+    /// payout addresses whenever the address actually changes. Passing the
+    /// current payout address is a no-op and emits no event so indexers and
+    /// auditors only observe real custody changes.
     ///
     /// Authorises: the institution's own `admin` address.
     pub fn update_payout(
@@ -172,13 +183,56 @@ impl InstitutionRegistry {
     ) -> Result<(), RegistryError> {
         let mut record = Self::load(&env, &institution)?;
         record.admin.require_auth();
-        let old = record.payout.clone();
+        if record.payout == new_payout {
+            return Ok(());
+        }
+        let old_payout = record.payout;
         record.payout = new_payout.clone();
         Self::store(&env, &institution, &record);
         events::PayoutUpdated {
             institution,
-            old_payout: old,
+            old_payout,
             new_payout,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Sets or clears optional dispute contact metadata for an institution.
+    ///
+    /// Both fields are bounded and stored exactly as supplied — callers should
+    /// pass an already-hashed or encrypted email digest, never plaintext.
+    /// Passing `None` clears the field.
+    ///
+    /// Authorises: the institution's own `admin` address.
+    pub fn update_contact(
+        env: Env,
+        institution: Address,
+        contact_hash: Option<String>,
+        contact_channel: Option<String>,
+    ) -> Result<(), RegistryError> {
+        let mut record = Self::load(&env, &institution)?;
+        record.admin.require_auth();
+
+        if let Some(value) = &contact_hash {
+            if value.is_empty() || value.len() > MAX_CONTACT_LEN {
+                return Err(RegistryError::InvalidMetadata);
+            }
+        }
+        if let Some(value) = &contact_channel {
+            if value.is_empty() || value.len() > MAX_CONTACT_LEN {
+                return Err(RegistryError::InvalidMetadata);
+            }
+        }
+
+        record.contact_hash = contact_hash.clone();
+        record.contact_channel = contact_channel.clone();
+        Self::store(&env, &institution, &record);
+
+        events::InstitutionContactUpdated {
+            institution,
+            contact_hash,
+            contact_channel,
         }
         .publish(&env);
         Ok(())
@@ -271,7 +325,16 @@ impl InstitutionRegistry {
     /// can use it as a plain predicate.
     pub fn is_verified(env: Env, institution: Address) -> bool {
         match Self::load(&env, &institution) {
-            Ok(record) => record.status == InstitutionStatus::Verified,
+            Ok(record) => {
+                if record.status == InstitutionStatus::Suspended {
+                    let now = env.ledger().timestamp();
+                    if now < record.registered_at.saturating_add(SUSPENSION_TIMELOCK) {
+                        return true;
+                    }
+                    return false;
+                }
+                record.status == InstitutionStatus::Verified
+            }
             Err(_) => false,
         }
     }
