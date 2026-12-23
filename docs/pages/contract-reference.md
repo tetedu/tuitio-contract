@@ -89,7 +89,7 @@ TermNotFound=4, InstitutionNotVerified=5, InvalidAmount=6, InvalidTermCount=7,
 GrantNotActive=8, TermNotPending=9, TermNotAttested=10, TermNotDisputed=11,
 OutOfOrderTerm=12, DisputeWindowOpen=13, DisputeWindowClosed=14, Overflow=15,
 SettlementInFlight=16, InvalidDisputeWindow=17, BatchTooLarge=18,
-InvalidEvidenceHash=19`
+TokenNotAllowed=19`
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the
@@ -98,17 +98,25 @@ non-zero. **Auth:** none (deployment-time).
 
 ### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32) -> Result<u64, Error>`
 Creates a grant and pulls `term_amount × terms_total` from the sponsor into
-the contract. `beneficiary` is the student address, recorded for attribution
-and dashboards; it has no authority over grant state and can never receive
-escrowed funds. Rejects unverified institutions, non-positive amounts, zero
-terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`. Returns the
-grant id.
+the contract. Rejects tokens not on the allowlist (`TokenNotAllowed`),
+unverified institutions, non-positive amounts, zero terms, and overflow.
+**Auth:** `sponsor`. Emits `grant_created`. Returns the grant id. Also appends
+the id to the sponsor and institution indexes.
+
+### `allow_token(token: Address) -> Result<(), Error>`
+Adds a SEP-41 token to the admin-managed allowlist. Idempotent; emits
+`token_allowed` only when the token is newly added. **Auth:** escrow admin.
+
+### `remove_token(token: Address) -> Result<(), Error>`
+Removes a token from the allowlist. Existing grants keep working; new grants
+using the token are rejected. Idempotent; emits `token_removed` only when the
+token was present. **Auth:** escrow admin.
 
 ### `attest_term(grant_id: u64, term_index: u32, evidence_hash: Option<String>) -> Result<(), Error>`
 The institution attests a completed term. Only the grant's *next* term is
-accepted. Moves no funds; starts the dispute window. `evidence_hash` is an
-optional off-chain proof, such as an IPFS CID or SHA-256 digest, of 1–256
-bytes when present. **Auth:** the grant's institution. Emits `term_attested`.
+accepted. A suspended or unverified institution is rejected with
+`InstitutionNotVerified` before any state changes. Moves no funds; starts the
+dispute window. **Auth:** the grant's institution. Emits `term_attested`.
 
 ### `release_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Pays an attested term to the institution's registered payout address, once
@@ -152,22 +160,22 @@ beneficiary's grant index. Emits `grant_pruned` once per removed grant.
 - `get_grant(grant_id) -> Result<Grant, Error>` — includes cumulative
   `total_released`, `total_refunded`, and `total_disputed` amounts
 - `get_term(grant_id, term_index) -> Result<Term, Error>` — unattested terms
-  read as `Pending`; attested terms expose the stored `evidence_hash`
-- `get_terms(grant_id) -> Result<Vec<Term>, Error>` — full ordered timeline
-- `beneficiary_grants(beneficiary) -> Vec<u64>` — grant ids for one student
-- `settleable(grant_ids) -> Result<Vec<u64>, Error>` — prefilter a sweep batch
+  read as `Pending`
+- `get_terms(grant_id) -> Result<Vec<Term>, Error>` — full term timeline
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
+- `settleable(grant_ids) -> Result<Vec<u64>, Error>` — grants due for sweep
 - `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`
+- `is_token_allowed(token) -> bool` — allowlist membership
+- `grants_by_sponsor(sponsor) -> Vec<u64>` — sponsor's grants in creation order
+- `grants_by_institution(institution) -> Vec<u64>` — institution's grants in
+  creation order
 
 ## Events
 
 Every state change emits a typed event (`registry_initialized`, `escrow_initialized`, `institution_registered`,
 `grant_created`, `term_attested`, `term_released`, `term_disputed`,
 `dispute_resolved`, `term_refunded`, `grant_cancelled`, `grant_completed`,
-`grant_lifecycle_complete`, `grant_pruned`, `institution_verified`,
-`institution_suspended`, `payout_updated`, `institution_contact_updated`,
-`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`).
-`grant_lifecycle_complete` is the single terminal summary event for both
-completion and cancellation, including `total_released`, `total_refunded`,
-and `total_disputed`. The indexer decodes these to build the read model; field
+`token_allowed`, `token_removed`, `institution_verified`,
+`institution_suspended`, `payout_updated`, `admin_proposed`,
+`admin_proposal_cancelled`, `admin_changed`). The indexer decodes these to build the read model; field
 names in events are a public interface for downstream consumers.

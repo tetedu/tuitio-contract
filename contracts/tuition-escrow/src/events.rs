@@ -142,3 +142,19 @@ pub struct EscrowInitialized {
     pub dispute_window: u64,
     pub initialized_at: u64,
 }
+
+/// The admin added a token to the approved grant-token allowlist.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TokenAllowed {
+    #[topic]
+    pub token: Address,
+}
+
+/// The admin removed a token from the approved grant-token allowlist.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TokenRemoved {
+    #[topic]
+    pub token: Address,
+}

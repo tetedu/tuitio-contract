@@ -101,11 +101,54 @@ impl TuitionEscrow {
         Ok(())
     }
 
+    /// Adds a SEP-41 token to the admin-managed allowlist of approved grant
+    /// tokens. Idempotent: allowing an already-allowed token succeeds without
+    /// emitting another event.
+    ///
+    /// Authorises: escrow `admin`.
+    pub fn allow_token(env: Env, token: Address) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        config.admin.require_auth();
+
+        let key = DataKey::AllowedToken(token.clone());
+        if env.storage().persistent().has(&key) {
+            return Ok(());
+        }
+        env.storage().persistent().set(&key, &true);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Self::bump_instance(&env);
+
+        events::TokenAllowed { token }.publish(&env);
+        Ok(())
+    }
+
+    /// Removes a token from the allowlist. Existing grants funded with it are
+    /// unaffected; only new grants are blocked.
+    ///
+    /// Authorises: escrow `admin`.
+    pub fn remove_token(env: Env, token: Address) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        config.admin.require_auth();
+
+        let key = DataKey::AllowedToken(token.clone());
+        if !env.storage().persistent().has(&key) {
+            return Ok(());
+        }
+        env.storage().persistent().remove(&key);
+        Self::bump_instance(&env);
+
+        events::TokenRemoved { token }.publish(&env);
+        Ok(())
+    }
+
     /// Creates a grant and pulls the full commitment into escrow.
     ///
     /// Transfers `term_amount * terms_total` from `sponsor` to this contract,
     /// so a grant is fully collateralised from the moment it exists. A sponsor
-    /// cannot promise money it does not have.
+    /// cannot promise money it does not have. The token must be on the
+    /// admin-managed allowlist.
     ///
     /// Authorises: `sponsor`.
     pub fn create_grant(
@@ -120,6 +163,9 @@ impl TuitionEscrow {
         sponsor.require_auth();
         let config = Self::config(&env)?;
 
+        if !Self::is_token_allowed(env.clone(), token_id.clone()) {
+            return Err(EscrowError::TokenNotAllowed);
+        }
         if term_amount <= 0 {
             return Err(EscrowError::InvalidAmount);
         }
@@ -162,20 +208,11 @@ impl TuitionEscrow {
             total_disputed: 0,
         };
         Self::put_grant(&env, grant_id, &grant);
-        let beneficiary_key = DataKey::BeneficiaryGrants(beneficiary.clone());
-        let mut beneficiary_grants: Vec<u64> = env
-            .storage()
-            .persistent()
-            .get(&beneficiary_key)
-            .unwrap_or_else(|| Vec::new(&env));
-        beneficiary_grants.push_back(grant_id);
-        env.storage()
-            .persistent()
-            .set(&beneficiary_key, &beneficiary_grants);
-        env.storage().persistent().extend_ttl(
-            &beneficiary_key,
-            ENTRY_TTL_THRESHOLD,
-            ENTRY_TTL_EXTEND,
+        Self::append_index(&env, &DataKey::SponsorGrants(sponsor.clone()), grant_id);
+        Self::append_index(
+            &env,
+            &DataKey::InstitutionGrants(institution.clone()),
+            grant_id,
         );
         env.storage()
             .instance()
@@ -222,6 +259,11 @@ impl TuitionEscrow {
         }
 
         Self::require_active(&grant)?;
+        // A suspended institution cannot make new claims against its grants.
+        let registry_client = RegistryClient::new(&env, &config.registry);
+        if !registry_client.is_verified(&grant.institution) {
+            return Err(EscrowError::InstitutionNotVerified);
+        }
         Self::require_in_range(&grant, term_index)?;
         if term_index != grant.next_term {
             return Err(EscrowError::OutOfOrderTerm);
@@ -672,6 +714,28 @@ impl TuitionEscrow {
             .unwrap_or(0)
     }
 
+    /// True when `token` is on the admin-managed allowlist.
+    pub fn is_token_allowed(env: Env, token: Address) -> bool {
+        let key = DataKey::AllowedToken(token);
+        let allowed = env.storage().persistent().has(&key);
+        if allowed {
+            env.storage()
+                .persistent()
+                .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        }
+        allowed
+    }
+
+    /// Every grant id created by `sponsor`, in creation order.
+    pub fn grants_by_sponsor(env: Env, sponsor: Address) -> Vec<u64> {
+        Self::read_index(&env, &DataKey::SponsorGrants(sponsor))
+    }
+
+    /// Every grant id naming `institution`, in creation order.
+    pub fn grants_by_institution(env: Env, institution: Address) -> Vec<u64> {
+        Self::read_index(&env, &DataKey::InstitutionGrants(institution))
+    }
+
     // ----- internal ---------------------------------------------------------
 
     fn config(env: &Env) -> Result<Config, EscrowError> {
@@ -694,6 +758,27 @@ impl TuitionEscrow {
             Ok(())
         } else {
             Err(EscrowError::TermNotFound)
+        }
+    }
+
+    fn append_index(env: &Env, key: &DataKey, grant_id: u64) {
+        let mut ids: Vec<u64> = env.storage().persistent().get(key).unwrap_or(Vec::new(env));
+        ids.push_back(grant_id);
+        env.storage().persistent().set(key, &ids);
+        env.storage()
+            .persistent()
+            .extend_ttl(key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+    }
+
+    fn read_index(env: &Env, key: &DataKey) -> Vec<u64> {
+        match env.storage().persistent().get::<_, Vec<u64>>(key) {
+            Some(ids) => {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+                ids
+            }
+            None => Vec::new(env),
         }
     }
 

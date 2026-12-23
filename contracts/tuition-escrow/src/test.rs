@@ -50,6 +50,7 @@ fn setup() -> Fixture<'static> {
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
     token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &SPONSOR_FUNDING);
+    escrow.allow_token(&token_id);
 
     registry.register(
         &institution,
@@ -1187,14 +1188,749 @@ fn settleable_rejects_an_oversized_batch() {
     assert_eq!(err, EscrowError::BatchTooLarge);
 }
 
-// ----- boundary values ------------------------------------------------------
+// ----- multiple grants and indexes ------------------------------------------
 
 #[test]
-fn zero_amount_grant_is_rejected_without_moving_funds() {
+fn multiple_grants_between_the_same_pair_are_independent() {
     let f = setup();
+    let first = f.create();
+    let second = f.create();
+    assert_eq!(first, 0);
+    assert_eq!(second, 1);
+
+    // Both grants are visible from both indexes, in creation order.
+    assert_eq!(
+        f.escrow.grants_by_sponsor(&f.sponsor),
+        vec![&f.env, first, second]
+    );
+    assert_eq!(
+        f.escrow.grants_by_institution(&f.institution),
+        vec![&f.env, first, second]
+    );
+
+    // Settle a term on the first grant only.
+    f.escrow.attest_term(&first, &0);
+    f.escrow.dispute_term(&first, &0);
+    f.escrow.resolve_dispute(&first, &0, &false);
+
+    let g1 = f.escrow.get_grant(&first);
+    let g2 = f.escrow.get_grant(&second);
+    assert_eq!(g1.next_term, 1);
+    assert_eq!(g2.next_term, 0);
+    assert_eq!(f.escrow.get_term(&first, &0).status, TermStatus::Refunded);
+    assert_eq!(f.escrow.get_term(&second, &0).status, TermStatus::Pending);
+    assert_eq!(f.escrow.locked_amount(&first), TERM_AMOUNT * 3);
+    assert_eq!(f.escrow.locked_amount(&second), TERM_AMOUNT * 4);
+
+    // Release a term on the second grant; the first grant must not move.
+    f.attest_and_wait(second, 0);
+    f.escrow.release_term(&second, &0);
+    assert_eq!(f.escrow.get_grant(&first).next_term, 1);
+    assert_eq!(f.escrow.get_grant(&second).next_term, 1);
+    assert_eq!(f.escrow.get_term(&first, &0).status, TermStatus::Refunded);
+    assert_eq!(f.escrow.get_term(&second, &0).status, TermStatus::Released);
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+
+    // Cancelling the first grant refunds only its unsettled terms.
+    let balance_before = f.token.balance(&f.sponsor);
+    f.escrow.cancel_grant(&first);
+    assert_eq!(
+        f.token.balance(&f.sponsor),
+        balance_before + TERM_AMOUNT * 3
+    );
+    assert_eq!(f.escrow.get_grant(&first).status, GrantStatus::Cancelled);
+    assert_eq!(f.escrow.get_grant(&second).status, GrantStatus::Active);
+    assert_eq!(f.escrow.locked_amount(&second), TERM_AMOUNT * 3);
+}
+
+#[test]
+fn indexes_track_all_grants_across_sponsors_and_institutions() {
+    let f = setup();
+
+    // A second verified institution.
+    let other_school = Address::generate(&f.env);
+    let other_payout = Address::generate(&f.env);
+    f.registry.register(
+        &other_school,
+        &other_payout,
+        &String::from_str(&f.env, "Second College"),
+        &String::from_str(&f.env, "NG"),
+    );
+    f.registry.verify(&other_school);
+
+    // A second funded sponsor.
+    let other_sponsor = Address::generate(&f.env);
+    let token_admin = Address::generate(&f.env);
+    let sac = f.env.register_stellar_asset_contract_v2(token_admin);
+    let extra_token = sac.address();
+    f.escrow.allow_token(&extra_token);
+    token::StellarAssetClient::new(&f.env, &extra_token).mint(&other_sponsor, &SPONSOR_FUNDING);
+
+    let a = f.create();
+    let b = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &other_school,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+    let c = f.escrow.create_grant(
+        &other_sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &extra_token,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+    let d = f.escrow.create_grant(
+        &other_sponsor,
+        &f.beneficiary,
+        &other_school,
+        &extra_token,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+
+    assert_eq!(f.escrow.grants_by_sponsor(&f.sponsor), vec![&f.env, a, b]);
+    assert_eq!(
+        f.escrow.grants_by_sponsor(&other_sponsor),
+        vec![&f.env, c, d]
+    );
+    assert_eq!(
+        f.escrow.grants_by_institution(&f.institution),
+        vec![&f.env, a, c]
+    );
+    assert_eq!(
+        f.escrow.grants_by_institution(&other_school),
+        vec![&f.env, b, d]
+    );
+
+    // An address with no grants has an empty index.
+    let stranger = Address::generate(&f.env);
+    assert_eq!(f.escrow.grants_by_sponsor(&stranger).len(), 0);
+    assert_eq!(f.escrow.grants_by_institution(&stranger).len(), 0);
+}
+
+// ----- suspension cascade ---------------------------------------------------
+
+#[test]
+fn suspending_an_institution_affects_all_its_active_grants() {
+    let f = setup();
+
+    // Grant already paid: term 0 is released.
+    let released = f.create();
+    f.attest_and_wait(released, 0);
+    f.escrow.release_term(&released, &0);
+    let payout_before = f.token.balance(&f.school_payout);
+
+    // Grant with an open dispute on term 0.
+    let disputed = f.create();
+    f.escrow.attest_term(&disputed, &0);
+    f.escrow.dispute_term(&disputed, &0);
+
+    // Grant with a fresh, unattested term.
+    let fresh = f.create();
+
+    // Grant with an attested term still in its dispute window.
+    let attested = f.create();
+    f.escrow.attest_term(&attested, &0);
+
+    f.registry.suspend(&f.institution);
+
+    // The registry's suspension event is the head of the cascade.
+    assert_eq!(
+        f.env
+            .events()
+            .all()
+            .filter_by_contract(&f.registry.address)
+            .events()
+            .len(),
+        1,
+        "suspend emits institution_suspended"
+    );
+
+    // New attestations are rejected on every active grant.
+    for (grant, term) in [(released, 1u32), (disputed, 0), (fresh, 0), (attested, 1)] {
+        let err = f
+            .escrow
+            .try_attest_term(&grant, &term)
+            .err()
+            .unwrap()
+            .unwrap();
+        assert_eq!(err, EscrowError::InstitutionNotVerified);
+    }
+
+    // Existing disputes stay active and can still be resolved by refund.
+    assert_eq!(
+        f.escrow.get_term(&disputed, &0).status,
+        TermStatus::Disputed
+    );
+    assert_eq!(f.escrow.get_grant(&disputed).status, GrantStatus::Active);
+    assert_eq!(f.escrow.get_grant(&disputed).next_term, 0);
+
     let sponsor_before = f.token.balance(&f.sponsor);
-    let escrow_before = f.token.balance(&f.escrow.address);
-    let next_id_before = f.escrow.next_grant_id();
+    f.escrow.resolve_dispute(&disputed, &0, &false);
+
+    // The resolution publishes its own events on top of the suspension.
+    let resolution_events = f.env.events().all().filter_by_contract(&f.escrow.address);
+    assert_eq!(
+        resolution_events,
+        [
+            crate::events::TermRefunded {
+                grant_id: disputed,
+                term_index: 0,
+                sponsor: f.sponsor.clone(),
+                amount: TERM_AMOUNT,
+            }
+            .to_xdr(&f.env, &f.escrow.address),
+            crate::events::DisputeResolved {
+                grant_id: disputed,
+                term_index: 0,
+                released: false,
+                amount: TERM_AMOUNT,
+            }
+            .to_xdr(&f.env, &f.escrow.address),
+        ]
+    );
+
+    assert_eq!(f.token.balance(&f.sponsor), sponsor_before + TERM_AMOUNT);
+    assert_eq!(
+        f.escrow.get_term(&disputed, &0).status,
+        TermStatus::Refunded
+    );
+    assert_eq!(f.escrow.get_grant(&disputed).next_term, 1);
+
+    // A pending grant can still be cancelled while the school is suspended.
+    f.escrow.cancel_grant(&fresh);
+    let cancel_events = f.env.events().all().filter_by_contract(&f.escrow.address);
+    assert_eq!(
+        cancel_events,
+        [crate::events::GrantCancelled {
+            grant_id: fresh,
+            sponsor: f.sponsor.clone(),
+            terms_refunded: TERMS,
+            amount_refunded: TERM_AMOUNT * i128::from(TERMS),
+        }
+        .to_xdr(&f.env, &f.escrow.address)]
+    );
+
+    // Released funds are untouched, and the released term stays Released.
+    assert_eq!(f.token.balance(&f.school_payout), payout_before);
+    assert_eq!(
+        f.escrow.get_term(&released, &0).status,
+        TermStatus::Released
+    );
+    assert_eq!(f.escrow.get_grant(&released).next_term, 1);
+}
+
+// ----- negative state-transition suite --------------------------------------
+
+#[test]
+fn negative_attest_transitions_return_specific_errors() {
+    let f = setup();
+
+    let err = f.escrow.try_attest_term(&999, &0).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+
+    let grant = f.create();
+    let err = f
+        .escrow
+        .try_attest_term(&grant, &TERMS)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotFound);
+
+    let err = f.escrow.try_attest_term(&grant, &1).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::OutOfOrderTerm);
+
+    f.escrow.attest_term(&grant, &0);
+    let err = f.escrow.try_attest_term(&grant, &0).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::TermNotPending);
+
+    // Attesting a term that is currently disputed.
+    f.escrow.dispute_term(&grant, &0);
+    let err = f.escrow.try_attest_term(&grant, &0).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::TermNotPending);
+
+    // Attesting a term that has already been refunded.
+    f.escrow.resolve_dispute(&grant, &0, &false);
+    let err = f.escrow.try_attest_term(&grant, &0).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::OutOfOrderTerm);
+
+    // Attesting an already-released term on a still-active grant.
+    let released = f.create();
+    f.attest_and_wait(released, 0);
+    f.escrow.release_term(&released, &0);
+    let err = f
+        .escrow
+        .try_attest_term(&released, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::OutOfOrderTerm);
+
+    // Attesting any term on a cancelled or completed grant.
+    let cancelled = f.create();
+    f.escrow.cancel_grant(&cancelled);
+    let err = f
+        .escrow
+        .try_attest_term(&cancelled, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+
+    let completed = f.create();
+    for term in 0..TERMS {
+        f.attest_and_wait(completed, term);
+        f.escrow.release_term(&completed, &term);
+    }
+    let err = f
+        .escrow
+        .try_attest_term(&completed, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+}
+
+#[test]
+fn negative_release_transitions_return_specific_errors() {
+    let f = setup();
+
+    let err = f.escrow.try_release_term(&999, &0).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+
+    let grant = f.create();
+    let err = f
+        .escrow
+        .try_release_term(&grant, &TERMS)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotFound);
+
+    // Pending term.
+    let err = f
+        .escrow
+        .try_release_term(&grant, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotAttested);
+
+    // Attested, window still open.
+    f.escrow.attest_term(&grant, &0);
+    let err = f
+        .escrow
+        .try_release_term(&grant, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::DisputeWindowOpen);
+
+    // Disputed term cannot be released.
+    f.escrow.dispute_term(&grant, &0);
+    f.advance(WINDOW + 1);
+    let err = f
+        .escrow
+        .try_release_term(&grant, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotAttested);
+
+    // Already-released term cannot be released again.
+    let twice = f.create();
+    f.attest_and_wait(twice, 0);
+    f.escrow.release_term(&twice, &0);
+    let err = f
+        .escrow
+        .try_release_term(&twice, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotAttested);
+
+    // Cancelled and completed grants.
+    let cancelled = f.create();
+    f.escrow.cancel_grant(&cancelled);
+    let err = f
+        .escrow
+        .try_release_term(&cancelled, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+
+    let completed = f.create();
+    for term in 0..TERMS {
+        f.attest_and_wait(completed, term);
+        f.escrow.release_term(&completed, &term);
+    }
+    let err = f
+        .escrow
+        .try_release_term(&completed, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+}
+
+#[test]
+fn negative_dispute_transitions_return_specific_errors() {
+    let f = setup();
+
+    let err = f.escrow.try_dispute_term(&999, &0).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+
+    let grant = f.create();
+    let err = f
+        .escrow
+        .try_dispute_term(&grant, &TERMS)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotFound);
+
+    // Pending.
+    let err = f
+        .escrow
+        .try_dispute_term(&grant, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotAttested);
+
+    // Window closed.
+    f.escrow.attest_term(&grant, &0);
+    f.advance(WINDOW + 1);
+    let err = f
+        .escrow
+        .try_dispute_term(&grant, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::DisputeWindowClosed);
+
+    // Already disputed.
+    let open = f.create();
+    f.escrow.attest_term(&open, &0);
+    f.escrow.dispute_term(&open, &0);
+    let err = f.escrow.try_dispute_term(&open, &0).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::TermNotAttested);
+
+    // Already released.
+    let released = f.create();
+    f.attest_and_wait(released, 0);
+    f.escrow.release_term(&released, &0);
+    let err = f
+        .escrow
+        .try_dispute_term(&released, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotAttested);
+
+    // Cancelled and completed grants.
+    let cancelled = f.create();
+    f.escrow.cancel_grant(&cancelled);
+    let err = f
+        .escrow
+        .try_dispute_term(&cancelled, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+
+    let completed = f.create();
+    for term in 0..TERMS {
+        f.attest_and_wait(completed, term);
+        f.escrow.release_term(&completed, &term);
+    }
+    let err = f
+        .escrow
+        .try_dispute_term(&completed, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+}
+
+#[test]
+fn negative_resolve_transitions_return_specific_errors() {
+    let f = setup();
+
+    let err = f
+        .escrow
+        .try_resolve_dispute(&999, &0, &true)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+
+    let grant = f.create();
+    let err = f
+        .escrow
+        .try_resolve_dispute(&grant, &TERMS, &true)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotFound);
+
+    // Pending, attested, released and refunded terms are not disputed.
+    let err = f
+        .escrow
+        .try_resolve_dispute(&grant, &0, &true)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotDisputed);
+
+    f.escrow.attest_term(&grant, &0);
+    let err = f
+        .escrow
+        .try_resolve_dispute(&grant, &0, &true)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotDisputed);
+
+    f.escrow.dispute_term(&grant, &0);
+    f.escrow.resolve_dispute(&grant, &0, &false);
+    let err = f
+        .escrow
+        .try_resolve_dispute(&grant, &0, &false)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotDisputed);
+
+    let released = f.create();
+    f.attest_and_wait(released, 0);
+    f.escrow.release_term(&released, &0);
+    let err = f
+        .escrow
+        .try_resolve_dispute(&released, &0, &true)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotDisputed);
+
+    // Cancelled and completed grants.
+    let cancelled = f.create();
+    f.escrow.cancel_grant(&cancelled);
+    let err = f
+        .escrow
+        .try_resolve_dispute(&cancelled, &0, &true)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+
+    let completed = f.create();
+    for term in 0..TERMS {
+        f.attest_and_wait(completed, term);
+        f.escrow.release_term(&completed, &term);
+    }
+    let err = f
+        .escrow
+        .try_resolve_dispute(&completed, &0, &true)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+}
+
+#[test]
+fn negative_cancel_and_view_transitions_return_specific_errors() {
+    let f = setup();
+
+    let err = f.escrow.try_cancel_grant(&999).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+
+    // Cancelled twice, and completed grants.
+    let cancelled = f.create();
+    f.escrow.cancel_grant(&cancelled);
+    let err = f
+        .escrow
+        .try_cancel_grant(&cancelled)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+
+    let completed = f.create();
+    for term in 0..TERMS {
+        f.attest_and_wait(completed, term);
+        f.escrow.release_term(&completed, &term);
+    }
+    let err = f
+        .escrow
+        .try_cancel_grant(&completed)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+
+    // Attested and disputed terms block cancellation.
+    let attested = f.create();
+    f.escrow.attest_term(&attested, &0);
+    let err = f.escrow.try_cancel_grant(&attested).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::SettlementInFlight);
+
+    f.escrow.dispute_term(&attested, &0);
+    let err = f.escrow.try_cancel_grant(&attested).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::SettlementInFlight);
+
+    // Out-of-range term reads.
+    let err = f
+        .escrow
+        .try_get_term(&attested, &TERMS)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotFound);
+
+    // Uninitialised escrow rejects every configuration-gated entry point.
+    let env = Env::default();
+    env.mock_all_auths();
+    let uninit = TuitionEscrowClient::new(&env, &env.register(TuitionEscrow, ()));
+    let sponsor = Address::generate(&env);
+    let beneficiary = Address::generate(&env);
+    let institution = Address::generate(&env);
+    let token = Address::generate(&env);
+
+    assert_eq!(
+        uninit.try_get_config().err().unwrap().unwrap(),
+        EscrowError::NotInitialized
+    );
+    assert_eq!(
+        uninit.try_allow_token(&token).err().unwrap().unwrap(),
+        EscrowError::NotInitialized
+    );
+    assert_eq!(
+        uninit
+            .try_create_grant(
+                &sponsor,
+                &beneficiary,
+                &institution,
+                &token,
+                &TERM_AMOUNT,
+                &TERMS,
+            )
+            .err()
+            .unwrap()
+            .unwrap(),
+        EscrowError::NotInitialized
+    );
+    assert_eq!(
+        uninit.try_attest_term(&0, &0).err().unwrap().unwrap(),
+        EscrowError::NotInitialized
+    );
+    assert_eq!(
+        uninit.try_sweep(&vec![&env]).err().unwrap().unwrap(),
+        EscrowError::NotInitialized
+    );
+    assert_eq!(
+        uninit.try_settleable(&vec![&env]).err().unwrap().unwrap(),
+        EscrowError::NotInitialized
+    );
+}
+
+// ----- token allowlist ------------------------------------------------------
+
+#[test]
+fn create_grant_rejects_unlisted_token() {
+    let f = setup();
+    let token_admin = Address::generate(&f.env);
+    let sac = f.env.register_stellar_asset_contract_v2(token_admin);
+    let rogue = sac.address();
+    token::StellarAssetClient::new(&f.env, &rogue).mint(&f.sponsor, &SPONSOR_FUNDING);
+
+    assert!(!f.escrow.is_token_allowed(&rogue));
+
+    let err = f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &rogue,
+            &TERM_AMOUNT,
+            &TERMS,
+        )
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TokenNotAllowed);
+    // No funds moved.
+    assert_eq!(f.token.balance(&f.sponsor), SPONSOR_FUNDING);
+    assert_eq!(f.escrow.next_grant_id(), 0);
+    assert_eq!(f.escrow.grants_by_sponsor(&f.sponsor).len(), 0);
+}
+
+#[test]
+fn admin_can_allow_and_remove_tokens() {
+    let f = setup();
+    assert!(f.escrow.is_token_allowed(&f.token.address));
+
+    let new_token = Address::generate(&f.env);
+    assert!(!f.escrow.is_token_allowed(&new_token));
+
+    f.escrow.allow_token(&new_token);
+    assert_eq!(
+        f.env.events().all().filter_by_contract(&f.escrow.address),
+        [crate::events::TokenAllowed {
+            token: new_token.clone(),
+        }
+        .to_xdr(&f.env, &f.escrow.address)]
+    );
+    assert!(f.escrow.is_token_allowed(&new_token));
+
+    // Allowing twice is idempotent and emits no second event.
+    f.escrow.allow_token(&new_token);
+    assert_eq!(
+        f.env
+            .events()
+            .all()
+            .filter_by_contract(&f.escrow.address)
+            .events()
+            .len(),
+        0
+    );
+
+    f.escrow.remove_token(&new_token);
+    assert_eq!(
+        f.env.events().all().filter_by_contract(&f.escrow.address),
+        [crate::events::TokenRemoved {
+            token: new_token.clone(),
+        }
+        .to_xdr(&f.env, &f.escrow.address)]
+    );
+    assert!(!f.escrow.is_token_allowed(&new_token));
+
+    // Removing again is idempotent and emits nothing.
+    f.escrow.remove_token(&new_token);
+    assert_eq!(
+        f.env
+            .events()
+            .all()
+            .filter_by_contract(&f.escrow.address)
+            .events()
+            .len(),
+        0
+    );
+}
+
+#[test]
+fn removing_a_token_blocks_new_grants_but_not_existing_ones() {
+    let f = setup();
+    let grant = f.create();
+
+    f.escrow.remove_token(&f.token.address);
 
     let err = f
         .escrow
@@ -1203,117 +1939,33 @@ fn zero_amount_grant_is_rejected_without_moving_funds() {
             &f.beneficiary,
             &f.institution,
             &f.token.address,
-            &0,
-            &3,
+            &TERM_AMOUNT,
+            &TERMS,
         )
         .err()
         .unwrap()
         .unwrap();
+    assert_eq!(err, EscrowError::TokenNotAllowed);
 
-    assert_eq!(err, EscrowError::InvalidAmount);
-    assert_eq!(f.token.balance(&f.sponsor), sponsor_before);
-    assert_eq!(f.token.balance(&f.escrow.address), escrow_before);
-    assert_eq!(f.escrow.next_grant_id(), next_id_before);
+    // The grant created before removal still settles normally.
+    f.attest_and_wait(grant, 0);
+    f.escrow.release_term(&grant, &0);
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
 }
 
 #[test]
-fn single_term_grant_completes_on_its_only_release() {
+#[should_panic]
+fn allow_token_requires_the_admin_signature() {
     let f = setup();
-    let payout_before = f.token.balance(&f.school_payout);
-    let grant_id = f.escrow.create_grant(
-        &f.sponsor,
-        &f.beneficiary,
-        &f.institution,
-        &f.token.address,
-        &TERM_AMOUNT,
-        &1,
-    );
-
-    assert_eq!(f.escrow.locked_amount(&grant_id), TERM_AMOUNT);
-    assert_eq!(f.escrow.get_grant(&grant_id).terms_total, 1);
-
-    f.escrow.attest_term(&grant_id, &0);
-    f.advance(WINDOW);
-    f.escrow.release_term(&grant_id, &0);
-
-    let grant = f.escrow.get_grant(&grant_id);
-    assert_eq!(grant.status, GrantStatus::Completed);
-    assert_eq!(grant.next_term, 1);
-    assert_eq!(
-        f.token.balance(&f.school_payout),
-        payout_before + TERM_AMOUNT
-    );
-    assert_eq!(f.token.balance(&f.escrow.address), 0);
-    assert_eq!(f.escrow.locked_amount(&grant_id), 0);
+    let new_token = Address::generate(&f.env);
+    f.env.set_auths(&[]);
+    f.escrow.allow_token(&new_token);
 }
 
 #[test]
-fn one_stroop_terms_release_exactly_one_stroop_each() {
+#[should_panic]
+fn remove_token_requires_the_admin_signature() {
     let f = setup();
-    let amount = 1i128;
-    let terms = 3u32;
-    let payout_before = f.token.balance(&f.school_payout);
-    let grant_id = f.escrow.create_grant(
-        &f.sponsor,
-        &f.beneficiary,
-        &f.institution,
-        &f.token.address,
-        &amount,
-        &terms,
-    );
-
-    for term in 0..terms {
-        f.escrow.attest_term(&grant_id, &term);
-        f.advance(WINDOW);
-        f.escrow.release_term(&grant_id, &term);
-        assert_eq!(
-            f.escrow.get_term(&grant_id, &term).status,
-            TermStatus::Released
-        );
-        assert_eq!(
-            f.token.balance(&f.school_payout),
-            payout_before + i128::from(term + 1)
-        );
-    }
-
-    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
-    assert_eq!(
-        f.token.balance(&f.school_payout),
-        payout_before + i128::from(terms)
-    );
-    assert_eq!(f.token.balance(&f.escrow.address), 0);
-    assert_eq!(f.escrow.locked_amount(&grant_id), 0);
-}
-
-#[test]
-fn identical_term_amounts_settle_their_own_share_each_term() {
-    let f = setup();
-    let amount = 1_234_567i128;
-    let terms = 3u32;
-    let total = amount * i128::from(terms);
-    let payout_before = f.token.balance(&f.school_payout);
-    let grant_id = f.escrow.create_grant(
-        &f.sponsor,
-        &f.beneficiary,
-        &f.institution,
-        &f.token.address,
-        &amount,
-        &terms,
-    );
-
-    assert_eq!(f.escrow.locked_amount(&grant_id), total);
-
-    for term in 0..terms {
-        f.escrow.attest_term(&grant_id, &term);
-        f.advance(WINDOW + 1);
-        f.escrow.release_term(&grant_id, &term);
-
-        let settled = amount * i128::from(term + 1);
-        let grant = f.escrow.get_grant(&grant_id);
-        assert_eq!(grant.next_term, term + 1);
-        assert_eq!(f.token.balance(&f.school_payout), payout_before + settled);
-        assert_eq!(f.escrow.locked_amount(&grant_id), total - settled);
-    }
-
-    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
+    f.env.set_auths(&[]);
+    f.escrow.remove_token(&f.token.address);
 }

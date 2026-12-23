@@ -89,6 +89,7 @@ fn world(terms_total: u32) -> World {
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
     token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &FUNDING);
+    escrow.allow_token(&token_id);
 
     registry.register(
         &institution,
