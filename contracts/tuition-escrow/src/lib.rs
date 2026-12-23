@@ -38,9 +38,9 @@ mod test;
 
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
-pub use types::{Config, DataKey, Grant, GrantStatus, Term, TermStatus};
+pub use types::{Config, DataKey, Grant, GrantStatus, PendingUpgrade, Term, TermStatus};
 
-use soroban_sdk::{contract, contractimpl, token, Address, Env, Vec};
+use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, Vec};
 
 const DAY_IN_LEDGERS: u32 = 17_280;
 const INSTANCE_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
@@ -54,6 +54,10 @@ const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
 /// Maximum grants a single prune call will inspect.
 const MAX_PRUNE: u32 = 20;
+
+/// Delay between proposing and applying an upgrade: a week for a sponsor who
+/// objects to see the proposal and cancel their grant first.
+pub const UPGRADE_TIMELOCK_SECS: u64 = 7 * 24 * 60 * 60;
 
 #[contract]
 pub struct TuitionEscrow;
@@ -578,6 +582,78 @@ impl TuitionEscrow {
             .instance()
             .get(&DataKey::NextGrantId)
             .unwrap_or(0)
+    }
+
+    /// Proposes replacing this contract's code. Starts the upgrade timelock:
+    /// the proposal cannot be applied for [`UPGRADE_TIMELOCK_SECS`], so sponsors
+    /// can inspect [`Self::pending_upgrade`] and withdraw if they object. A new
+    /// proposal replaces an earlier one and restarts the clock.
+    ///
+    /// Authorises: the contract admin.
+    pub fn propose_upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), EscrowError> {
+        Self::config(&env)?.admin.require_auth();
+        let executable_after = env.ledger().timestamp() + UPGRADE_TIMELOCK_SECS;
+        env.storage().instance().set(
+            &DataKey::PendingUpgrade,
+            &PendingUpgrade {
+                wasm_hash: new_wasm_hash.clone(),
+                executable_after,
+            },
+        );
+        Self::bump_instance(&env);
+        events::UpgradeProposed {
+            wasm_hash: new_wasm_hash,
+            executable_after,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Withdraws the pending upgrade proposal.
+    ///
+    /// Authorises: the contract admin.
+    pub fn cancel_upgrade(env: Env) -> Result<(), EscrowError> {
+        Self::config(&env)?.admin.require_auth();
+        let pending: PendingUpgrade = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingUpgrade)
+            .ok_or(EscrowError::NoPendingUpgrade)?;
+        env.storage().instance().remove(&DataKey::PendingUpgrade);
+        events::UpgradeCancelled {
+            wasm_hash: pending.wasm_hash,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Applies the pending upgrade once its timelock has elapsed. Only the code
+    /// changes: storage, and any tokens the contract holds, are untouched.
+    ///
+    /// Authorises: the contract admin.
+    pub fn apply_upgrade(env: Env) -> Result<(), EscrowError> {
+        Self::config(&env)?.admin.require_auth();
+        let pending: PendingUpgrade = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingUpgrade)
+            .ok_or(EscrowError::NoPendingUpgrade)?;
+        if env.ledger().timestamp() < pending.executable_after {
+            return Err(EscrowError::UpgradeTimelockActive);
+        }
+        env.storage().instance().remove(&DataKey::PendingUpgrade);
+        events::Upgraded {
+            wasm_hash: pending.wasm_hash.clone(),
+        }
+        .publish(&env);
+        env.deployer()
+            .update_current_contract_wasm(pending.wasm_hash);
+        Ok(())
+    }
+
+    /// The pending upgrade proposal, if any.
+    pub fn pending_upgrade(env: Env) -> Option<PendingUpgrade> {
+        env.storage().instance().get(&DataKey::PendingUpgrade)
     }
 
     // ----- internal ---------------------------------------------------------

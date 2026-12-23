@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address};
+use soroban_sdk::{contracttype, Address, BytesN};
 
 /// Lifecycle of a whole grant.
 #[contracttype]
@@ -91,4 +91,16 @@ pub enum DataKey {
     Grant(u64),
     /// Term record by (grant id, term index).
     Term(u64, u32),
+    /// Upgrade proposed by the admin and awaiting its timelock.
+    PendingUpgrade,
+}
+
+/// An upgrade the admin has proposed but not yet applied. It cannot apply
+/// before `executable_after`, which gives sponsors time to withdraw.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingUpgrade {
+    pub wasm_hash: BytesN<32>,
+    /// Earliest ledger timestamp at which `apply_upgrade` may run.
+    pub executable_after: u64,
 }

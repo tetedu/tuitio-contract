@@ -3,7 +3,7 @@
 //! Topic names and field order are a public interface. Changing them breaks
 //! downstream consumers and requires an indexer migration.
 
-use soroban_sdk::{contractevent, Address};
+use soroban_sdk::{contractevent, Address, BytesN};
 
 /// A sponsor created and fully funded a grant.
 #[contractevent]
@@ -122,4 +122,29 @@ pub struct EscrowInitialized {
     pub registry: Address,
     pub dispute_window: u64,
     pub initialized_at: u64,
+}
+
+/// The admin proposed an upgrade; it cannot apply before `executable_after`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UpgradeProposed {
+    #[topic]
+    pub wasm_hash: BytesN<32>,
+    pub executable_after: u64,
+}
+
+/// The admin withdrew a pending upgrade proposal.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UpgradeCancelled {
+    #[topic]
+    pub wasm_hash: BytesN<32>,
+}
+
+/// The contract code was replaced with the given WASM hash.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Upgraded {
+    #[topic]
+    pub wasm_hash: BytesN<32>,
 }
