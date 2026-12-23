@@ -9,6 +9,11 @@ name: Deploy Stellar testnet
 on:
   pull_request_target:
     types: [closed]
+    paths:
+      - "contracts/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
 
 permissions:
   contents: write
