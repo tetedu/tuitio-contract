@@ -55,6 +55,16 @@ const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
 /// Maximum grants a single prune call will inspect.
 const MAX_PRUNE: u32 = 20;
 
+const HOUR_IN_SECONDS: u64 = 60 * 60;
+const DAY_IN_SECONDS: u64 = 24 * HOUR_IN_SECONDS;
+/// Shortest per-grant dispute window allowed (1 hour). Prevents a window so
+/// short that a sponsor cannot realistically react to an attestation.
+pub const MIN_DISPUTE_WINDOW: u64 = HOUR_IN_SECONDS;
+/// Longest per-grant dispute window allowed (90 days). Prevents a misconfigured
+/// or hostile window from locking funds past the persistent entry TTL
+/// (`ENTRY_TTL_EXTEND`) or overflowing `attested_at + dispute_window`.
+pub const MAX_DISPUTE_WINDOW: u64 = DAY_IN_SECONDS * 90;
+
 #[contract]
 pub struct TuitionEscrow;
 
@@ -105,7 +115,13 @@ impl TuitionEscrow {
     /// so a grant is fully collateralised from the moment it exists. A sponsor
     /// cannot promise money it does not have.
     ///
+    /// `dispute_window` optionally overrides the contract-wide default set at
+    /// [`Self::initialize`] for this grant. When `Some(seconds)`, it must fall
+    /// within [`MIN_DISPUTE_WINDOW`]..=[`MAX_DISPUTE_WINDOW`] (1 hour to 90
+    /// days); when `None`, the contract's default window is used.
+    ///
     /// Authorises: `sponsor`.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_grant(
         env: Env,
         sponsor: Address,
@@ -114,6 +130,7 @@ impl TuitionEscrow {
         token_id: Address,
         term_amount: i128,
         terms_total: u32,
+        dispute_window: Option<u64>,
     ) -> Result<u64, EscrowError> {
         sponsor.require_auth();
         let config = Self::config(&env)?;
@@ -124,6 +141,16 @@ impl TuitionEscrow {
         if terms_total == 0 {
             return Err(EscrowError::InvalidTermCount);
         }
+
+        let effective_window = match dispute_window {
+            Some(window) => {
+                if !(MIN_DISPUTE_WINDOW..=MAX_DISPUTE_WINDOW).contains(&window) {
+                    return Err(EscrowError::InvalidDisputeWindow);
+                }
+                window
+            }
+            None => config.dispute_window,
+        };
 
         let registry_client = RegistryClient::new(&env, &config.registry);
         if !registry_client.is_verified(&institution) {
@@ -155,6 +182,7 @@ impl TuitionEscrow {
             next_term: 0,
             status: GrantStatus::Active,
             created_at: env.ledger().timestamp(),
+            dispute_window: effective_window,
         };
         Self::put_grant(&env, grant_id, &grant);
         env.storage()
@@ -185,7 +213,7 @@ impl TuitionEscrow {
     ///
     /// Authorises: the grant's `institution` address.
     pub fn attest_term(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
-        let config = Self::config(&env)?;
+        Self::config(&env)?;
         let grant = Self::get_grant_or_err(&env, grant_id)?;
         grant.institution.require_auth();
 
@@ -203,7 +231,9 @@ impl TuitionEscrow {
         let now = env.ledger().timestamp();
         term.status = TermStatus::Attested;
         term.attested_at = now;
-        term.release_after = now + config.dispute_window;
+        term.release_after = now
+            .checked_add(grant.dispute_window)
+            .ok_or(EscrowError::Overflow)?;
         Self::put_term(&env, grant_id, term_index, &term);
 
         events::TermAttested {

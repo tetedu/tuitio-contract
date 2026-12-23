@@ -74,6 +74,10 @@ fn setup() -> Fixture<'static> {
 
 impl Fixture<'_> {
     fn create(&self) -> u64 {
+        self.create_with_window(None)
+    }
+
+    fn create_with_window(&self, dispute_window: Option<u64>) -> u64 {
         self.escrow.create_grant(
             &self.sponsor,
             &self.beneficiary,
@@ -81,6 +85,7 @@ impl Fixture<'_> {
             &self.token.address,
             &TERM_AMOUNT,
             &TERMS,
+            &dispute_window,
         )
     }
 
@@ -135,6 +140,7 @@ fn create_grant_rejects_unverified_institution() {
             &f.token.address,
             &TERM_AMOUNT,
             &TERMS,
+            &None,
         )
         .err()
         .unwrap()
@@ -155,6 +161,7 @@ fn create_grant_rejects_unknown_institution() {
             &f.token.address,
             &TERM_AMOUNT,
             &TERMS,
+            &None,
         )
         .err()
         .unwrap()
@@ -179,6 +186,7 @@ fn create_grant_rejects_bad_economics() {
                 &f.token.address,
                 &amount,
                 &terms,
+                &None,
             )
             .err()
             .unwrap()
@@ -199,6 +207,7 @@ fn create_grant_rejects_overflowing_total() {
             &f.token.address,
             &(i128::MAX / 2),
             &4u32,
+            &None,
         )
         .err()
         .unwrap()
@@ -848,6 +857,7 @@ fn sweep_isolates_a_suspended_institution() {
         &f.token.address,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
     f.escrow.attest_term(&healthy, &0);
     f.advance(WINDOW + 1);
@@ -1005,4 +1015,210 @@ fn settleable_rejects_an_oversized_batch() {
     }
     let err = f.escrow.try_settleable(&ids).err().unwrap().unwrap();
     assert_eq!(err, EscrowError::BatchTooLarge);
+}
+
+// ----- per-grant dispute window ---------------------------------------------
+
+#[test]
+fn create_grant_defaults_to_config_dispute_window() {
+    let f = setup();
+    let grant_id = f.create_with_window(None);
+
+    let grant = f.escrow.get_grant(&grant_id);
+    assert_eq!(grant.dispute_window, WINDOW);
+
+    f.escrow.attest_term(&grant_id, &0);
+    let term = f.escrow.get_term(&grant_id, &0);
+    assert_eq!(term.release_after, term.attested_at + WINDOW);
+}
+
+#[test]
+fn create_grant_accepts_shorter_custom_dispute_window() {
+    let f = setup();
+    let custom_window: u64 = 2 * 24 * 60 * 60; // 2 days (< 7-day contract default)
+    let grant_id = f.create_with_window(Some(custom_window));
+
+    assert_eq!(f.escrow.get_grant(&grant_id).dispute_window, custom_window);
+
+    f.escrow.attest_term(&grant_id, &0);
+    let term = f.escrow.get_term(&grant_id, &0);
+    assert_eq!(term.release_after, term.attested_at + custom_window);
+
+    // Still locked just before the custom window closes.
+    f.advance(custom_window - 1);
+    let err = f
+        .escrow
+        .try_release_term(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::DisputeWindowOpen);
+
+    // Once the 2-day window closes, disputes are rejected and release succeeds
+    // even though the contract-wide 7-day default has not elapsed.
+    f.advance(1);
+    let err = f
+        .escrow
+        .try_dispute_term(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::DisputeWindowClosed);
+
+    f.escrow.release_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Released
+    );
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+}
+
+#[test]
+fn create_grant_accepts_longer_custom_dispute_window() {
+    let f = setup();
+    let long_window: u64 = 30 * 24 * 60 * 60; // 30 days (> 7-day contract default)
+    let grant_id = f.create_with_window(Some(long_window));
+
+    assert_eq!(f.escrow.get_grant(&grant_id).dispute_window, long_window);
+    f.escrow.attest_term(&grant_id, &0);
+
+    // Passing the 7-day contract default does NOT open release for a 30-day grant.
+    f.advance(WINDOW + 1);
+    let err = f
+        .escrow
+        .try_release_term(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::DisputeWindowOpen);
+
+    // The sponsor can still dispute after the contract default has passed.
+    f.escrow.dispute_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Disputed
+    );
+}
+
+#[test]
+fn create_grant_accepts_boundary_dispute_windows() {
+    let f = setup();
+    let min_id = f.create_with_window(Some(MIN_DISPUTE_WINDOW));
+    let max_id = f.create_with_window(Some(MAX_DISPUTE_WINDOW));
+
+    assert_eq!(
+        f.escrow.get_grant(&min_id).dispute_window,
+        MIN_DISPUTE_WINDOW
+    );
+    assert_eq!(
+        f.escrow.get_grant(&max_id).dispute_window,
+        MAX_DISPUTE_WINDOW
+    );
+}
+
+#[test]
+fn create_grant_rejects_out_of_range_dispute_windows() {
+    let f = setup();
+    let initial_balance = f.token.balance(&f.sponsor);
+
+    for bad_window in [
+        0u64,
+        MIN_DISPUTE_WINDOW - 1,
+        MAX_DISPUTE_WINDOW + 1,
+        u64::MAX,
+    ] {
+        let err = f
+            .escrow
+            .try_create_grant(
+                &f.sponsor,
+                &f.beneficiary,
+                &f.institution,
+                &f.token.address,
+                &TERM_AMOUNT,
+                &TERMS,
+                &Some(bad_window),
+            )
+            .err()
+            .unwrap()
+            .unwrap();
+        assert_eq!(err, EscrowError::InvalidDisputeWindow);
+    }
+
+    // Rejected calls must not pull any funds or allocate grant ids.
+    assert_eq!(f.token.balance(&f.sponsor), initial_balance);
+    assert_eq!(f.token.balance(&f.escrow.address), 0);
+    assert_eq!(f.escrow.next_grant_id(), 0);
+}
+
+#[test]
+fn grants_with_different_windows_settle_independently() {
+    let f = setup();
+    let short_window: u64 = 24 * 60 * 60; // 1 day
+    let long_window: u64 = 30 * 24 * 60 * 60; // 30 days
+
+    let short_grant = f.create_with_window(Some(short_window));
+    let default_grant = f.create_with_window(None);
+    let long_grant = f.create_with_window(Some(long_window));
+
+    f.escrow.attest_term(&short_grant, &0);
+    f.escrow.attest_term(&default_grant, &0);
+    f.escrow.attest_term(&long_grant, &0);
+
+    let batch = vec![&f.env, short_grant, default_grant, long_grant];
+
+    // After 1 day: only the short-window grant is settleable.
+    f.advance(short_window);
+    assert_eq!(f.escrow.settleable(&batch), vec![&f.env, short_grant]);
+    assert_eq!(f.escrow.sweep(&batch), 1);
+    assert_eq!(
+        f.escrow.get_term(&short_grant, &0).status,
+        TermStatus::Released
+    );
+    assert_eq!(
+        f.escrow.get_term(&default_grant, &0).status,
+        TermStatus::Attested
+    );
+    assert_eq!(
+        f.escrow.get_term(&long_grant, &0).status,
+        TermStatus::Attested
+    );
+
+    // After 7 days total: the default-window grant becomes settleable.
+    f.advance(WINDOW - short_window);
+    assert_eq!(f.escrow.settleable(&batch), vec![&f.env, default_grant]);
+    assert_eq!(f.escrow.sweep(&batch), 1);
+    assert_eq!(
+        f.escrow.get_term(&default_grant, &0).status,
+        TermStatus::Released
+    );
+    assert_eq!(
+        f.escrow.get_term(&long_grant, &0).status,
+        TermStatus::Attested
+    );
+
+    // After 30 days total: the long-window grant finally settles.
+    f.advance(long_window - WINDOW);
+    assert_eq!(f.escrow.settleable(&batch), vec![&f.env, long_grant]);
+    assert_eq!(f.escrow.sweep(&batch), 1);
+    assert_eq!(
+        f.escrow.get_term(&long_grant, &0).status,
+        TermStatus::Released
+    );
+}
+
+#[test]
+fn attest_term_rejects_timestamp_overflow() {
+    let f = setup();
+    let grant_id = f.create_with_window(Some(MIN_DISPUTE_WINDOW));
+    f.env
+        .ledger()
+        .with_mut(|l| l.timestamp = u64::MAX - MIN_DISPUTE_WINDOW + 1);
+
+    let err = f
+        .escrow
+        .try_attest_term(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::Overflow);
 }

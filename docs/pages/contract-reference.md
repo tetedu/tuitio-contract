@@ -80,11 +80,15 @@ Configure the escrow. `admin` resolves disputes (separate role from the
 registry admin by design). `dispute_window` is in seconds and must be
 non-zero. **Auth:** none (deployment-time).
 
-### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32) -> Result<u64, Error>`
+### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32, dispute_window: Option<u64>) -> Result<u64, Error>`
 Creates a grant and pulls `term_amount × terms_total` from the sponsor into
-the contract. Rejects unverified institutions, non-positive amounts, zero
-terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`. Returns the
-grant id.
+the contract. `dispute_window` optionally overrides the contract's default
+window for this grant; when `Some(seconds)`, it must be between 1 hour
+(`3_600`s) and 90 days (`7_776_000`s) or the call fails with
+`InvalidDisputeWindow`. When `None`, the contract-wide `dispute_window` from
+`initialize` is used. Also rejects unverified institutions, non-positive
+amounts, zero terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`.
+Returns the grant id.
 
 ### `attest_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 The institution attests a completed term. Only the grant's *next* term is
