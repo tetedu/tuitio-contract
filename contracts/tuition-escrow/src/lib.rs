@@ -40,17 +40,30 @@ mod test;
 
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
-pub use types::{Config, DataKey, Grant, GrantStatus, Term, TermStatus, MAX_EVIDENCE_HASH_LEN};
+pub use types::{
+    Config, DataKey, Grant, GrantStatus, SkipReason, Term, TermStatus, MAX_EVIDENCE_HASH_LEN,
+};
 
 use soroban_sdk::{contract, contractimpl, token, Address, Env, String, Vec};
 
 const DAY_IN_LEDGERS: u32 = 17_280;
 const INSTANCE_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const INSTANCE_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 60;
-/// Most grants a single `sweep` will settle. Each one costs a grant read, a
-/// term read, a cross-contract call and a token transfer, so the cap keeps a
-/// batch inside the ledger's resource budget.
-const MAX_SWEEP: u32 = 20;
+/// Most grants a single `sweep` will settle.
+///
+/// Each settlement costs a grant read, a term read, a payout cross-call, a
+/// token transfer and a `term_released` event. The binding constraint is the
+/// 16 KiB transaction event budget: a settlement that also completes its grant
+/// emits `term_released`, `grant_completed` and `grant_lifecycle_complete`,
+/// measured at ~1.2 KiB. Ten keeps a worst-case batch near 12 KiB, leaving
+/// headroom for the larger events a bigger grant shape could produce, while
+/// CPU instructions (~5M) and ledger writes stay far below their limits.
+const MAX_SWEEP: u32 = 10;
+/// An attestation counts as timely for institution reputation when it arrives
+/// within this long after the previous attestation on the same grant (or after
+/// grant creation, for term 0). 30 days matches a normal academic reporting
+/// cadence; see `institution-registry` for how the score is composed.
+const TIMELY_ATTESTATION_WINDOW: u64 = 30 * 24 * 60 * 60;
 /// Grants outlive the instance bump cadence; a multi-year degree is in scope.
 const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
@@ -204,6 +217,14 @@ impl TuitionEscrow {
     /// while term 2 is unresolved. An optional off-chain proof hash (an IPFS
     /// CID or SHA-256 digest) can be attached to the attestation for audit.
     ///
+    /// Before the attestation is validated, a previous term that is already
+    /// past its dispute window is settled in the same call (lazy release). That
+    /// keeps a due term from blocking the next attestation when nobody has
+    /// called [`Self::sweep`] or [`Self::release_term`]. Lazy settlement is
+    /// best effort: a term that is not due, disputed, or whose institution the
+    /// registry will not pay is left untouched, and the attestation then fails
+    /// or succeeds on its own merits.
+    ///
     /// Authorises: the grant's `institution` address.
     pub fn attest_term(
         env: Env,
@@ -221,6 +242,12 @@ impl TuitionEscrow {
             }
         }
 
+        let now = env.ledger().timestamp();
+        let registry = RegistryClient::new(&env, &config.registry);
+        let _ = Self::settle_due(&env, &registry, grant_id, now, false);
+
+        // Re-read: lazy settlement may have advanced or completed the grant.
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
         Self::require_active(&grant)?;
         Self::require_in_range(&grant, term_index)?;
         if term_index != grant.next_term {
@@ -232,12 +259,20 @@ impl TuitionEscrow {
             return Err(EscrowError::TermNotPending);
         }
 
-        let now = env.ledger().timestamp();
+        let previous_at = if term_index == 0 {
+            grant.created_at
+        } else {
+            Self::load_term(&env, grant_id, term_index - 1).attested_at
+        };
+        let timely = now.saturating_sub(previous_at) <= TIMELY_ATTESTATION_WINDOW;
+
         term.status = TermStatus::Attested;
         term.attested_at = now;
         term.release_after = now + config.dispute_window;
         term.evidence_hash = evidence_hash.clone();
         Self::put_term(&env, grant_id, term_index, &term);
+
+        registry.record_attestation(&grant.institution, &timely);
 
         events::TermAttested {
             grant_id,
@@ -255,40 +290,23 @@ impl TuitionEscrow {
     ///
     /// Permissionless on purpose: once the dispute window has elapsed without
     /// objection, the transfer is owed, and no party should be able to stall it
-    /// by withholding a signature.
+    /// by withholding a signature. Shares its eligibility checks and payment
+    /// path with [`Self::sweep`] and with the lazy settlement inside
+    /// [`Self::attest_term`].
     ///
     /// Traps if the institution has since been suspended — see the module docs
     /// for how that unwinds.
     pub fn release_term(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
-        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
         Self::require_active(&grant)?;
         Self::require_in_range(&grant, term_index)?;
-
-        let mut term = Self::load_term(&env, grant_id, term_index);
-        if term.status != TermStatus::Attested {
+        if term_index != grant.next_term {
             return Err(EscrowError::TermNotAttested);
         }
-        if env.ledger().timestamp() < term.release_after {
-            return Err(EscrowError::DisputeWindowOpen);
-        }
 
-        let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
-        Self::pay(&env, &grant.token, &payout, grant.term_amount);
-
-        term.status = TermStatus::Released;
-        Self::put_term(&env, grant_id, term_index, &term);
-        grant.total_released += grant.term_amount;
-        Self::advance(&env, grant_id, &mut grant);
-
-        events::TermReleased {
-            grant_id,
-            term_index,
-            payout,
-            amount: grant.term_amount,
-        }
-        .publish(&env);
-        Ok(())
+        let registry = RegistryClient::new(&env, &config.registry);
+        Self::settle_due(&env, &registry, grant_id, env.ledger().timestamp(), true)
     }
 
     /// Settles every grant in `grant_ids` whose current term is attested and
@@ -304,6 +322,13 @@ impl TuitionEscrow {
     /// grant that is cancelled, not yet attested, still inside its window, or
     /// whose institution has since been suspended simply does not settle. One
     /// bad entry cannot block the rest, which is the whole point of batching.
+    /// Each skipped id emits `sweep_skipped` with a typed reason, so a keeper
+    /// can see what is left without re-reading every grant.
+    ///
+    /// Failure isolation is bounded by Soroban transaction semantics: a skip
+    /// is decided before any token moves, but if a transfer or storage write
+    /// does trap, the whole transaction reverts. Keepers should pre-filter with
+    /// [`Self::settleable`] to hand over a batch that will settle in full.
     ///
     /// Returns how many terms were released.
     pub fn sweep(env: Env, grant_ids: Vec<u64>) -> Result<u32, EscrowError> {
@@ -317,44 +342,19 @@ impl TuitionEscrow {
         let mut released: u32 = 0;
 
         for grant_id in grant_ids.iter() {
-            let mut grant = match Self::get_grant_or_err(&env, grant_id) {
-                Ok(g) => g,
-                Err(_) => continue,
-            };
-            if grant.status != GrantStatus::Active {
-                continue;
-            }
-            let term_index = grant.next_term;
-            if term_index >= grant.terms_total {
-                continue;
-            }
-            let mut term = Self::load_term(&env, grant_id, term_index);
-            if term.status != TermStatus::Attested || now < term.release_after {
-                continue;
-            }
-
             // A suspended or deregistered institution makes `payout_of` trap.
-            // Calling it through `try_` keeps that failure local to this grant
-            // instead of reverting every settlement in the batch.
-            let payout = match registry.try_payout_of(&grant.institution) {
-                Ok(Ok(address)) => address,
-                _ => continue,
-            };
-
-            Self::pay(&env, &grant.token, &payout, grant.term_amount);
-            term.status = TermStatus::Released;
-            Self::put_term(&env, grant_id, term_index, &term);
-            grant.total_released += grant.term_amount;
-            Self::advance(&env, grant_id, &mut grant);
-
-            events::TermReleased {
-                grant_id,
-                term_index,
-                payout,
-                amount: grant.term_amount,
+            // Resolving it through `try_` keeps that failure local to this
+            // grant instead of reverting every settlement in the batch.
+            match Self::settle_due(&env, &registry, grant_id, now, false) {
+                Ok(()) => released += 1,
+                Err(err) => {
+                    events::SweepSkipped {
+                        grant_id,
+                        reason: Self::skip_reason(&err),
+                    }
+                    .publish(&env);
+                }
             }
-            .publish(&env);
-            released += 1;
         }
 
         Ok(released)
@@ -364,7 +364,7 @@ impl TuitionEscrow {
     ///
     /// Authorises: the grant's `sponsor`.
     pub fn dispute_term(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
-        Self::config(&env)?;
+        let config = Self::config(&env)?;
         let mut grant = Self::get_grant_or_err(&env, grant_id)?;
         grant.sponsor.require_auth();
 
@@ -383,6 +383,8 @@ impl TuitionEscrow {
         Self::put_term(&env, grant_id, term_index, &term);
         grant.total_disputed += grant.term_amount;
         Self::put_grant(&env, grant_id, &grant);
+
+        RegistryClient::new(&env, &config.registry).record_dispute(&grant.institution);
 
         events::TermDisputed {
             grant_id,
@@ -416,8 +418,9 @@ impl TuitionEscrow {
             return Err(EscrowError::TermNotDisputed);
         }
 
+        let registry = RegistryClient::new(&env, &config.registry);
         if release {
-            let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
+            let payout = registry.payout_of(&grant.institution);
             Self::pay(&env, &grant.token, &payout, grant.term_amount);
             grant.total_released += grant.term_amount;
             term.status = TermStatus::Released;
@@ -425,6 +428,7 @@ impl TuitionEscrow {
             Self::pay(&env, &grant.token, &grant.sponsor, grant.term_amount);
             grant.total_refunded += grant.term_amount;
             term.status = TermStatus::Refunded;
+            registry.record_dispute_refunded(&grant.institution);
             events::TermRefunded {
                 grant_id,
                 term_index,
@@ -434,7 +438,7 @@ impl TuitionEscrow {
             .publish(&env);
         }
         Self::put_term(&env, grant_id, term_index, &term);
-        Self::advance(&env, grant_id, &mut grant);
+        Self::advance(&env, &registry, grant_id, &mut grant);
 
         events::DisputeResolved {
             grant_id,
@@ -458,13 +462,7 @@ impl TuitionEscrow {
         let mut grant = Self::get_grant_or_err(&env, grant_id)?;
         grant.sponsor.require_auth();
         Self::require_active(&grant)?;
-
-        if grant.next_term < grant.terms_total {
-            let current = Self::load_term(&env, grant_id, grant.next_term);
-            if current.status != TermStatus::Pending {
-                return Err(EscrowError::SettlementInFlight);
-            }
-        }
+        Self::require_no_settlement_in_flight(&env, grant_id, &grant)?;
 
         let remaining_terms = grant.terms_total - grant.next_term;
         let refund = grant
@@ -496,6 +494,65 @@ impl TuitionEscrow {
             total_released,
             total_refunded,
             total_disputed,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Adds funded terms to an existing grant, keeping the same grant id.
+    ///
+    /// Transfers `term_amount × additional_terms` from the grant's sponsor into
+    /// escrow, so the grant stays fully collateralised: the added terms are
+    /// payable from the moment they exist. A student continuing past the funded
+    /// terms does not need a second grant, so their funding history stays on one
+    /// record and the institution tracks one escrow.
+    ///
+    /// Refused on a cancelled or completed grant, and while the current term is
+    /// attested or disputed — the same rule as [`Self::cancel_grant`], because
+    /// the grant's economics must not shift under an open claim. A later
+    /// cancellation refunds the extended terms at `term_amount` each, since
+    /// `terms_total` now includes them.
+    ///
+    /// Authorises: the grant's `sponsor`.
+    pub fn extend_grant(env: Env, grant_id: u64, additional_terms: u32) -> Result<(), EscrowError> {
+        Self::config(&env)?;
+        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
+        grant.sponsor.require_auth();
+        Self::require_active(&grant)?;
+        if additional_terms == 0 {
+            return Err(EscrowError::InvalidTermCount);
+        }
+        Self::require_no_settlement_in_flight(&env, grant_id, &grant)?;
+
+        let terms_total = grant
+            .terms_total
+            .checked_add(additional_terms)
+            .ok_or(EscrowError::Overflow)?;
+        let amount = grant
+            .term_amount
+            .checked_mul(i128::from(additional_terms))
+            .ok_or(EscrowError::Overflow)?;
+
+        token::TokenClient::new(&env, &grant.token).transfer(
+            &grant.sponsor,
+            env.current_contract_address(),
+            &amount,
+        );
+
+        grant.terms_total = terms_total;
+        let total_funded = grant
+            .term_amount
+            .checked_mul(i128::from(terms_total))
+            .ok_or(EscrowError::Overflow)?;
+        Self::put_grant(&env, grant_id, &grant);
+
+        events::GrantExtended {
+            grant_id,
+            sponsor: grant.sponsor,
+            additional_terms,
+            terms_total,
+            amount_funded: amount,
+            total_funded,
         }
         .publish(&env);
         Ok(())
@@ -606,27 +663,12 @@ impl TuitionEscrow {
         let mut due = Vec::new(&env);
 
         for grant_id in grant_ids.iter() {
-            let grant = match Self::get_grant_or_err(&env, grant_id) {
-                Ok(g) => g,
-                Err(_) => continue,
-            };
-            if grant.status != GrantStatus::Active {
-                continue;
+            // Same eligibility test `sweep` and `release_term` apply, including
+            // the suspension guard: a trapping payout means this term cannot
+            // actually settle, so it does not belong in the queue.
+            if Self::due_term(&env, &registry, grant_id, now, false).is_ok() {
+                due.push_back(grant_id);
             }
-            let term_index = grant.next_term;
-            if term_index >= grant.terms_total {
-                continue;
-            }
-            let term = Self::load_term(&env, grant_id, term_index);
-            if term.status != TermStatus::Attested || now < term.release_after {
-                continue;
-            }
-            // Mirror sweep's suspension guard: a trapping payout means this term
-            // cannot actually settle, so it does not belong in the queue.
-            if !matches!(registry.try_payout_of(&grant.institution), Ok(Ok(_))) {
-                continue;
-            }
-            due.push_back(grant_id);
         }
 
         Ok(due)
@@ -697,6 +739,113 @@ impl TuitionEscrow {
         }
     }
 
+    /// Refuses state changes that would shift a grant's economics under an
+    /// open claim. Shared by `cancel_grant` and `extend_grant` so the two
+    /// cannot drift apart.
+    fn require_no_settlement_in_flight(
+        env: &Env,
+        grant_id: u64,
+        grant: &Grant,
+    ) -> Result<(), EscrowError> {
+        if grant.next_term < grant.terms_total {
+            let current = Self::load_term(env, grant_id, grant.next_term);
+            if current.status != TermStatus::Pending {
+                return Err(EscrowError::SettlementInFlight);
+            }
+        }
+        Ok(())
+    }
+
+    /// A grant's current term, resolved far enough to pay it.
+    ///
+    /// Produced only after every eligibility rule has passed, so `release_term`,
+    /// `sweep`, `settleable` and lazy settlement cannot disagree about what is
+    /// due. `strict` controls how a registry refusal is reported: `release_term`
+    /// lets the registry trap (the institution is not payable), while batch and
+    /// lazy paths turn it into [`EscrowError::InstitutionUnavailable`] so one
+    /// grant cannot take the rest of the call down.
+    fn due_term(
+        env: &Env,
+        registry: &RegistryClient,
+        grant_id: u64,
+        now: u64,
+        strict: bool,
+    ) -> Result<DueTerm, EscrowError> {
+        let grant = Self::get_grant_or_err(env, grant_id)?;
+        if grant.status != GrantStatus::Active {
+            return Err(EscrowError::GrantNotActive);
+        }
+        let term_index = grant.next_term;
+        if term_index >= grant.terms_total {
+            return Err(EscrowError::TermNotFound);
+        }
+        let term = Self::load_term(env, grant_id, term_index);
+        if term.status != TermStatus::Attested {
+            return Err(EscrowError::TermNotAttested);
+        }
+        if now < term.release_after {
+            return Err(EscrowError::DisputeWindowOpen);
+        }
+
+        let payout = if strict {
+            registry.payout_of(&grant.institution)
+        } else {
+            match registry.try_payout_of(&grant.institution) {
+                Ok(Ok(address)) => address,
+                _ => return Err(EscrowError::InstitutionUnavailable),
+            }
+        };
+
+        Ok(DueTerm {
+            grant,
+            term_index,
+            term,
+            payout,
+        })
+    }
+
+    /// Releases the grant's current term if it is due. The single payment path
+    /// behind `release_term`, `sweep` and the lazy release in `attest_term`.
+    fn settle_due(
+        env: &Env,
+        registry: &RegistryClient,
+        grant_id: u64,
+        now: u64,
+        strict: bool,
+    ) -> Result<(), EscrowError> {
+        let due = Self::due_term(env, registry, grant_id, now, strict)?;
+        let mut grant = due.grant;
+        let mut term = due.term;
+
+        Self::pay(env, &grant.token, &due.payout, grant.term_amount);
+
+        term.status = TermStatus::Released;
+        Self::put_term(env, grant_id, due.term_index, &term);
+        grant.total_released += grant.term_amount;
+        Self::advance(env, registry, grant_id, &mut grant);
+
+        events::TermReleased {
+            grant_id,
+            term_index: due.term_index,
+            payout: due.payout,
+            amount: grant.term_amount,
+        }
+        .publish(env);
+        Ok(())
+    }
+
+    /// Why `settle_due` declined a grant, for the `sweep_skipped` event.
+    fn skip_reason(err: &EscrowError) -> SkipReason {
+        match err {
+            EscrowError::GrantNotFound => SkipReason::UnknownGrant,
+            EscrowError::GrantNotActive => SkipReason::GrantNotActive,
+            EscrowError::TermNotFound => SkipReason::NoDueTerm,
+            EscrowError::DisputeWindowOpen => SkipReason::WindowOpen,
+            EscrowError::InstitutionUnavailable => SkipReason::InstitutionUnavailable,
+            _ => SkipReason::NotAttested,
+        }
+    }
+
     fn get_grant_or_err(env: &Env, grant_id: u64) -> Result<Grant, EscrowError> {
         let key = DataKey::Grant(grant_id);
         let grant: Grant = env
@@ -749,10 +898,11 @@ impl TuitionEscrow {
     }
 
     /// Moves the grant to its next term, completing it when none remain.
-    fn advance(env: &Env, grant_id: u64, grant: &mut Grant) {
+    fn advance(env: &Env, registry: &RegistryClient, grant_id: u64, grant: &mut Grant) {
         grant.next_term += 1;
         if grant.next_term == grant.terms_total {
             grant.status = GrantStatus::Completed;
+            registry.record_grant_completed(&grant.institution);
             events::GrantCompleted {
                 grant_id,
                 terms_total: grant.terms_total,
@@ -775,4 +925,13 @@ impl TuitionEscrow {
             .instance()
             .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL_EXTEND);
     }
+}
+
+/// A grant's current term, resolved past every eligibility check and ready to
+/// pay. Built by `TuitionEscrow::due_term`.
+struct DueTerm {
+    grant: Grant,
+    term_index: u32,
+    term: Term,
+    payout: Address,
 }

@@ -119,7 +119,10 @@ SOURCE=my-key ./scripts/deploy_testnet.sh
 ```
 
 Deploys the registry first (the escrow stores its address at initialization),
-then the escrow, then initializes both. Before writing
+then the escrow, then initializes both and calls `set_escrow` on the registry so
+it accepts reputation reports from that escrow. Skip that last call and every
+`attest_term` traps with `EscrowNotSet`, because the registry will not record an
+attestation from an escrow it does not trust. Before writing
 `deployments/testnet-addresses.json`, it fetches the deployed WASM from Stellar
 RPC and verifies that its SHA-256 hash matches the locally built artifact. If
 verification fails, the existing manifest is left untouched.

@@ -47,6 +47,8 @@ fn setup() -> Fixture<'static> {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(&env, &escrow_id);
     escrow.initialize(&escrow_admin, &registry_id, &WINDOW);
+    // Reputation reports are only accepted from an escrow the registry knows.
+    registry.set_escrow(&escrow_id);
 
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
@@ -92,7 +94,7 @@ impl Fixture<'_> {
 fn release_term_is_rejected_one_second_before_release_after() {
     let f = setup();
     let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     let term = f.escrow.get_term(&grant_id, &0);
     assert_eq!(term.release_after, term.attested_at + WINDOW);
 
@@ -115,7 +117,7 @@ fn release_term_is_rejected_one_second_before_release_after() {
 fn release_term_is_allowed_at_exact_release_after_second() {
     let f = setup();
     let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     let release_after = f.escrow.get_term(&grant_id, &0).release_after;
 
     f.set_timestamp(release_after);
@@ -132,7 +134,7 @@ fn release_term_is_allowed_at_exact_release_after_second() {
 fn dispute_term_is_allowed_one_second_before_release_after() {
     let f = setup();
     let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     let release_after = f.escrow.get_term(&grant_id, &0).release_after;
 
     f.set_timestamp(release_after - 1);
@@ -148,7 +150,7 @@ fn dispute_term_is_allowed_one_second_before_release_after() {
 fn dispute_term_is_rejected_at_exact_release_after_second() {
     let f = setup();
     let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     let release_after = f.escrow.get_term(&grant_id, &0).release_after;
 
     f.set_timestamp(release_after);
@@ -171,8 +173,8 @@ fn exact_release_after_second_allows_release_and_rejects_dispute() {
     let f = setup();
     let release_grant = f.create();
     let dispute_grant = f.create();
-    f.escrow.attest_term(&release_grant, &0);
-    f.escrow.attest_term(&dispute_grant, &0);
+    f.escrow.attest_term(&release_grant, &0, &None);
+    f.escrow.attest_term(&dispute_grant, &0, &None);
 
     let release_after = f.escrow.get_term(&release_grant, &0).release_after;
     assert_eq!(

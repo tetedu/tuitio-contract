@@ -20,4 +20,6 @@ pub enum RegistryError {
     InvalidMetadata = 7,
     /// No administration handover is outstanding.
     NoPendingAdmin = 8,
+    /// No escrow has been configured to report attestation outcomes.
+    EscrowNotSet = 9,
 }

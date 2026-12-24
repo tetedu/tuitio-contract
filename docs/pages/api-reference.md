@@ -38,10 +38,10 @@ Generated from `institution_registry.wasm`.
 
 | Summary | |
 |---|---|
-| Entrypoints | 15 |
-| Types | 3 |
+| Entrypoints | 23 |
+| Types | 4 |
 | Error enums | 1 |
-| Events | 8 |
+| Events | 11 |
 
 <a id="entrypoints-institution-registry"></a>
 ### Entrypoints
@@ -65,7 +65,7 @@ Authorises: the proposed admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-admin"></a>
 #### `institution_registry.admin`
@@ -84,7 +84,7 @@ Current registry administrator.
 
 Result&lt;`address`, [`RegistryError`](#errors-institution-registry-registryerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-cancel-admin-proposal"></a>
 #### `institution_registry.cancel_admin_proposal`
@@ -105,7 +105,7 @@ Authorises: current registry admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-count"></a>
 #### `institution_registry.count`
@@ -124,6 +124,23 @@ Number of institutions ever registered, verified or not.
 
 `u32`
 
+<a id="entry-institution-registry-escrow"></a>
+#### `institution_registry.escrow`
+
+```text
+escrow() -> Option<address>
+```
+
+The escrow allowed to report outcomes, or `None` before one is set.
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+Option&lt;`address`&gt;
+
 <a id="entry-institution-registry-get-institution"></a>
 #### `institution_registry.get_institution`
 
@@ -141,7 +158,7 @@ Returns the full institution record.
 
 Result&lt;[`Institution`](#type-institution-registry-institution), [`RegistryError`](#errors-institution-registry-registryerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-initialize"></a>
 #### `institution_registry.initialize`
@@ -160,7 +177,7 @@ Sets the registry administrator. Callable once.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-is-verified"></a>
 #### `institution_registry.is_verified`
@@ -225,7 +242,7 @@ The escrow uses this so a suspended school cannot be paid.
 
 Result&lt;`address`, [`RegistryError`](#errors-institution-registry-registryerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-pending-admin"></a>
 #### `institution_registry.pending_admin`
@@ -272,7 +289,94 @@ Authorises: current registry admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-record-attestation"></a>
+#### `institution_registry.record_attestation`
+
+```text
+record_attestation(institution: address, timely: bool) -> Result<(), RegistryError>
+```
+
+Records one attested term and whether it arrived inside the timeliness
+window. The escrow decides timeliness from ledger timestamps.
+
+Authorises: the configured escrow.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+| `timely` | `bool` | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-record-dispute"></a>
+#### `institution_registry.record_dispute`
+
+```text
+record_dispute(institution: address) -> Result<(), RegistryError>
+```
+
+Records that a sponsor disputed one of the institution's terms.
+
+Authorises: the configured escrow.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-record-dispute-refunded"></a>
+#### `institution_registry.record_dispute_refunded`
+
+```text
+record_dispute_refunded(institution: address) -> Result<(), RegistryError>
+```
+
+Records that a dispute was resolved against the institution, meaning
+the attestation was rejected and the sponsor refunded.
+
+Authorises: the configured escrow.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-record-grant-completed"></a>
+#### `institution_registry.record_grant_completed`
+
+```text
+record_grant_completed(institution: address) -> Result<(), RegistryError>
+```
+
+Records that one of the institution's grants settled every term.
+
+Authorises: the configured escrow.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-register"></a>
 #### `institution_registry.register`
@@ -297,7 +401,57 @@ Authorises: `caller`.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-reputation"></a>
+#### `institution_registry.reputation`
+
+```text
+reputation(institution: address) -> Result<InstitutionReputation, RegistryError>
+```
+
+The institution's reputation record, including the score derived from it.
+
+A registered institution with no history returns a zeroed record
+(`score == 0`, `attestations == 0`); consumers should read that as
+"unknown", not "poor". Unknown addresses return `InstitutionNotFound`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+
+**Returns**
+
+Result&lt;[`InstitutionReputation`](#type-institution-registry-institutionreputation), [`RegistryError`](#errors-institution-registry-registryerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-set-escrow"></a>
+#### `institution_registry.set_escrow`
+
+```text
+set_escrow(escrow: address) -> Result<(), RegistryError>
+```
+
+Names the tuition escrow contract allowed to report attestation
+outcomes.
+
+Reputation is computed only from escrow-observed history, never from a
+caller-supplied score, so the registry must know which escrow to trust.
+Setting it again rotates the reporter, which stops the previous escrow
+from reporting.
+
+Authorises: registry admin.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `escrow` | `address` | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-suspend"></a>
 #### `institution_registry.suspend`
@@ -319,7 +473,34 @@ Authorises: registry admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-update-contact"></a>
+#### `institution_registry.update_contact`
+
+```text
+update_contact(institution: address, contact_hash: Option<string>, contact_channel: Option<string>) -> Result<(), RegistryError>
+```
+
+Sets or clears optional dispute contact metadata for an institution.
+
+Both fields are bounded and stored exactly as supplied — callers should
+pass an already-hashed or encrypted email digest, never plaintext.
+Passing `None` clears the field.
+
+Authorises: the institution's own `admin` address.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+| `contact_hash` | Option&lt;`string`&gt; | — |
+| `contact_channel` | Option&lt;`string`&gt; | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-update-payout"></a>
 #### `institution_registry.update_payout`
@@ -329,6 +510,11 @@ update_payout(institution: address, new_payout: address) -> Result<(), RegistryE
 ```
 
 Rotates the address that receives tuition transfers.
+
+Emits [`events::PayoutUpdated`] carrying both the previous and new
+payout addresses whenever the address actually changes. Passing the
+current payout address is a no-op and emits no event so indexers and
+auditors only observe real custody changes.
 
 Authorises: the institution's own `admin` address.
 
@@ -341,7 +527,7 @@ Authorises: the institution's own `admin` address.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-verify"></a>
 #### `institution_registry.verify`
@@ -362,7 +548,7 @@ Authorises: registry admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="types-institution-registry"></a>
 ### Types
@@ -375,11 +561,37 @@ A school, university, or training provider eligible to receive tuition.
 | Field | Type | Description |
 |---|---|---|
 | `admin` | `address` | Address controlling this record. Authorises payout changes. |
+| `contact_channel` | Option&lt;`string`&gt; | Optional communication channel identifier, such as an email address or<br>messaging handle, used to reach the institution during a dispute. |
+| `contact_hash` | Option&lt;`string`&gt; | Optional encrypted email hash for dispute notifications. |
 | `country` | `string` | ISO 3166-1 alpha-2 country code, for off-chain display and filtering. |
 | `name` | `string` | Legal or trading name, for off-chain display. |
 | `payout` | `address` | Address that actually receives tuition transfers. |
 | `registered_at` | `u64` | Ledger timestamp at registration. |
 | `status` | [`InstitutionStatus`](#type-institution-registry-institutionstatus) | — |
+
+<a id="type-institution-registry-institutionreputation"></a>
+#### Struct `InstitutionReputation`
+
+An institution's on-chain track record, with the score derived from it.
+
+The counters are the authoritative history: the escrow reports each
+attestation, dispute, dispute outcome and completed grant as it happens, and
+the registry recomputes `score` from them on every update. Storing the
+inputs alongside the score means a consumer can audit or re-derive it, and a
+policy change can be applied by re-reporting rather than by trusting a
+caller-supplied number.
+
+A record with `attestations == 0` means "no history", not "bad history".
+
+| Field | Type | Description |
+|---|---|---|
+| `attestations` | `u32` | Terms attested across every grant naming this institution. |
+| `completed_grants` | `u32` | Grants that settled every term. |
+| `disputes` | `u32` | Terms a sponsor disputed. |
+| `disputes_refunded` | `u32` | Disputes the escrow admin resolved against the institution. |
+| `score` | `u32` | 0–1000, see [`MAX_REPUTATION_SCORE`]. 0 when there is no history yet. |
+| `timely_attestations` | `u32` | Attestations that arrived inside the timeliness window. |
+| `updated_at` | `u64` | Ledger timestamp of the last update. |
 
 <a id="type-institution-registry-institutionstatus"></a>
 #### Enum `InstitutionStatus`
@@ -406,6 +618,8 @@ registry admin can move an institution to `Verified`, and only a
 | `Institution` | `address` | Institution record, keyed by the institution's controlling address. |
 | `Count` | `()` | Monotonic count of registered institutions. |
 | `InstitutionAt` | `u32` | Institution address by registration position, so the registry can be<br>walked without loading every record. |
+| `Escrow` | `()` | The tuition escrow allowed to report attestation outcomes. |
+| `Reputation` | `address` | Reputation record, keyed by the institution's controlling address. |
 
 <a id="errors-institution-registry"></a>
 ### Errors
@@ -423,6 +637,7 @@ registry admin can move an institution to `Verified`, and only a
 | <a id="error-institution-registry-registryerror-6"></a>6 | `InvalidStatus` | The institution is not in a state that allows this transition. |
 | <a id="error-institution-registry-registryerror-7"></a>7 | `InvalidMetadata` | A supplied string field was empty or exceeded its maximum length. |
 | <a id="error-institution-registry-registryerror-8"></a>8 | `NoPendingAdmin` | No administration handover is outstanding. |
+| <a id="error-institution-registry-registryerror-9"></a>9 | `EscrowNotSet` | No escrow has been configured to report attestation outcomes. |
 
 <a id="events-institution-registry"></a>
 ### Events
@@ -463,6 +678,30 @@ Topics: `admin_proposed`
 |---|---|---|---|
 | `current_admin` | `address` | `topic_list` | — |
 | `pending_admin` | `address` | `data` | — |
+
+<a id="event-institution-registry-escrowset"></a>
+#### Event `EscrowSet`
+
+The admin named the escrow contract allowed to report attestation outcomes.
+
+Topics: `escrow_set`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `escrow` | `address` | `topic_list` | — |
+
+<a id="event-institution-registry-institutioncontactupdated"></a>
+#### Event `InstitutionContactUpdated`
+
+An institution set or cleared its dispute contact metadata.
+
+Topics: `institution_contact_updated`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `institution` | `address` | `topic_list` | — |
+| `contact_hash` | Option&lt;`string`&gt; | `data` | — |
+| `contact_channel` | Option&lt;`string`&gt; | `data` | — |
 
 <a id="event-institution-registry-institutionregistered"></a>
 #### Event `InstitutionRegistered`
@@ -507,6 +746,8 @@ Topics: `institution_verified`
 #### Event `PayoutUpdated`
 
 An institution rotated the address that receives tuition transfers.
+Carries both the previous and new payout addresses so indexers and auditors
+can track custody changes.
 
 Topics: `payout_updated`
 
@@ -529,6 +770,27 @@ Topics: `registry_initialized`
 | `admin` | `address` | `topic_list` | — |
 | `initialized_at` | `u64` | `data` | — |
 
+<a id="event-institution-registry-reputationupdated"></a>
+#### Event `ReputationUpdated`
+
+An institution's reputation changed, with the counters it was derived from.
+
+The indexer can rebuild the current score from this event alone, and the
+counters let it verify the score rather than trust it.
+
+Topics: `reputation_updated`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `institution` | `address` | `topic_list` | — |
+| `score` | `u32` | `data` | — |
+| `attestations` | `u32` | `data` | — |
+| `timely_attestations` | `u32` | `data` | — |
+| `disputes` | `u32` | `data` | — |
+| `disputes_refunded` | `u32` | `data` | — |
+| `completed_grants` | `u32` | `data` | — |
+| `updated_at` | `u64` | `data` | — |
+
 ---
 
 <a id="contract-tuition-escrow"></a>
@@ -538,10 +800,10 @@ Generated from `tuition_escrow.wasm`.
 
 | Summary | |
 |---|---|
-| Entrypoints | 16 |
-| Types | 6 |
+| Entrypoints | 18 |
+| Types | 7 |
 | Error enums | 1 |
-| Events | 10 |
+| Events | 13 |
 
 <a id="entrypoints-tuition-escrow"></a>
 ### Entrypoints
@@ -550,14 +812,23 @@ Generated from `tuition_escrow.wasm`.
 #### `tuition_escrow.attest_term`
 
 ```text
-attest_term(grant_id: u64, term_index: u32) -> Result<(), EscrowError>
+attest_term(grant_id: u64, term_index: u32, evidence_hash: Option<string>) -> Result<(), EscrowError>
 ```
 
 Records that the beneficiary completed a term, starting the dispute
 window. Moves no funds.
 
 Terms must be attested in order, so an institution cannot claim term 5
-while term 2 is unresolved.
+while term 2 is unresolved. An optional off-chain proof hash (an IPFS
+CID or SHA-256 digest) can be attached to the attestation for audit.
+
+Before the attestation is validated, a previous term that is already
+past its dispute window is settled in the same call (lazy release). That
+keeps a due term from blocking the next attestation when nobody has
+called [`Self::sweep`] or [`Self::release_term`]. Lazy settlement is
+best effort: a term that is not due, disputed, or whose institution the
+registry will not pay is left untouched, and the attestation then fails
+or succeeds on its own merits.
 
 Authorises: the grant's `institution` address.
 
@@ -565,12 +836,33 @@ Authorises: the grant's `institution` address.
 |---|---|---|
 | `grant_id` | `u64` | — |
 | `term_index` | `u32` | — |
+| `evidence_hash` | Option&lt;`string`&gt; | — |
 
 **Returns**
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
+
+<a id="entry-tuition-escrow-beneficiary-grants"></a>
+#### `tuition_escrow.beneficiary_grants`
+
+```text
+beneficiary_grants(beneficiary: address) -> Vec<u64>
+```
+
+Grant ids created for a beneficiary, in creation order.
+
+Lets a student-facing dashboard list the grants a student can follow
+without scanning every grant in the contract.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `beneficiary` | `address` | — |
+
+**Returns**
+
+Vec&lt;`u64`&gt;
 
 <a id="entry-tuition-escrow-cancel-grant"></a>
 #### `tuition_escrow.cancel_grant`
@@ -595,7 +887,7 @@ Authorises: the grant's `sponsor`.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-create-grant"></a>
 #### `tuition_escrow.create_grant`
@@ -625,7 +917,7 @@ Authorises: `sponsor`.
 
 Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-dispute-term"></a>
 #### `tuition_escrow.dispute_term`
@@ -647,7 +939,41 @@ Authorises: the grant's `sponsor`.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
+
+<a id="entry-tuition-escrow-extend-grant"></a>
+#### `tuition_escrow.extend_grant`
+
+```text
+extend_grant(grant_id: u64, additional_terms: u32) -> Result<(), EscrowError>
+```
+
+Adds funded terms to an existing grant, keeping the same grant id.
+
+Transfers `term_amount × additional_terms` from the grant's sponsor into
+escrow, so the grant stays fully collateralised: the added terms are
+payable from the moment they exist. A student continuing past the funded
+terms does not need a second grant, so their funding history stays on one
+record and the institution tracks one escrow.
+
+Refused on a cancelled or completed grant, and while the current term is
+attested or disputed — the same rule as [`Self::cancel_grant`], because
+the grant's economics must not shift under an open claim. A later
+cancellation refunds the extended terms at `term_amount` each, since
+`terms_total` now includes them.
+
+Authorises: the grant's `sponsor`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `grant_id` | `u64` | — |
+| `additional_terms` | `u32` | — |
+
+**Returns**
+
+Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-get-config"></a>
 #### `tuition_escrow.get_config`
@@ -664,7 +990,7 @@ get_config() -> Result<Config, EscrowError>
 
 Result&lt;[`Config`](#type-tuition-escrow-config), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-get-grant"></a>
 #### `tuition_escrow.get_grant`
@@ -681,7 +1007,7 @@ get_grant(grant_id: u64) -> Result<Grant, EscrowError>
 
 Result&lt;[`Grant`](#type-tuition-escrow-grant), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-get-term"></a>
 #### `tuition_escrow.get_term`
@@ -699,7 +1025,7 @@ get_term(grant_id: u64, term_index: u32) -> Result<Term, EscrowError>
 
 Result&lt;[`Term`](#type-tuition-escrow-term), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-get-terms"></a>
 #### `tuition_escrow.get_terms`
@@ -724,7 +1050,7 @@ The position in the returned vector is the term index.
 
 Result&lt;Vec&lt;[`Term`](#type-tuition-escrow-term)&gt;, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-initialize"></a>
 #### `tuition_escrow.initialize`
@@ -750,7 +1076,7 @@ removing the sponsor's only check.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-locked-amount"></a>
 #### `tuition_escrow.locked_amount`
@@ -769,7 +1095,7 @@ Amount still held in escrow for a grant.
 
 Result&lt;`i128`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-next-grant-id"></a>
 #### `tuition_escrow.next_grant_id`
@@ -808,7 +1134,7 @@ Permissionless and limited to `MAX_PRUNE` ids per call.
 
 Result&lt;`u32`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-release-term"></a>
 #### `tuition_escrow.release_term`
@@ -821,7 +1147,9 @@ Pays one attested term to the institution's payout address.
 
 Permissionless on purpose: once the dispute window has elapsed without
 objection, the transfer is owed, and no party should be able to stall it
-by withholding a signature.
+by withholding a signature. Shares its eligibility checks and payment
+path with [`Self::sweep`] and with the lazy settlement inside
+[`Self::attest_term`].
 
 Traps if the institution has since been suspended — see the module docs
 for how that unwinds.
@@ -835,7 +1163,7 @@ for how that unwinds.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-resolve-dispute"></a>
 #### `tuition_escrow.resolve_dispute`
@@ -859,7 +1187,7 @@ Authorises: the escrow `admin`.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-settleable"></a>
 #### `tuition_escrow.settleable`
@@ -888,7 +1216,7 @@ returns can be handed straight back to `sweep` in one call.
 
 Result&lt;Vec&lt;`u64`&gt;, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="entry-tuition-escrow-sweep"></a>
 #### `tuition_escrow.sweep`
@@ -910,8 +1238,12 @@ Entries that are not due are skipped rather than failing the batch: a
 grant that is cancelled, not yet attested, still inside its window, or
 whose institution has since been suspended simply does not settle. One
 bad entry cannot block the rest, which is the whole point of batching.
+Each skipped id emits `sweep_skipped` with a typed reason, so a keeper
+can see what is left without re-reading every grant.
 
-Returns how many terms were released.
+Failure isolation is bounded by Soroban transaction semantics: a skip
+is decided before any token moves, but if a transfer or storage write
+does trap, the whole transaction reverts. Keepers sh
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -921,7 +1253,7 @@ Returns how many terms were released.
 
 Result&lt;`u32`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InstitutionUnavailable`](#error-tuition-escrow-escrowerror-20)
 
 <a id="types-tuition-escrow"></a>
 ### Types
@@ -956,8 +1288,11 @@ registered payout address can receive it.
 | `sponsor` | `address` | — |
 | `status` | [`GrantStatus`](#type-tuition-escrow-grantstatus) | — |
 | `term_amount` | `i128` | Amount released per term, in the token's smallest unit. |
-| `terms_total` | `u32` | — |
+| `terms_total` | `u32` | Number of funded terms. The sponsor can raise this with `extend_grant`,<br>which pulls `term_amount × additional_terms` into escrow, so the grant<br>stays fully collateralised. |
 | `token` | `address` | SEP-41 token held in escrow, normally USDC. |
+| `total_disputed` | `i128` | Cumulative amount of terms that entered dispute. |
+| `total_refunded` | `i128` | Cumulative amount returned to the sponsor, including cancellation refunds. |
+| `total_released` | `i128` | Cumulative amount paid to the institution across settled terms. |
 
 <a id="type-tuition-escrow-term"></a>
 #### Struct `Term`
@@ -967,6 +1302,7 @@ Per-term settlement state.
 | Field | Type | Description |
 |---|---|---|
 | `attested_at` | `u64` | Ledger timestamp of the institution's attestation, 0 if never attested. |
+| `evidence_hash` | Option&lt;`string`&gt; | Optional document proof submitted with the attestation, such as an<br>IPFS CID or a SHA-256 hex digest. |
 | `release_after` | `u64` | Earliest timestamp at which `release_term` may run, 0 if not attested. |
 | `status` | [`TermStatus`](#type-tuition-escrow-termstatus) | — |
 
@@ -980,6 +1316,23 @@ Lifecycle of a whole grant.
 | 0 | `Active` | Terms remain to be settled. |
 | 1 | `Completed` | Every term was released or refunded. |
 | 2 | `Cancelled` | The sponsor withdrew before all terms settled; remainder refunded. |
+
+<a id="type-tuition-escrow-skipreason"></a>
+#### Enum `SkipReason`
+
+Why a `sweep` entry was left unsettled.
+
+Emitted with [`crate::events::SweepSkipped`] so a keeper can tell a term
+that is simply not due yet from one the contract could not pay.
+
+| Value | Name | Description |
+|---:|---|---|
+| 0 | `UnknownGrant` | No grant exists under that id. |
+| 1 | `GrantNotActive` | The grant is already cancelled or completed. |
+| 2 | `NoDueTerm` | The grant has no unsettled term left to inspect. |
+| 3 | `NotAttested` | The current term is not attested, or is disputed and awaiting the admin. |
+| 4 | `WindowOpen` | The dispute window on the current term is still open. |
+| 5 | `InstitutionUnavailable` | The registry refused a payout address, e.g. the institution was<br>suspended or deregistered after attesting. |
 
 <a id="type-tuition-escrow-termstatus"></a>
 #### Enum `TermStatus`
@@ -1007,6 +1360,7 @@ Terms settle strictly in order. A term moves
 | `NextGrantId` | `()` | Next grant id to allocate. |
 | `Grant` | `u64` | Grant record by id. |
 | `Term` | (`u64`, `u32`) | Term record by (grant id, term index). |
+| `BeneficiaryGrants` | `address` | Grant ids created for a beneficiary, in creation order. |
 
 <a id="errors-tuition-escrow"></a>
 ### Errors
@@ -1034,6 +1388,8 @@ Terms settle strictly in order. A term moves
 | <a id="error-tuition-escrow-escrowerror-16"></a>16 | `SettlementInFlight` | A term is attested or disputed, so the grant cannot be cancelled yet. |
 | <a id="error-tuition-escrow-escrowerror-17"></a>17 | `InvalidDisputeWindow` | The configured dispute window was zero. |
 | <a id="error-tuition-escrow-escrowerror-18"></a>18 | `BatchTooLarge` | A batch operation received more grant ids than it supports. |
+| <a id="error-tuition-escrow-escrowerror-19"></a>19 | `InvalidEvidenceHash` | An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`. |
+| <a id="error-tuition-escrow-escrowerror-20"></a>20 | `InstitutionUnavailable` | The registry would not resolve a payout address, so the term could not<br>be settled in this batch. Reported as a skip, never a batch failure. |
 
 <a id="events-tuition-escrow"></a>
 ### Events
@@ -1111,6 +1467,44 @@ Topics: `grant_created`
 | `terms_total` | `u32` | `data` | — |
 | `total_funded` | `i128` | `data` | — |
 
+<a id="event-tuition-escrow-grantextended"></a>
+#### Event `GrantExtended`
+
+Sponsor added funded terms to an existing grant.
+
+The grant id is preserved, so the student's funding history stays on one
+record instead of fragmenting across grants.
+
+Topics: `grant_extended`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `grant_id` | `u64` | `topic_list` | — |
+| `sponsor` | `address` | `topic_list` | — |
+| `additional_terms` | `u32` | `data` | Terms added by this call. |
+| `terms_total` | `u32` | `data` | Funded term count after the extension. |
+| `amount_funded` | `i128` | `data` | `term_amount × additional_terms`, transferred into escrow by this call. |
+| `total_funded` | `i128` | `data` | Amount held in escrow for the grant after the extension. |
+
+<a id="event-tuition-escrow-grantlifecyclecomplete"></a>
+#### Event `GrantLifecycleComplete`
+
+The grant reached a terminal state, either fully settled or cancelled.
+
+This is the single summary event an indexer can use to detect a finished
+grant without scanning every term. `status` is `Completed` (1) when every
+term settled or `Cancelled` (2) when the sponsor withdrew the remainder.
+
+Topics: `grant_lifecycle_complete`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `grant_id` | `u64` | `topic_list` | — |
+| `status` | [`GrantStatus`](#type-tuition-escrow-grantstatus) | `data` | — |
+| `total_released` | `i128` | `data` | — |
+| `total_refunded` | `i128` | `data` | — |
+| `total_disputed` | `i128` | `data` | — |
+
 <a id="event-tuition-escrow-grantpruned"></a>
 #### Event `GrantPruned`
 
@@ -1121,6 +1515,21 @@ Topics: `grant_pruned`
 | Parameter | Type | Location | Description |
 |---|---|---|---|
 | `grant_id` | `u64` | `topic_list` | — |
+
+<a id="event-tuition-escrow-sweepskipped"></a>
+#### Event `SweepSkipped`
+
+A `sweep` entry was inspected and deliberately left unsettled.
+
+Emitted once per skipped id, alongside `term_released` for each entry that
+did settle, so a keeper can tell which grants still need attention and why.
+
+Topics: `sweep_skipped`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `grant_id` | `u64` | `topic_list` | — |
+| `reason` | [`SkipReason`](#type-tuition-escrow-skipreason) | `data` | — |
 
 <a id="event-tuition-escrow-termattested"></a>
 #### Event `TermAttested`
@@ -1136,6 +1545,7 @@ Topics: `term_attested`
 | `institution` | `address` | `data` | — |
 | `attested_at` | `u64` | `data` | — |
 | `release_after` | `u64` | `data` | — |
+| `evidence_hash` | Option&lt;`string`&gt; | `data` | Optional off-chain proof hash submitted alongside the attestation. |
 
 <a id="event-tuition-escrow-termdisputed"></a>
 #### Event `TermDisputed`

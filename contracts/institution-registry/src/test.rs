@@ -690,6 +690,261 @@ fn initialize_emits_a_genesis_event() {
     );
 }
 
+// ----- reputation -----------------------------------------------------------
+
+/// A registry with an escrow reporter configured and one registered school.
+fn reputation_setup() -> (Env, InstitutionRegistryClient<'static>, Address, Address) {
+    let (env, client, _admin) = setup();
+    let escrow = Address::generate(&env);
+    client.set_escrow(&escrow);
+    let (school, _payout) = register_school(&env, &client);
+    (env, client, escrow, school)
+}
+
+#[test]
+fn a_new_institution_has_a_zeroed_reputation_record() {
+    let (_env, client, _escrow, school) = reputation_setup();
+
+    let reputation = client.reputation(&school);
+
+    assert_eq!(reputation.score, 0);
+    assert_eq!(reputation.attestations, 0);
+    assert_eq!(reputation.timely_attestations, 0);
+    assert_eq!(reputation.disputes, 0);
+    assert_eq!(reputation.disputes_refunded, 0);
+    assert_eq!(reputation.completed_grants, 0);
+    assert_eq!(reputation.updated_at, 0);
+}
+
+#[test]
+fn reputation_of_an_unknown_institution_is_rejected() {
+    let (env, client, _escrow, _school) = reputation_setup();
+    let ghost = Address::generate(&env);
+    let err = client.try_reputation(&ghost).err().unwrap().unwrap();
+    assert_eq!(err, RegistryError::InstitutionNotFound);
+}
+
+#[test]
+fn a_timely_attestation_is_worth_800_points() {
+    let (_env, client, _escrow, school) = reputation_setup();
+
+    client.record_attestation(&school, &true);
+
+    let reputation = client.reputation(&school);
+    assert_eq!(reputation.attestations, 1);
+    assert_eq!(reputation.timely_attestations, 1);
+    assert_eq!(reputation.score, 800);
+}
+
+#[test]
+fn late_attestations_lose_the_timeliness_points() {
+    let (_env, client, _escrow, school) = reputation_setup();
+
+    client.record_attestation(&school, &true);
+    client.record_attestation(&school, &false);
+
+    // 500 × 1/2 timeliness + 300 undisputed.
+    assert_eq!(client.reputation(&school).score, 550);
+
+    client.record_attestation(&school, &false);
+
+    // 500 × 1/3 + 300.
+    assert_eq!(client.reputation(&school).score, 466);
+}
+
+#[test]
+fn disputes_cost_a_proportional_share() {
+    let (_env, client, _escrow, school) = reputation_setup();
+    client.record_attestation(&school, &true);
+    client.record_attestation(&school, &true);
+
+    client.record_dispute(&school);
+
+    // 500 timeliness + 300 × 1/2 undisputed.
+    assert_eq!(client.reputation(&school).score, 650);
+}
+
+#[test]
+fn a_refunded_dispute_costs_more_than_a_contested_one() {
+    let (_env, client, _escrow, school) = reputation_setup();
+    client.record_attestation(&school, &true);
+    client.record_attestation(&school, &true);
+    client.record_dispute(&school);
+    assert_eq!(client.reputation(&school).score, 650);
+
+    client.record_dispute_refunded(&school);
+
+    // 650 − 150 × 1/2.
+    assert_eq!(client.reputation(&school).score, 575);
+}
+
+#[test]
+fn completed_grants_add_experience_points_up_to_the_cap() {
+    let (_env, client, _escrow, school) = reputation_setup();
+    for _ in 0..20 {
+        client.record_attestation(&school, &true);
+    }
+
+    client.record_grant_completed(&school);
+    assert_eq!(client.reputation(&school).score, 810);
+
+    for _ in 0..24 {
+        client.record_grant_completed(&school);
+    }
+
+    let reputation = client.reputation(&school);
+    assert_eq!(reputation.completed_grants, 25);
+    assert_eq!(
+        reputation.score, 1000,
+        "a perfect history is capped at 1000"
+    );
+}
+
+#[test]
+fn identical_histories_produce_identical_scores() {
+    let (env, client, _escrow, school) = reputation_setup();
+    let twin = register_named(&env, &client, "Twin College", "RW");
+
+    for institution in [&school, &twin] {
+        client.record_attestation(institution, &true);
+        client.record_attestation(institution, &false);
+        client.record_dispute(institution);
+        client.record_dispute_refunded(institution);
+        client.record_grant_completed(institution);
+    }
+
+    assert_eq!(
+        client.reputation(&school).score,
+        client.reputation(&twin).score
+    );
+}
+
+#[test]
+fn reputation_is_persisted_between_calls() {
+    let (_env, client, _escrow, school) = reputation_setup();
+
+    client.record_attestation(&school, &true);
+    let first = client.reputation(&school);
+    // Re-read through a separate invocation: the record came from storage.
+    let second = client.reputation(&school);
+
+    assert_eq!(first, second);
+    assert_eq!(second.attestations, 1);
+}
+
+#[test]
+fn recording_requires_a_registered_institution() {
+    let (env, client, _escrow, _school) = reputation_setup();
+    let ghost = Address::generate(&env);
+    let err = client
+        .try_record_attestation(&ghost, &true)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, RegistryError::InstitutionNotFound);
+}
+
+#[test]
+fn recording_before_an_escrow_is_configured_is_rejected() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+
+    let err = client
+        .try_record_attestation(&school, &true)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, RegistryError::EscrowNotSet);
+}
+
+#[test]
+fn only_the_configured_escrow_can_record_outcomes() {
+    let (env, client, _escrow, school) = reputation_setup();
+    env.set_auths(&[]);
+
+    assert!(client.try_record_attestation(&school, &true).is_err());
+    assert!(client.try_record_dispute(&school).is_err());
+    assert!(client.try_record_dispute_refunded(&school).is_err());
+    assert!(client.try_record_grant_completed(&school).is_err());
+    assert_eq!(client.reputation(&school).attestations, 0);
+}
+
+#[test]
+#[should_panic]
+fn set_escrow_requires_the_admin_signature() {
+    let (env, client, _admin) = setup();
+    env.set_auths(&[]);
+    client.set_escrow(&Address::generate(&env));
+}
+
+#[test]
+fn set_escrow_rotates_the_reporter() {
+    let (env, client, _admin) = setup();
+    let first = Address::generate(&env);
+    let second = Address::generate(&env);
+
+    client.set_escrow(&first);
+    assert_eq!(client.escrow(), Some(first));
+
+    client.set_escrow(&second);
+    assert_eq!(client.escrow(), Some(second));
+}
+
+#[test]
+fn the_score_stays_bounded_for_extreme_counters() {
+    let extreme = InstitutionReputation {
+        score: 0,
+        attestations: u32::MAX,
+        timely_attestations: u32::MAX,
+        disputes: u32::MAX,
+        disputes_refunded: u32::MAX,
+        completed_grants: u32::MAX,
+        updated_at: 0,
+    };
+
+    let score = compute_score(&extreme);
+
+    assert!(score <= MAX_REPUTATION_SCORE);
+    // 500 timeliness + 0 undisputed + 200 experience − 150 refund penalty.
+    assert_eq!(score, 550);
+}
+
+#[test]
+fn inconsistent_counters_cannot_push_the_score_out_of_range() {
+    // More timely attestations than attestations, and more refunds than
+    // disputes, are impossible from the escrow but must not underflow or
+    // overflow if they ever occur.
+    let inconsistent = InstitutionReputation {
+        score: 0,
+        attestations: 10,
+        timely_attestations: 100,
+        disputes: 50,
+        disputes_refunded: 50,
+        completed_grants: 0,
+        updated_at: 0,
+    };
+
+    let score = compute_score(&inconsistent);
+
+    assert!(score <= MAX_REPUTATION_SCORE);
+    assert_eq!(score, 350);
+}
+
+#[test]
+fn a_record_with_no_attestations_scores_zero() {
+    let empty = InstitutionReputation {
+        score: 0,
+        attestations: 0,
+        timely_attestations: 0,
+        disputes: 0,
+        disputes_refunded: 0,
+        completed_grants: 100,
+        updated_at: 0,
+    };
+
+    assert_eq!(compute_score(&empty), 0);
+}
+
 fn events_from(env: &Env, contract_id: &Address) -> usize {
     env.events()
         .all()
@@ -743,6 +998,11 @@ fn full_state_machine_walk_emits_one_event_per_transition() {
         client.get_institution(&school).status,
         InstitutionStatus::Suspended
     );
+    // The appeal window keeps `is_verified` true until the timelock elapses.
+    assert!(client.is_verified(&school));
+    let now = env.ledger().timestamp();
+    env.ledger()
+        .with_mut(|l| l.timestamp = now + SUSPENSION_TIMELOCK + 1);
     assert!(!client.is_verified(&school));
     assert_eq!(
         client.try_payout_of(&school).err().unwrap().unwrap(),

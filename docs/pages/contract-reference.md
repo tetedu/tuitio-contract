@@ -11,7 +11,7 @@ enums; values below are the on-chain codes.
 
 Errors: `AlreadyInitialized=1, NotInitialized=2, NotAdmin=3,
 InstitutionNotFound=4, InstitutionExists=5, InvalidStatus=6, InvalidMetadata=7,
-NoPendingAdmin=8`
+NoPendingAdmin=8, EscrowNotSet=9`
 
 ### `initialize(admin: Address) -> Result<(), Error>`
 Sets the registry admin. Callable once. **Auth:** none (deployment-time).
@@ -43,6 +43,71 @@ encrypted email hash and `contact_channel` a communication identifier; each is
 1–128 bytes when present, and `None` clears it. Stores values as supplied, so
 callers must hash or encrypt before submitting. **Auth:** the institution's own
 admin address. Emits `institution_contact_updated`.
+
+### `set_escrow(escrow: Address) -> Result<(), Error>`
+Names the escrow contract allowed to report attestation outcomes. Reputation is
+computed only from escrow-observed history, never from a caller-supplied score,
+so the registry has to know which escrow to trust. Setting it again rotates the
+reporter and stops the previous escrow from reporting. **Auth:** registry admin.
+Emits `escrow_set`.
+
+### `escrow() -> Option<Address>`
+Read. The configured reporter, or `None` before one is set.
+
+### `record_attestation(institution: Address, timely: bool) -> Result<(), Error>`
+Adds one attested term to the institution's history. `timely` is decided by the
+escrow from ledger timestamps: an attestation is timely when it arrives within
+30 days of the previous attestation on that grant (or of grant creation for
+term 0). Traps with `EscrowNotSet` before an escrow is configured, and with
+`InstitutionNotFound` for unknown addresses. **Auth:** the configured escrow.
+Emits `reputation_updated`.
+
+### `record_dispute(institution: Address) -> Result<(), Error>`
+Adds one disputed term. **Auth:** the configured escrow. Emits
+`reputation_updated`.
+
+### `record_dispute_refunded(institution: Address) -> Result<(), Error>`
+Adds one dispute the admin resolved against the institution, meaning the
+attestation was rejected and the sponsor refunded. **Auth:** the configured
+escrow. Emits `reputation_updated`.
+
+### `record_grant_completed(institution: Address) -> Result<(), Error>`
+Adds one grant that settled every term. **Auth:** the configured escrow. Emits
+`reputation_updated`.
+
+### `reputation(institution: Address) -> Result<InstitutionReputation, Error>`
+Read. Returns `{score, attestations, timely_attestations, disputes,
+disputes_refunded, completed_grants, updated_at}`. A registered institution with
+no history returns a zeroed record; read `score == 0` with
+`attestations == 0` as "unknown", not "poor". Unknown addresses trap with
+`InstitutionNotFound`.
+
+#### Reputation score
+
+`score` is in `0..=1000` and is recomputed from the stored counters on every
+update — it is never supplied by a caller. Three components, each bounded by
+construction, plus one penalty:
+
+| Component | Weight | Formula |
+| --- | --- | --- |
+| Timeliness | 500 | `500 × timely_attestations ÷ attestations` |
+| Undisputed | 300 | `300 × (attestations − disputes) ÷ attestations` |
+| Experience | 200 | `10 × min(completed_grants, 20)` |
+| Refund penalty | −150 | `150 × disputes_refunded ÷ attestations` |
+
+Integer division floors each term, the total is clamped to `0..=1000`, and no
+input can overflow: counters are `u32`, so the widest intermediate is
+`u32::MAX × 500`, which fits `u64`. Counters are clamped to each other before
+use, so an inconsistent record can never produce an out-of-range score. With
+`attestations == 0` the score is `0`, which keeps a new institution "unknown"
+rather than disreputable.
+
+Every counter is incremented by exactly one escrow transition:
+`attest_term` records the attestation, `dispute_term` the dispute,
+`resolve_dispute(release=false)` the refund, and the transition that settles a
+grant's last term the completion. Each fires once, so repeated calls cannot
+inflate or degrade a score; a rejected transition changes nothing, and the
+score is stored in the same invocation as the counters it derives from.
 
 ### `propose_admin(new_admin: Address) -> Result<(), Error>`
 Invite `new_admin` to take over registry administration. The role does not
@@ -110,6 +175,14 @@ accepted. Moves no funds; starts the dispute window. `evidence_hash` is an
 optional off-chain proof, such as an IPFS CID or SHA-256 digest, of 1–256
 bytes when present. **Auth:** the grant's institution. Emits `term_attested`.
 
+Before validating the attestation, the call settles the previous term if it is
+already past its dispute window (lazy release), so a due term cannot block the
+next attestation when nobody has called `sweep` or `release_term`. The
+settlement is best effort and shares the exact eligibility and payment path of
+those entry points: a term that is not due, disputed, or whose institution the
+registry will not pay is left untouched, and the attestation then succeeds or
+fails on its own merits.
+
 ### `release_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Pays an attested term to the institution's registered payout address, once
 the dispute window has elapsed. Traps if the institution has been suspended
@@ -121,8 +194,36 @@ dispute window, returning how many were released. Permissionless, like
 `release_term`. Entries that are not due are skipped rather than failing the
 batch: cancelled grants, unattested or still-disputable terms, unknown ids,
 and institutions suspended after attesting — that last case would otherwise
-trap and revert every other settlement in the same transaction. Rejects a
-batch larger than 20 with `BatchTooLarge`.
+trap and revert every other settlement in the same transaction. Each skipped id
+emits `sweep_skipped` with a typed reason (`UnknownGrant`, `GrantNotActive`,
+`NotAttested`, `WindowOpen`, `InstitutionUnavailable`, `NoDueTerm`), so a
+keeper can see what is left without re-reading every grant. Rejects a batch
+larger than 10 with `BatchTooLarge`.
+
+The cap is chosen against the 16 KiB transaction event budget, which binds
+before CPU or ledger-entry limits: a settlement that also completes its grant
+emits `term_released`, `grant_completed` and `grant_lifecycle_complete`,
+measured at ~1.2 KiB, so a full batch stays near 12 KiB. The same batch costs
+~5M of the 400M instruction budget and ~22 of the 200 write entries.
+
+Failure isolation is bounded by Soroban transaction semantics: a skip is
+decided before any token moves, but if a transfer or storage write traps, the
+whole transaction reverts. Keepers should pre-filter with `settleable` to hand
+over a batch that will settle in full.
+
+### `extend_grant(grant_id: u64, additional_terms: u32) -> Result<(), Error>`
+Adds funded terms to an existing grant, keeping the same grant id so the
+student's funding history stays on one record. Transfers
+`term_amount × additional_terms` from the grant's sponsor into escrow, so the
+added terms are payable from the moment they exist, and raises `terms_total` by
+`additional_terms`. Both the new total and the transfer amount use checked
+arithmetic and trap with `Overflow`. Rejected with `InvalidTermCount` for zero
+terms, `GrantNotActive` on a cancelled or completed grant, and
+`SettlementInFlight` while the current term is attested or disputed — the same
+rule as `cancel_grant`, because a grant's economics must not shift under an
+open claim. A later cancellation refunds the extended terms at `term_amount`
+each, since `terms_total` now includes them. **Auth:** the grant's sponsor.
+Emits `grant_extended`.
 
 ### `dispute_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Freezes an attested term before its window closes. **Auth:** the grant's
@@ -164,8 +265,9 @@ beneficiary's grant index. Emits `grant_pruned` once per removed grant.
 Every state change emits a typed event (`registry_initialized`, `escrow_initialized`, `institution_registered`,
 `grant_created`, `term_attested`, `term_released`, `term_disputed`,
 `dispute_resolved`, `term_refunded`, `grant_cancelled`, `grant_completed`,
-`grant_lifecycle_complete`, `grant_pruned`, `institution_verified`,
-`institution_suspended`, `payout_updated`, `institution_contact_updated`,
+`grant_extended`, `sweep_skipped`, `grant_lifecycle_complete`, `grant_pruned`,
+`institution_verified`, `institution_suspended`, `payout_updated`,
+`institution_contact_updated`, `escrow_set`, `reputation_updated`,
 `admin_proposed`, `admin_proposal_cancelled`, `admin_changed`).
 `grant_lifecycle_complete` is the single terminal summary event for both
 completion and cancellation, including `total_released`, `total_refunded`,

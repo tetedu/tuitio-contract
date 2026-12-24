@@ -95,6 +95,8 @@ fn setup(shapes: [(i128, u32); 3]) -> Fixture {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(&env, &escrow_id);
     escrow.initialize(&escrow_admin, &registry_id, &WINDOW);
+    // Reputation reports are only accepted from an escrow the registry knows.
+    registry.set_escrow(&escrow_id);
 
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
@@ -155,7 +157,7 @@ impl Fixture {
                 let grant_id = self.grants[*index];
                 let grant = self.escrow.get_grant(&grant_id);
                 let term_index = grant.next_term.min(grant.terms_total.saturating_sub(1));
-                let _ = self.escrow.try_attest_term(&grant_id, &term_index);
+                let _ = self.escrow.try_attest_term(&grant_id, &term_index, &None);
             }
             Action::Release(index) => {
                 let grant_id = self.grants[*index];

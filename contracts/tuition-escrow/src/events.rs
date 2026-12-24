@@ -107,6 +107,39 @@ pub struct GrantCompleted {
     pub terms_total: u32,
 }
 
+/// Sponsor added funded terms to an existing grant.
+///
+/// The grant id is preserved, so the student's funding history stays on one
+/// record instead of fragmenting across grants.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GrantExtended {
+    #[topic]
+    pub grant_id: u64,
+    #[topic]
+    pub sponsor: Address,
+    /// Terms added by this call.
+    pub additional_terms: u32,
+    /// Funded term count after the extension.
+    pub terms_total: u32,
+    /// `term_amount × additional_terms`, transferred into escrow by this call.
+    pub amount_funded: i128,
+    /// Amount held in escrow for the grant after the extension.
+    pub total_funded: i128,
+}
+
+/// A `sweep` entry was inspected and deliberately left unsettled.
+///
+/// Emitted once per skipped id, alongside `term_released` for each entry that
+/// did settle, so a keeper can tell which grants still need attention and why.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SweepSkipped {
+    #[topic]
+    pub grant_id: u64,
+    pub reason: crate::types::SkipReason,
+}
+
 /// The grant reached a terminal state, either fully settled or cancelled.
 ///
 /// This is the single summary event an indexer can use to detect a finished

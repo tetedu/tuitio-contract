@@ -52,6 +52,19 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
   read-only `settleable` view applies the identical eligibility test, so a
   keeper can pre-filter a batch down to the grants that will actually settle
   before paying for a `sweep`.
+- **Settlement is lazy as well as batched.** Soroban has no timers, so a due
+  term is released by the next interaction that touches it: `release_term`,
+  `sweep`, or the institution's own `attest_term`, which settles the previous
+  term before accepting the next one. A disputed term is never auto-released,
+  however long it sits.
+- **Sponsors can extend a grant** with `extend_grant`, which funds more terms
+  on the same grant id instead of fragmenting the student's funding history.
+  It follows the cancellation rule: refused while a term is attested or
+  disputed, so a grant's economics never shift under an open claim.
+- **Institutions carry an on-chain reputation**, derived only from escrow-
+  reported history: timeliness of attestations, dispute rate, and completed
+  grants, scored 0–1000 by `reputation()` on the registry. The registry trusts
+  one escrow address, set by its admin, so no caller can submit a score.
 - **Cancellation** refunds every unsettled term, and is refused while a term
   is attested or disputed — the sponsor cannot pull funds out from under an
   open claim.

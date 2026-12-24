@@ -94,3 +94,29 @@ pub struct RegistryInitialized {
     pub admin: Address,
     pub initialized_at: u64,
 }
+
+/// The admin named the escrow contract allowed to report attestation outcomes.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EscrowSet {
+    #[topic]
+    pub escrow: Address,
+}
+
+/// An institution's reputation changed, with the counters it was derived from.
+///
+/// The indexer can rebuild the current score from this event alone, and the
+/// counters let it verify the score rather than trust it.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReputationUpdated {
+    #[topic]
+    pub institution: Address,
+    pub score: u32,
+    pub attestations: u32,
+    pub timely_attestations: u32,
+    pub disputes: u32,
+    pub disputes_refunded: u32,
+    pub completed_grants: u32,
+    pub updated_at: u64,
+}

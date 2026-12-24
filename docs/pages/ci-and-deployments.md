@@ -28,8 +28,8 @@ Do not add a second build path to a workflow. Change the script instead.
 
 | Contract | Budget | Baseline |
 |---|---:|---:|
-| `institution_registry` | 15,360 B (15 KiB) | 13,917 B |
-| `tuition_escrow` | 26,624 B (26 KiB) | 23,987 B |
+| `institution_registry` | 24,576 B (24 KiB) | 21,959 B |
+| `tuition_escrow` | 36,864 B (36 KiB) | 33,305 B |
 
 Check locally after building:
 

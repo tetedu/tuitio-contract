@@ -46,6 +46,8 @@ fn setup() -> Fixture<'static> {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(&env, &escrow_id);
     escrow.initialize(&escrow_admin, &registry_id, &WINDOW);
+    // Reputation reports are only accepted from an escrow the registry knows.
+    registry.set_escrow(&escrow_id);
 
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
@@ -140,7 +142,7 @@ fn maximum_single_term_grant_funds_and_releases_without_overflow() {
     assert_eq!(f.escrow.locked_amount(&grant_id), i128::MAX);
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(WINDOW + 1);
     f.escrow.release_term(&grant_id, &0);
 

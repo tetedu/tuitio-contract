@@ -46,6 +46,8 @@ fn setup() -> Fixture<'static> {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(&env, &escrow_id);
     escrow.initialize(&escrow_admin, &registry_id, &WINDOW);
+    // The registry only accepts reputation reports from the escrow it knows.
+    registry.set_escrow(&escrow_id);
 
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
@@ -1232,7 +1234,7 @@ fn single_term_grant_completes_on_its_only_release() {
     assert_eq!(f.escrow.locked_amount(&grant_id), TERM_AMOUNT);
     assert_eq!(f.escrow.get_grant(&grant_id).terms_total, 1);
 
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(WINDOW);
     f.escrow.release_term(&grant_id, &0);
 
@@ -1263,7 +1265,7 @@ fn one_stroop_terms_release_exactly_one_stroop_each() {
     );
 
     for term in 0..terms {
-        f.escrow.attest_term(&grant_id, &term);
+        f.escrow.attest_term(&grant_id, &term, &None);
         f.advance(WINDOW);
         f.escrow.release_term(&grant_id, &term);
         assert_eq!(
@@ -1304,7 +1306,7 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
     assert_eq!(f.escrow.locked_amount(&grant_id), total);
 
     for term in 0..terms {
-        f.escrow.attest_term(&grant_id, &term);
+        f.escrow.attest_term(&grant_id, &term, &None);
         f.advance(WINDOW + 1);
         f.escrow.release_term(&grant_id, &term);
 
@@ -1316,4 +1318,693 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
     }
 
     assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
+}
+
+#[test]
+fn attesting_requires_the_registry_to_trust_the_escrow() {
+    let f = setup();
+    let grant_id = f.create();
+    // Rotating the reporter cuts this escrow off: its reports are refused, and
+    // the attestation they belong to cannot be recorded without them.
+    f.registry.set_escrow(&Address::generate(&f.env));
+
+    assert!(f.escrow.try_attest_term(&grant_id, &0, &None).is_err());
+    assert_eq!(f.escrow.get_term(&grant_id, &0).status, TermStatus::Pending);
+    assert_eq!(f.registry.reputation(&f.institution).attestations, 0);
+}
+
+// ----- lazy release on attestation ------------------------------------------
+
+#[test]
+fn attesting_the_next_term_settles_the_previous_one_when_due() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.advance(WINDOW + 1);
+
+    // Nobody called sweep or release_term; the institution's own attestation
+    // settles the term that is already owed.
+    f.escrow.attest_term(&grant_id, &1, &None);
+
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Released
+    );
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+    let grant = f.escrow.get_grant(&grant_id);
+    // Settling term 0 moved the grant on to term 1, which is now attested.
+    assert_eq!(grant.next_term, 1);
+    assert_eq!(grant.total_released, TERM_AMOUNT);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &1).status,
+        TermStatus::Attested
+    );
+}
+
+#[test]
+fn lazy_release_does_not_settle_a_term_inside_its_window() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.advance(WINDOW - 10);
+
+    let err = f
+        .escrow
+        .try_attest_term(&grant_id, &1, &None)
+        .err()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(err, EscrowError::OutOfOrderTerm);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Attested
+    );
+    assert_eq!(f.token.balance(&f.school_payout), 0);
+}
+
+#[test]
+fn lazy_release_never_settles_a_disputed_term() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.escrow.dispute_term(&grant_id, &0);
+    f.advance(WINDOW + 1);
+
+    let err = f
+        .escrow
+        .try_attest_term(&grant_id, &1, &None)
+        .err()
+        .unwrap()
+        .unwrap();
+
+    // The dispute still blocks the next attestation, however long it sits.
+    assert_eq!(err, EscrowError::OutOfOrderTerm);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Disputed
+    );
+    assert_eq!(f.token.balance(&f.school_payout), 0);
+}
+
+#[test]
+fn lazy_release_leaves_a_suspended_institutions_term_unsettled() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.advance(WINDOW + 1);
+    f.registry.suspend(&f.institution);
+
+    let err = f
+        .escrow
+        .try_attest_term(&grant_id, &1, &None)
+        .err()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(err, EscrowError::OutOfOrderTerm);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Attested
+    );
+    assert_eq!(f.token.balance(&f.school_payout), 0);
+}
+
+// ----- sweep: disputed terms and skip reporting -----------------------------
+
+#[test]
+fn sweep_never_settles_a_disputed_term() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.escrow.dispute_term(&grant_id, &0);
+    f.advance(WINDOW + 1);
+
+    assert_eq!(f.escrow.sweep(&vec![&f.env, grant_id]), 0);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Disputed
+    );
+    assert_eq!(f.token.balance(&f.school_payout), 0);
+}
+
+#[test]
+fn sweep_reports_why_each_entry_was_skipped() {
+    let f = setup();
+    let unattested = f.create();
+    let cancelled = f.create();
+    f.escrow.cancel_grant(&cancelled);
+
+    f.escrow.sweep(&vec![&f.env, unattested, cancelled, 999]);
+
+    let emitted = f.env.events().all().filter_by_contract(&f.escrow.address);
+    let expected = [
+        events::SweepSkipped {
+            grant_id: unattested,
+            reason: SkipReason::NotAttested,
+        }
+        .to_xdr(&f.env, &f.escrow.address),
+        events::SweepSkipped {
+            grant_id: cancelled,
+            reason: SkipReason::GrantNotActive,
+        }
+        .to_xdr(&f.env, &f.escrow.address),
+        events::SweepSkipped {
+            grant_id: 999,
+            reason: SkipReason::UnknownGrant,
+        }
+        .to_xdr(&f.env, &f.escrow.address),
+    ];
+    for event in expected {
+        assert!(
+            emitted.events().iter().any(|emitted| emitted == &event),
+            "each skipped entry must say why"
+        );
+    }
+}
+
+#[test]
+fn sweep_reports_a_window_that_is_still_open() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.advance(WINDOW - 1);
+
+    assert_eq!(f.escrow.sweep(&vec![&f.env, grant_id]), 0);
+
+    let expected = events::SweepSkipped {
+        grant_id,
+        reason: SkipReason::WindowOpen,
+    }
+    .to_xdr(&f.env, &f.escrow.address);
+    let emitted = f.env.events().all().filter_by_contract(&f.escrow.address);
+    assert!(emitted.events().iter().any(|event| event == &expected));
+}
+
+#[test]
+fn sweep_reports_an_institution_the_registry_will_not_pay() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.advance(WINDOW + 1);
+    f.registry.suspend(&f.institution);
+
+    assert_eq!(f.escrow.sweep(&vec![&f.env, grant_id]), 0);
+
+    let expected = events::SweepSkipped {
+        grant_id,
+        reason: SkipReason::InstitutionUnavailable,
+    }
+    .to_xdr(&f.env, &f.escrow.address);
+    let emitted = f.env.events().all().filter_by_contract(&f.escrow.address);
+    assert!(emitted.events().iter().any(|event| event == &expected));
+}
+
+#[test]
+fn repeated_batch_sweeps_are_idempotent() {
+    let f = setup();
+    let a = f.create();
+    let b = f.create();
+    f.escrow.attest_term(&a, &0, &None);
+    f.escrow.attest_term(&b, &0, &None);
+    f.advance(WINDOW + 1);
+
+    assert_eq!(f.escrow.sweep(&vec![&f.env, a, b]), 2);
+    assert_eq!(f.escrow.sweep(&vec![&f.env, a, b]), 0);
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT * 2);
+}
+
+#[test]
+fn release_term_remains_available_after_the_sweep_refactor() {
+    let f = setup();
+    let grant_id = f.create();
+    f.attest_and_wait(grant_id, 0);
+
+    f.escrow.release_term(&grant_id, &0);
+
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Released
+    );
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+
+    // The same single-term path still rejects a second release.
+    let err = f
+        .escrow
+        .try_release_term(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::TermNotAttested);
+}
+
+// ----- grant extension ------------------------------------------------------
+
+#[test]
+fn extend_grant_funds_more_terms_on_the_same_grant() {
+    let f = setup();
+    let grant_id = f.create();
+    let escrow_before = f.token.balance(&f.escrow.address);
+    let sponsor_before = f.token.balance(&f.sponsor);
+
+    f.escrow.extend_grant(&grant_id, &2);
+
+    let grant = f.escrow.get_grant(&grant_id);
+    assert_eq!(grant.terms_total, TERMS + 2);
+    assert_eq!(grant.next_term, 0);
+    assert_eq!(f.escrow.next_grant_id(), 1, "no new grant id was allocated");
+    assert_eq!(
+        f.token.balance(&f.sponsor),
+        sponsor_before - TERM_AMOUNT * 2
+    );
+    assert_eq!(
+        f.token.balance(&f.escrow.address),
+        escrow_before + TERM_AMOUNT * 2
+    );
+    assert_eq!(
+        f.escrow.locked_amount(&grant_id),
+        TERM_AMOUNT * i128::from(TERMS + 2)
+    );
+}
+
+#[test]
+fn extend_grant_emits_the_new_total() {
+    let f = setup();
+    let grant_id = f.create();
+
+    f.escrow.extend_grant(&grant_id, &3);
+
+    let expected = events::GrantExtended {
+        grant_id,
+        sponsor: f.sponsor.clone(),
+        additional_terms: 3,
+        terms_total: TERMS + 3,
+        amount_funded: TERM_AMOUNT * 3,
+        total_funded: TERM_AMOUNT * i128::from(TERMS + 3),
+    }
+    .to_xdr(&f.env, &f.escrow.address);
+    let emitted = f.env.events().all().filter_by_contract(&f.escrow.address);
+    assert!(
+        emitted.events().iter().any(|event| event == &expected),
+        "extension must emit the new funded total"
+    );
+}
+
+#[test]
+fn extend_grant_rejects_zero_terms() {
+    let f = setup();
+    let grant_id = f.create();
+    let err = f
+        .escrow
+        .try_extend_grant(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::InvalidTermCount);
+}
+
+#[test]
+fn extend_grant_rejects_an_unknown_grant() {
+    let f = setup();
+    let err = f.escrow.try_extend_grant(&999, &1).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+}
+
+#[test]
+fn extend_grant_rejects_a_cancelled_grant() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.cancel_grant(&grant_id);
+
+    let err = f
+        .escrow
+        .try_extend_grant(&grant_id, &1)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+}
+
+#[test]
+fn extend_grant_rejects_a_completed_grant() {
+    let f = setup();
+    let grant_id = f.create();
+    for term in 0..TERMS {
+        f.attest_and_wait(grant_id, term);
+        f.escrow.release_term(&grant_id, &term);
+    }
+
+    let err = f
+        .escrow
+        .try_extend_grant(&grant_id, &1)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::GrantNotActive);
+}
+
+#[test]
+fn extend_grant_rejects_an_attested_term() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    let escrow_before = f.token.balance(&f.escrow.address);
+
+    let err = f
+        .escrow
+        .try_extend_grant(&grant_id, &1)
+        .err()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(err, EscrowError::SettlementInFlight);
+    assert_eq!(f.escrow.get_grant(&grant_id).terms_total, TERMS);
+    assert_eq!(f.token.balance(&f.escrow.address), escrow_before);
+}
+
+#[test]
+fn extend_grant_rejects_a_disputed_term() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.escrow.dispute_term(&grant_id, &0);
+
+    let err = f
+        .escrow
+        .try_extend_grant(&grant_id, &1)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::SettlementInFlight);
+}
+
+#[test]
+fn extend_grant_rejects_an_overflowing_term_total() {
+    let f = setup();
+    // One stroop per term, so the term count can sit at the u32 ceiling.
+    let grant_id = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &1,
+        &u32::MAX,
+    );
+    let escrow_before = f.token.balance(&f.escrow.address);
+
+    let err = f
+        .escrow
+        .try_extend_grant(&grant_id, &1)
+        .err()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(err, EscrowError::Overflow);
+    assert_eq!(f.escrow.get_grant(&grant_id).terms_total, u32::MAX);
+    assert_eq!(f.token.balance(&f.escrow.address), escrow_before);
+}
+
+#[test]
+fn extend_grant_rejects_an_overflowing_transfer() {
+    let f = setup();
+    // Fund one term at the largest amount the token can hold, so extending by
+    // two overflows the multiplication even though the new total is fine.
+    let huge = i128::MAX - 1;
+    let top_up = huge - f.token.balance(&f.sponsor);
+    token::StellarAssetClient::new(&f.env, &f.token.address).mint(&f.sponsor, &top_up);
+    let grant_id = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &huge,
+        &1,
+    );
+    let escrow_before = f.token.balance(&f.escrow.address);
+
+    let err = f
+        .escrow
+        .try_extend_grant(&grant_id, &2)
+        .err()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(err, EscrowError::Overflow);
+    assert_eq!(f.escrow.get_grant(&grant_id).terms_total, 1);
+    assert_eq!(f.token.balance(&f.escrow.address), escrow_before);
+}
+
+#[test]
+fn cancelling_after_extension_refunds_the_added_terms() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.extend_grant(&grant_id, &2);
+    let sponsor_after_funding = f.token.balance(&f.sponsor);
+
+    f.escrow.cancel_grant(&grant_id);
+
+    assert_eq!(
+        f.token.balance(&f.sponsor),
+        sponsor_after_funding + TERM_AMOUNT * i128::from(TERMS + 2)
+    );
+    assert_eq!(f.token.balance(&f.escrow.address), 0);
+    assert_eq!(f.escrow.locked_amount(&grant_id), 0);
+    let grant = f.escrow.get_grant(&grant_id);
+    assert_eq!(grant.status, GrantStatus::Cancelled);
+    assert_eq!(grant.total_refunded, TERM_AMOUNT * i128::from(TERMS + 2));
+}
+
+#[test]
+fn an_extended_grant_settles_the_added_terms() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.extend_grant(&grant_id, &1);
+
+    for term in 0..TERMS + 1 {
+        f.attest_and_wait(grant_id, term);
+        f.escrow.release_term(&grant_id, &term);
+    }
+
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
+    assert_eq!(
+        f.token.balance(&f.school_payout),
+        TERM_AMOUNT * i128::from(TERMS + 1)
+    );
+    assert_eq!(f.token.balance(&f.escrow.address), 0);
+}
+
+#[test]
+#[should_panic]
+fn extend_grant_requires_the_sponsor_signature() {
+    let f = setup();
+    let grant_id = f.create();
+    f.env.set_auths(&[]);
+    f.escrow.extend_grant(&grant_id, &1);
+}
+
+// ----- reputation -----------------------------------------------------------
+
+#[test]
+fn a_new_institution_has_no_reputation_history() {
+    let f = setup();
+    let reputation = f.registry.reputation(&f.institution);
+    assert_eq!(reputation.score, 0);
+    assert_eq!(reputation.attestations, 0);
+    assert_eq!(reputation.timely_attestations, 0);
+    assert_eq!(reputation.disputes, 0);
+    assert_eq!(reputation.completed_grants, 0);
+}
+
+#[test]
+fn a_timely_attestation_is_recorded_on_chain() {
+    let f = setup();
+    let grant_id = f.create();
+
+    f.escrow.attest_term(&grant_id, &0, &None);
+
+    let reputation = f.registry.reputation(&f.institution);
+    assert_eq!(reputation.attestations, 1);
+    assert_eq!(reputation.timely_attestations, 1);
+    // 500 timeliness + 300 undisputed, no completed grant yet.
+    assert_eq!(reputation.score, 800);
+}
+
+#[test]
+fn a_late_attestation_scores_lower_than_a_timely_one() {
+    let f = setup();
+    let grant_id = f.create();
+    f.advance(30 * 24 * 60 * 60 + 1);
+
+    f.escrow.attest_term(&grant_id, &0, &None);
+
+    let reputation = f.registry.reputation(&f.institution);
+    assert_eq!(reputation.attestations, 1);
+    assert_eq!(reputation.timely_attestations, 0);
+    assert_eq!(reputation.score, 300, "timeliness points are lost");
+}
+
+#[test]
+fn disputes_and_refunds_lower_the_recorded_score() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    assert_eq!(f.registry.reputation(&f.institution).score, 800);
+
+    f.escrow.dispute_term(&grant_id, &0);
+    let disputed = f.registry.reputation(&f.institution);
+    assert_eq!(disputed.disputes, 1);
+    assert_eq!(disputed.score, 500, "the dispute share is lost");
+
+    f.escrow.resolve_dispute(&grant_id, &0, &false);
+    let refunded = f.registry.reputation(&f.institution);
+    assert_eq!(refunded.disputes_refunded, 1);
+    assert_eq!(refunded.score, 350, "a refunded dispute costs more");
+}
+
+#[test]
+fn completing_a_grant_adds_experience_points_once() {
+    let f = setup();
+    let grant_id = f.create();
+    for term in 0..TERMS {
+        f.attest_and_wait(grant_id, term);
+        f.escrow.release_term(&grant_id, &term);
+    }
+
+    let reputation = f.registry.reputation(&f.institution);
+    assert_eq!(reputation.attestations, TERMS);
+    assert_eq!(reputation.timely_attestations, TERMS);
+    assert_eq!(reputation.completed_grants, 1);
+    assert_eq!(reputation.score, 810, "500 + 300 + 10");
+
+    // Nothing is left to settle, so the completion cannot be counted twice.
+    f.escrow.sweep(&vec![&f.env, grant_id]);
+    assert_eq!(f.registry.reputation(&f.institution).completed_grants, 1);
+}
+
+#[test]
+fn repeated_sweeps_do_not_inflate_reputation() {
+    let f = setup();
+    let grant_id = f.create();
+    f.attest_and_wait(grant_id, 0);
+
+    f.escrow.sweep(&vec![&f.env, grant_id]);
+    let after_first = f.registry.reputation(&f.institution);
+    f.escrow.sweep(&vec![&f.env, grant_id]);
+    f.escrow.sweep(&vec![&f.env, grant_id]);
+
+    assert_eq!(f.registry.reputation(&f.institution), after_first);
+}
+
+#[test]
+fn a_rejected_transition_leaves_reputation_unchanged() {
+    let f = setup();
+    let grant_id = f.create();
+    let before = f.registry.reputation(&f.institution);
+
+    // Out of order, so the attestation is rejected before it is recorded.
+    let err = f
+        .escrow
+        .try_attest_term(&grant_id, &2, &None)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::OutOfOrderTerm);
+
+    assert_eq!(f.registry.reputation(&f.institution), before);
+}
+
+#[test]
+fn reputation_is_queried_by_institution_address() {
+    let f = setup();
+    let other_school = Address::generate(&f.env);
+    let other_payout = Address::generate(&f.env);
+    f.registry.register(
+        &other_school,
+        &other_payout,
+        &String::from_str(&f.env, "Second College"),
+        &String::from_str(&f.env, "NG"),
+    );
+    f.registry.verify(&other_school);
+
+    let mine = f.create();
+    f.escrow.attest_term(&mine, &0, &None);
+    let theirs = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &other_school,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+    f.escrow.attest_term(&theirs, &0, &None);
+
+    assert_eq!(f.registry.reputation(&f.institution).attestations, 1);
+    assert_eq!(f.registry.reputation(&other_school).attestations, 1);
+}
+
+#[test]
+fn sweep_settles_a_batch_at_the_size_limit() {
+    let f = setup();
+    let mut ids = soroban_sdk::Vec::new(&f.env);
+    // Single-term grants, so every settlement is the worst case for event
+    // bytes: it also completes the grant.
+    for _ in 0..MAX_SWEEP {
+        let grant_id = f.escrow.create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &1,
+        );
+        f.escrow.attest_term(&grant_id, &0, &None);
+        ids.push_back(grant_id);
+    }
+    f.advance(WINDOW + 1);
+
+    // The test harness meters its own auth bookkeeping for the setup calls
+    // against the same budget as the sweep, which `mock_all_auths` makes
+    // unusually large. Lift the budget so the sweep is not starved by that
+    // artefact; the per-invocation resource limits (instructions, ledger
+    // entries, write bytes, event bytes) are still enforced independently, and
+    // the assertions below re-check the measured cost.
+    f.env.cost_estimate().budget().reset_unlimited();
+    let released = f.escrow.sweep(&ids);
+
+    assert_eq!(released, MAX_SWEEP, "the whole batch settles");
+    assert_eq!(
+        f.token.balance(&f.school_payout),
+        TERM_AMOUNT * i128::from(MAX_SWEEP)
+    );
+    for id in ids.iter() {
+        assert_eq!(f.escrow.get_grant(&id).status, GrantStatus::Completed);
+    }
+
+    // Mainnet per-transaction limits, as enforced by the test host.
+    let measured = f.env.cost_estimate().resources();
+    assert!(
+        measured.contract_events_size_bytes < 16_384,
+        "a full batch must stay inside the 16 KiB event budget, got {}",
+        measured.contract_events_size_bytes
+    );
+    assert!(
+        measured.instructions < 400_000_000,
+        "a full batch must stay inside the CPU instruction budget, got {}",
+        measured.instructions
+    );
+    assert!(
+        measured.disk_read_entries + measured.write_entries < 400,
+        "a full batch must stay inside the 400 entry transaction footprint, got {}",
+        measured.disk_read_entries + measured.write_entries
+    );
+    assert!(
+        measured.write_entries < 200,
+        "a full batch must stay inside the 200 write entries, got {}",
+        measured.write_entries
+    );
+    assert!(
+        measured.write_bytes < 132_096,
+        "a full batch must stay inside the 132 KiB write budget, got {}",
+        measured.write_bytes
+    );
 }

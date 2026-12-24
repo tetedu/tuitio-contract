@@ -52,6 +52,8 @@ fn setup() -> Fixture {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(&env, &escrow_id);
     escrow.initialize(&admin, &registry_id, &WINDOW);
+    // Reputation reports are only accepted from an escrow the registry knows.
+    registry.set_escrow(&escrow_id);
 
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
@@ -311,7 +313,15 @@ fn assert_attested_event(
     assert_topic_symbol(event, 0, "term_attested");
     assert_topic_u64(event, 1, grant_id);
     assert_topic_u32(event, 2, term_index);
-    assert_data_keys(event, &["institution", "attested_at", "release_after"]);
+    assert_data_keys(
+        event,
+        &[
+            "institution",
+            "attested_at",
+            "release_after",
+            "evidence_hash",
+        ],
+    );
     assert_data_address(event, "institution", institution);
     assert_data_u64(event, "attested_at", attested_at);
     assert_data_u64(event, "release_after", release_after);
@@ -474,7 +484,7 @@ fn attest_term_emits_term_attested_with_window() {
 
     f.advance(500);
     let now = f.env.ledger().timestamp();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
 
     let events = f.events();
     assert_sequence(&events, &["term_attested"]);
@@ -487,7 +497,7 @@ fn release_term_emits_term_released() {
     let grant_id = f.create_grant_with_terms(2);
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(WINDOW);
     f.escrow.release_term(&grant_id, &0);
 
@@ -502,18 +512,25 @@ fn release_of_last_term_emits_completed_before_released() {
     let grant_id = f.create_grant_with_terms(1);
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(WINDOW);
     f.escrow.release_term(&grant_id, &0);
 
     let events = f.events();
-    assert_sequence(&events, &["grant_completed", "term_released"]);
+    assert_sequence(
+        &events,
+        &[
+            "grant_completed",
+            "grant_lifecycle_complete",
+            "term_released",
+        ],
+    );
     assert_completed_event(&events[0], grant_id, 1);
-    assert_released_event(&events[1], grant_id, 0, &f.school_payout, TERM_AMOUNT);
+    assert_released_event(&events[2], grant_id, 0, &f.school_payout, TERM_AMOUNT);
 }
 
 #[test]
-fn sweep_emits_released_events_only_for_settled_grants_in_batch_order() {
+fn sweep_emits_released_and_skipped_events_in_batch_order() {
     let f = setup();
     let first = f.create_grant_with_terms(2);
     let skipped = f.create_grant_with_terms(2);
@@ -521,8 +538,8 @@ fn sweep_emits_released_events_only_for_settled_grants_in_batch_order() {
     assert_eq!((first, skipped, third), (0, 1, 2));
 
     f.advance(100);
-    f.escrow.attest_term(&first, &0);
-    f.escrow.attest_term(&third, &0);
+    f.escrow.attest_term(&first, &0, &None);
+    f.escrow.attest_term(&third, &0, &None);
     f.advance(WINDOW);
 
     let batch = soroban_sdk::Vec::from_array(&f.env, [first, skipped, third]);
@@ -530,9 +547,13 @@ fn sweep_emits_released_events_only_for_settled_grants_in_batch_order() {
     assert_eq!(released, 2);
 
     let events = f.events();
-    assert_sequence(&events, &["term_released", "term_released"]);
+    // The grant that is not due is reported rather than silently dropped.
+    assert_sequence(
+        &events,
+        &["term_released", "sweep_skipped", "term_released"],
+    );
     assert_released_event(&events[0], first, 0, &f.school_payout, TERM_AMOUNT);
-    assert_released_event(&events[1], third, 0, &f.school_payout, TERM_AMOUNT);
+    assert_released_event(&events[2], third, 0, &f.school_payout, TERM_AMOUNT);
 }
 
 #[test]
@@ -541,7 +562,7 @@ fn sweep_of_final_term_emits_grant_completed_before_term_released() {
     let grant_id = f.create_grant_with_terms(1);
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(WINDOW);
 
     let batch = soroban_sdk::Vec::from_array(&f.env, [grant_id]);
@@ -549,9 +570,16 @@ fn sweep_of_final_term_emits_grant_completed_before_term_released() {
     assert_eq!(released, 1);
 
     let events = f.events();
-    assert_sequence(&events, &["grant_completed", "term_released"]);
+    assert_sequence(
+        &events,
+        &[
+            "grant_completed",
+            "grant_lifecycle_complete",
+            "term_released",
+        ],
+    );
     assert_completed_event(&events[0], grant_id, 1);
-    assert_released_event(&events[1], grant_id, 0, &f.school_payout, TERM_AMOUNT);
+    assert_released_event(&events[2], grant_id, 0, &f.school_payout, TERM_AMOUNT);
 }
 
 #[test]
@@ -560,7 +588,7 @@ fn dispute_term_emits_term_disputed() {
     let grant_id = f.create_grant_with_terms(2);
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(50);
     let now = f.env.ledger().timestamp();
     f.escrow.dispute_term(&grant_id, &0);
@@ -576,7 +604,7 @@ fn resolve_dispute_release_true_emits_dispute_resolved() {
     let grant_id = f.create_grant_with_terms(2);
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(10);
     f.escrow.dispute_term(&grant_id, &0);
     f.escrow.resolve_dispute(&grant_id, &0, &true);
@@ -592,7 +620,7 @@ fn resolve_dispute_release_false_emits_refund_then_resolved() {
     let grant_id = f.create_grant_with_terms(2);
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(10);
     f.escrow.dispute_term(&grant_id, &0);
     f.escrow.resolve_dispute(&grant_id, &0, &false);
@@ -608,21 +636,28 @@ fn resolving_final_disputed_term_emits_grant_completed() {
     let release_won = setup();
     let released_grant = release_won.create_grant_with_terms(1);
     release_won.advance(100);
-    release_won.escrow.attest_term(&released_grant, &0);
+    release_won.escrow.attest_term(&released_grant, &0, &None);
     release_won.advance(10);
     release_won.escrow.dispute_term(&released_grant, &0);
     release_won
         .escrow
         .resolve_dispute(&released_grant, &0, &true);
     let events = release_won.events();
-    assert_sequence(&events, &["grant_completed", "dispute_resolved"]);
+    assert_sequence(
+        &events,
+        &[
+            "grant_completed",
+            "grant_lifecycle_complete",
+            "dispute_resolved",
+        ],
+    );
     assert_completed_event(&events[0], released_grant, 1);
-    assert_resolved_event(&events[1], released_grant, 0, true, TERM_AMOUNT);
+    assert_resolved_event(&events[2], released_grant, 0, true, TERM_AMOUNT);
 
     let refund_won = setup();
     let refunded_grant = refund_won.create_grant_with_terms(1);
     refund_won.advance(100);
-    refund_won.escrow.attest_term(&refunded_grant, &0);
+    refund_won.escrow.attest_term(&refunded_grant, &0, &None);
     refund_won.advance(10);
     refund_won.escrow.dispute_term(&refunded_grant, &0);
     refund_won
@@ -631,7 +666,12 @@ fn resolving_final_disputed_term_emits_grant_completed() {
     let events = refund_won.events();
     assert_sequence(
         &events,
-        &["term_refunded", "grant_completed", "dispute_resolved"],
+        &[
+            "term_refunded",
+            "grant_completed",
+            "grant_lifecycle_complete",
+            "dispute_resolved",
+        ],
     );
     assert_refunded_event(
         &events[0],
@@ -641,7 +681,7 @@ fn resolving_final_disputed_term_emits_grant_completed() {
         TERM_AMOUNT,
     );
     assert_completed_event(&events[1], refunded_grant, 1);
-    assert_resolved_event(&events[2], refunded_grant, 0, false, TERM_AMOUNT);
+    assert_resolved_event(&events[3], refunded_grant, 0, false, TERM_AMOUNT);
 }
 
 #[test]
@@ -651,7 +691,7 @@ fn cancel_grant_emits_grant_cancelled_for_unstarted_grant() {
     f.escrow.cancel_grant(&grant_id);
 
     let events = f.events();
-    assert_sequence(&events, &["grant_cancelled"]);
+    assert_sequence(&events, &["grant_cancelled", "grant_lifecycle_complete"]);
     assert_cancelled_event(&events[0], grant_id, &f.sponsor, 3, TERM_AMOUNT * 3);
 }
 
@@ -661,13 +701,13 @@ fn cancel_grant_after_partial_settlement_reports_remaining_terms() {
     let grant_id = f.create_grant_with_terms(3);
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(WINDOW);
     f.escrow.release_term(&grant_id, &0);
     f.escrow.cancel_grant(&grant_id);
 
     let events = f.events();
-    assert_sequence(&events, &["grant_cancelled"]);
+    assert_sequence(&events, &["grant_cancelled", "grant_lifecycle_complete"]);
     assert_cancelled_event(&events[0], grant_id, &f.sponsor, 2, TERM_AMOUNT * 2);
 }
 
@@ -693,7 +733,7 @@ fn failed_transitions_emit_no_events() {
     );
     assert_no_events(&f, "create_grant with zero amount");
     expect_err(
-        f.escrow.try_attest_term(&grant_id, &1),
+        f.escrow.try_attest_term(&grant_id, &1, &None),
         EscrowError::OutOfOrderTerm,
     );
     assert_no_events(&f, "out-of-order attestation");
@@ -714,7 +754,7 @@ fn failed_transitions_emit_no_events() {
     assert_no_events(&f, "resolve of pending term");
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     expect_err(
         f.escrow.try_release_term(&grant_id, &0),
         EscrowError::DisputeWindowOpen,

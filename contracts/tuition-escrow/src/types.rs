@@ -63,6 +63,9 @@ pub struct Grant {
     pub token: Address,
     /// Amount released per term, in the token's smallest unit.
     pub term_amount: i128,
+    /// Number of funded terms. The sponsor can raise this with `extend_grant`,
+    /// which pulls `term_amount × additional_terms` into escrow, so the grant
+    /// stays fully collateralised.
     pub terms_total: u32,
     /// Index of the next term to settle. Equals `terms_total` when done.
     pub next_term: u32,
@@ -88,6 +91,28 @@ pub struct Term {
     /// Optional document proof submitted with the attestation, such as an
     /// IPFS CID or a SHA-256 hex digest.
     pub evidence_hash: Option<String>,
+}
+
+/// Why a `sweep` entry was left unsettled.
+///
+/// Emitted with [`crate::events::SweepSkipped`] so a keeper can tell a term
+/// that is simply not due yet from one the contract could not pay.
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum SkipReason {
+    /// No grant exists under that id.
+    UnknownGrant = 0,
+    /// The grant is already cancelled or completed.
+    GrantNotActive = 1,
+    /// The grant has no unsettled term left to inspect.
+    NoDueTerm = 2,
+    /// The current term is not attested, or is disputed and awaiting the admin.
+    NotAttested = 3,
+    /// The dispute window on the current term is still open.
+    WindowOpen = 4,
+    /// The registry refused a payout address, e.g. the institution was
+    /// suspended or deregistered after attesting.
+    InstitutionUnavailable = 5,
 }
 
 #[contracttype]

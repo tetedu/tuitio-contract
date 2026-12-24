@@ -96,6 +96,8 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
     set_time(&env, 1_700_000_000);
     registry.initialize(&registry_admin);
     escrow.initialize(&escrow_admin, &registry_id, &WINDOW);
+    // Reputation reports are only accepted from an escrow the registry knows.
+    registry.set_escrow(&escrow_id);
 
     set_time(&env, 1_700_000_100);
     registry.register(
@@ -133,8 +135,8 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
     );
 
     set_time(&env, 1_700_000_300);
-    escrow.attest_term(&first, &0);
-    escrow.attest_term(&second, &0);
+    escrow.attest_term(&first, &0, &None);
+    escrow.attest_term(&second, &0, &None);
 
     set_time(&env, 1_700_000_400);
     escrow.dispute_term(&second, &0);
@@ -142,8 +144,8 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
 
     set_time(&env, 1_700_000_300 + WINDOW + 1);
     escrow.release_term(&first, &0);
-    escrow.attest_term(&third, &0);
-    escrow.attest_term(&first, &1);
+    escrow.attest_term(&third, &0, &None);
+    escrow.attest_term(&first, &1, &None);
 
     set_time(&env, 1_700_000_300 + 2 * WINDOW + 2);
     let settled = escrow.sweep(&vec![&env, first, second, third]);

@@ -42,4 +42,7 @@ pub enum EscrowError {
     BatchTooLarge = 18,
     /// An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`.
     InvalidEvidenceHash = 19,
+    /// The registry would not resolve a payout address, so the term could not
+    /// be settled in this batch. Reported as a skip, never a batch failure.
+    InstitutionUnavailable = 20,
 }

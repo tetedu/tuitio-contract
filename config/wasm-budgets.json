@@ -4,15 +4,15 @@
   "contracts": {
     "institution_registry": {
       "artifact": "institution_registry.wasm",
-      "budget_bytes": 15360,
-      "baseline_bytes": 13917,
-      "notes": "15 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 10% headroom."
+      "budget_bytes": 24576,
+      "baseline_bytes": 21959,
+      "notes": "24 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0 after reputation scoring added seven entry points (set_escrow, escrow, four record_* reporters, reputation) and the reputation_updated event; roughly 11% headroom."
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",
-      "budget_bytes": 26624,
-      "baseline_bytes": 23987,
-      "notes": "26 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 11% headroom."
+      "budget_bytes": 36864,
+      "baseline_bytes": 33305,
+      "notes": "36 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0 after grant extension, lazy due-term settlement and sweep skip reporting were added; roughly 10% headroom."
     }
   }
 }
