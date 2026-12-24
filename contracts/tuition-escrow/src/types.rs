@@ -42,6 +42,9 @@ pub struct Config {
     pub registry: Address,
     /// Seconds a sponsor has to dispute after an attestation.
     pub dispute_window: u64,
+    /// Largest batch any batch entrypoint accepts. The admin may lower this
+    /// from the default to stay inside a tighter resource budget.
+    pub max_batch_size: u32,
 }
 
 /// A sponsor's commitment to fund one student at one institution.
@@ -69,10 +72,19 @@ pub struct Grant {
     pub status: GrantStatus,
     pub created_at: u64,
     /// Cumulative amount paid to the institution across settled terms.
+    ///
+    /// Derived from the term records by `get_grant` and `total_released`
+    /// rather than written on every settlement.
     pub total_released: i128,
     /// Cumulative amount returned to the sponsor, including cancellation refunds.
+    ///
+    /// Derived from the term records and grant status by `get_grant` and
+    /// `total_refunded` rather than written on every settlement.
     pub total_refunded: i128,
     /// Cumulative amount of terms that entered dispute.
+    ///
+    /// Stored on dispute because a resolved term no longer records that it was
+    /// once disputed.
     pub total_disputed: i128,
 }
 

@@ -9,7 +9,7 @@ use soroban_sdk::{
     testutils::{Address as _, EnvTestConfig, Ledger as _},
     token, Address, Env, String,
 };
-use tuition_escrow::{EscrowError, TuitionEscrow, TuitionEscrowClient};
+use tuition_escrow::{EscrowError, TuitionEscrow, TuitionEscrowClient, MAX_TERMS};
 
 const WINDOW: u64 = 7 * 24 * 60 * 60;
 
@@ -101,11 +101,10 @@ fn overflowing_grant_totals_return_overflow_without_moving_funds() {
 
     let cases = [
         (i128::MAX, 2u32),
-        (i128::MAX, u32::MAX),
         (i128::MAX / 2 + 1, 2),
         (i128::MAX / 3 + 1, 3),
         (i128::MAX / 7 + 1, 7),
-        (i128::MAX / i128::from(u32::MAX) + 1, u32::MAX),
+        (i128::MAX / i128::from(MAX_TERMS) + 1, MAX_TERMS),
     ];
 
     for (term_amount, terms_total) in cases {
@@ -140,7 +139,7 @@ fn maximum_single_term_grant_funds_and_releases_without_overflow() {
     assert_eq!(f.escrow.locked_amount(&grant_id), i128::MAX);
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(WINDOW + 1);
     f.escrow.release_term(&grant_id, &0);
 

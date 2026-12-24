@@ -47,15 +47,17 @@ use soroban_sdk::{contract, contractimpl, token, Address, Env, String, Vec};
 const DAY_IN_LEDGERS: u32 = 17_280;
 const INSTANCE_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const INSTANCE_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 60;
-/// Most grants a single `sweep` will settle. Each one costs a grant read, a
-/// term read, a cross-contract call and a token transfer, so the cap keeps a
-/// batch inside the ledger's resource budget.
-const MAX_SWEEP: u32 = 20;
+/// Hard ceiling for any batch entrypoint. Each swept grant costs a grant read,
+/// a term read, a cross-contract call and a token transfer, so 20 keeps a batch
+/// inside the ledger's resource budget. The admin may configure a smaller
+/// limit at runtime, but never a larger one.
+pub const MAX_BATCH_SIZE: u32 = 20;
+/// Largest grant a single `create_grant` or `clone_grant` may open. Bounds the
+/// cost of `get_terms` and the lazy total views, which read every term.
+pub const MAX_TERMS: u32 = 60;
 /// Grants outlive the instance bump cadence; a multi-year degree is in scope.
 const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
-/// Maximum grants a single prune call will inspect.
-const MAX_PRUNE: u32 = 20;
 
 #[contract]
 pub struct TuitionEscrow;
@@ -68,6 +70,9 @@ impl TuitionEscrow {
     /// registry admin. `dispute_window` is in seconds and must be non-zero —
     /// a zero window would let an institution attest and release atomically,
     /// removing the sponsor's only check.
+    ///
+    /// The batch limit starts at [`MAX_BATCH_SIZE`]; the admin can lower it
+    /// later with [`Self::set_max_batch_size`].
     pub fn initialize(
         env: Env,
         admin: Address,
@@ -77,6 +82,8 @@ impl TuitionEscrow {
         if env.storage().instance().has(&DataKey::Config) {
             return Err(EscrowError::AlreadyInitialized);
         }
+        Self::require_not_self(&env, &admin)?;
+        Self::require_not_self(&env, &registry)?;
         if dispute_window == 0 {
             return Err(EscrowError::InvalidDisputeWindow);
         }
@@ -86,6 +93,7 @@ impl TuitionEscrow {
                 admin: admin.clone(),
                 registry: registry.clone(),
                 dispute_window,
+                max_batch_size: MAX_BATCH_SIZE,
             },
         );
         env.storage().instance().set(&DataKey::NextGrantId, &0u64);
@@ -118,83 +126,70 @@ impl TuitionEscrow {
         terms_total: u32,
     ) -> Result<u64, EscrowError> {
         sponsor.require_auth();
-        let config = Self::config(&env)?;
-
-        if term_amount <= 0 {
-            return Err(EscrowError::InvalidAmount);
-        }
-        if terms_total == 0 {
-            return Err(EscrowError::InvalidTermCount);
-        }
-
-        let registry_client = RegistryClient::new(&env, &config.registry);
-        if !registry_client.is_verified(&institution) {
-            return Err(EscrowError::InstitutionNotVerified);
-        }
-
-        let total = term_amount
-            .checked_mul(i128::from(terms_total))
-            .ok_or(EscrowError::Overflow)?;
-
-        token::TokenClient::new(&env, &token_id).transfer(
-            &sponsor,
-            env.current_contract_address(),
-            &total,
-        );
-
-        let grant_id: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::NextGrantId)
-            .unwrap_or(0);
-        let grant = Grant {
-            sponsor: sponsor.clone(),
-            beneficiary: beneficiary.clone(),
-            institution: institution.clone(),
-            token: token_id.clone(),
+        Self::create_grant_internal(
+            &env,
+            sponsor,
+            beneficiary,
+            institution,
+            token_id,
             term_amount,
             terms_total,
-            next_term: 0,
-            status: GrantStatus::Active,
-            created_at: env.ledger().timestamp(),
-            total_released: 0,
-            total_refunded: 0,
-            total_disputed: 0,
-        };
-        Self::put_grant(&env, grant_id, &grant);
-        let beneficiary_key = DataKey::BeneficiaryGrants(beneficiary.clone());
-        let mut beneficiary_grants: Vec<u64> = env
-            .storage()
-            .persistent()
-            .get(&beneficiary_key)
-            .unwrap_or_else(|| Vec::new(&env));
-        beneficiary_grants.push_back(grant_id);
-        env.storage()
-            .persistent()
-            .set(&beneficiary_key, &beneficiary_grants);
-        env.storage().persistent().extend_ttl(
-            &beneficiary_key,
-            ENTRY_TTL_THRESHOLD,
-            ENTRY_TTL_EXTEND,
-        );
-        env.storage()
-            .instance()
-            .set(&DataKey::NextGrantId, &(grant_id + 1));
+        )
+    }
+
+    /// Opens a new grant with the same term structure as an existing one.
+    ///
+    /// Copies `term_amount`, `terms_total`, the token and the beneficiary from
+    /// `source_grant_id`, and funds the new grant fresh from `sponsor`. Only
+    /// the sponsor and the institution are new, so a renewal keeps the same
+    /// student while the funding and the school can change.
+    ///
+    /// Authorises: `sponsor`.
+    pub fn clone_grant(
+        env: Env,
+        source_grant_id: u64,
+        sponsor: Address,
+        institution: Address,
+    ) -> Result<u64, EscrowError> {
+        sponsor.require_auth();
+        let source = Self::get_grant_or_err(&env, source_grant_id)?;
+        Self::create_grant_internal(
+            &env,
+            sponsor,
+            source.beneficiary,
+            institution,
+            source.token,
+            source.term_amount,
+            source.terms_total,
+        )
+    }
+
+    /// Updates the largest batch any batch entrypoint will accept.
+    ///
+    /// The value must be at least one and at most [`MAX_BATCH_SIZE`]. Lower it
+    /// when a tighter per-transaction budget is required; the hard ceiling
+    /// cannot be raised because it is sized to the ledger's resource limits.
+    ///
+    /// Authorises: the escrow `admin`.
+    pub fn set_max_batch_size(env: Env, new_size: u32) -> Result<(), EscrowError> {
+        let mut config = Self::config(&env)?;
+        config.admin.require_auth();
+        if new_size == 0 {
+            return Err(EscrowError::InvalidBatchSize);
+        }
+        if new_size > MAX_BATCH_SIZE {
+            return Err(EscrowError::BatchTooLarge);
+        }
+        config.max_batch_size = new_size;
+        env.storage().instance().set(&DataKey::Config, &config);
         Self::bump_instance(&env);
 
-        events::GrantCreated {
-            grant_id,
-            sponsor,
-            institution,
-            beneficiary,
-            token: token_id,
-            term_amount,
-            terms_total,
-            total_funded: total,
+        events::BatchSizeUpdated {
+            max_batch_size: new_size,
+            updated_at: env.ledger().timestamp(),
         }
         .publish(&env);
-
-        Ok(grant_id)
+        Ok(())
     }
 
     /// Records that the beneficiary completed a term, starting the dispute
@@ -278,7 +273,6 @@ impl TuitionEscrow {
 
         term.status = TermStatus::Released;
         Self::put_term(&env, grant_id, term_index, &term);
-        grant.total_released += grant.term_amount;
         Self::advance(&env, grant_id, &mut grant);
 
         events::TermReleased {
@@ -308,9 +302,7 @@ impl TuitionEscrow {
     /// Returns how many terms were released.
     pub fn sweep(env: Env, grant_ids: Vec<u64>) -> Result<u32, EscrowError> {
         let config = Self::config(&env)?;
-        if grant_ids.len() > MAX_SWEEP {
-            return Err(EscrowError::BatchTooLarge);
-        }
+        Self::require_batch_within_limit(&config, grant_ids.len())?;
 
         let now = env.ledger().timestamp();
         let registry = RegistryClient::new(&env, &config.registry);
@@ -344,7 +336,6 @@ impl TuitionEscrow {
             Self::pay(&env, &grant.token, &payout, grant.term_amount);
             term.status = TermStatus::Released;
             Self::put_term(&env, grant_id, term_index, &term);
-            grant.total_released += grant.term_amount;
             Self::advance(&env, grant_id, &mut grant);
 
             events::TermReleased {
@@ -419,11 +410,9 @@ impl TuitionEscrow {
         if release {
             let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
             Self::pay(&env, &grant.token, &payout, grant.term_amount);
-            grant.total_released += grant.term_amount;
             term.status = TermStatus::Released;
         } else {
             Self::pay(&env, &grant.token, &grant.sponsor, grant.term_amount);
-            grant.total_refunded += grant.term_amount;
             term.status = TermStatus::Refunded;
             events::TermRefunded {
                 grant_id,
@@ -476,10 +465,8 @@ impl TuitionEscrow {
             Self::pay(&env, &grant.token, &grant.sponsor, refund);
         }
 
-        grant.total_refunded += refund;
         grant.status = GrantStatus::Cancelled;
-        let total_released = grant.total_released;
-        let total_refunded = grant.total_refunded;
+        let (total_released, total_refunded) = Self::derived_totals(&env, grant_id, &grant);
         let total_disputed = grant.total_disputed;
         Self::put_grant(&env, grant_id, &grant);
 
@@ -506,12 +493,11 @@ impl TuitionEscrow {
     /// Active grants and unknown ids are skipped. The per-term records of
     /// pruned grants are left to expire under their existing TTL; callers
     /// should rely on the event history for historical grant data.
-    /// Permissionless and limited to `MAX_PRUNE` ids per call.
+    /// Permissionless and limited to the configured `max_batch_size` ids per
+    /// call.
     pub fn prune(env: Env, grant_ids: Vec<u64>) -> Result<u32, EscrowError> {
-        Self::config(&env)?;
-        if grant_ids.len() > MAX_PRUNE {
-            return Err(EscrowError::BatchTooLarge);
-        }
+        let config = Self::config(&env)?;
+        Self::require_batch_within_limit(&config, grant_ids.len())?;
 
         let mut pruned: u32 = 0;
         for grant_id in grant_ids.iter() {
@@ -559,7 +545,39 @@ impl TuitionEscrow {
     // ----- views ------------------------------------------------------------
 
     pub fn get_grant(env: Env, grant_id: u64) -> Result<Grant, EscrowError> {
-        Self::get_grant_or_err(&env, grant_id)
+        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
+        let (released, refunded) = Self::derived_totals(&env, grant_id, &grant);
+        grant.total_released = released;
+        grant.total_refunded = refunded;
+        Ok(grant)
+    }
+
+    /// Cumulative amount paid to the institution, derived from term records.
+    pub fn total_released(env: Env, grant_id: u64) -> Result<i128, EscrowError> {
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        Ok(Self::derived_totals(&env, grant_id, &grant).0)
+    }
+
+    /// Cumulative amount returned to the sponsor, derived from term records
+    /// and the cancellation refund.
+    pub fn total_refunded(env: Env, grant_id: u64) -> Result<i128, EscrowError> {
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        Ok(Self::derived_totals(&env, grant_id, &grant).1)
+    }
+
+    /// Cumulative amount of terms that entered dispute.
+    pub fn total_disputed(env: Env, grant_id: u64) -> Result<i128, EscrowError> {
+        Ok(Self::get_grant_or_err(&env, grant_id)?.total_disputed)
+    }
+
+    /// Number of terms still awaiting settlement. Zero once a grant is
+    /// completed or cancelled.
+    pub fn releasable_terms(env: Env, grant_id: u64) -> Result<u32, EscrowError> {
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        if grant.status != GrantStatus::Active {
+            return Ok(0);
+        }
+        Ok(grant.terms_total - grant.next_term)
     }
 
     pub fn get_term(env: Env, grant_id: u64, term_index: u32) -> Result<Term, EscrowError> {
@@ -593,13 +611,11 @@ impl TuitionEscrow {
     /// A keeper calls this read-only to build the smallest `sweep` batch that
     /// does real work, instead of paying for a `sweep` whose entries mostly get
     /// skipped. Membership and order follow the input; unknown and ineligible
-    /// ids are dropped. The same `MAX_SWEEP` cap applies, so whatever this
+    /// ids are dropped. The same configured batch cap applies, so whatever this
     /// returns can be handed straight back to `sweep` in one call.
     pub fn settleable(env: Env, grant_ids: Vec<u64>) -> Result<Vec<u64>, EscrowError> {
         let config = Self::config(&env)?;
-        if grant_ids.len() > MAX_SWEEP {
-            return Err(EscrowError::BatchTooLarge);
-        }
+        Self::require_batch_within_limit(&config, grant_ids.len())?;
 
         let now = env.ledger().timestamp();
         let registry = RegistryClient::new(&env, &config.registry);
@@ -673,6 +689,141 @@ impl TuitionEscrow {
     }
 
     // ----- internal ---------------------------------------------------------
+
+    /// Shared body of `create_grant` and `clone_grant`: validates every
+    /// argument, pulls the full commitment into escrow and records the grant.
+    fn create_grant_internal(
+        env: &Env,
+        sponsor: Address,
+        beneficiary: Address,
+        institution: Address,
+        token_id: Address,
+        term_amount: i128,
+        terms_total: u32,
+    ) -> Result<u64, EscrowError> {
+        let config = Self::config(env)?;
+        Self::require_not_self(env, &sponsor)?;
+        Self::require_not_self(env, &beneficiary)?;
+        Self::require_not_self(env, &institution)?;
+        Self::require_not_self(env, &token_id)?;
+        if token_id == config.registry {
+            return Err(EscrowError::InvalidToken);
+        }
+        if term_amount <= 0 {
+            return Err(EscrowError::InvalidAmount);
+        }
+        if terms_total == 0 {
+            return Err(EscrowError::InvalidTermCount);
+        }
+        if terms_total > MAX_TERMS {
+            return Err(EscrowError::TooManyTerms);
+        }
+
+        let registry_client = RegistryClient::new(env, &config.registry);
+        if !registry_client.is_verified(&institution) {
+            return Err(EscrowError::InstitutionNotVerified);
+        }
+
+        let total = term_amount
+            .checked_mul(i128::from(terms_total))
+            .ok_or(EscrowError::Overflow)?;
+
+        token::TokenClient::new(env, &token_id).transfer(
+            &sponsor,
+            env.current_contract_address(),
+            &total,
+        );
+
+        let grant_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextGrantId)
+            .unwrap_or(0);
+        let grant = Grant {
+            sponsor: sponsor.clone(),
+            beneficiary: beneficiary.clone(),
+            institution: institution.clone(),
+            token: token_id.clone(),
+            term_amount,
+            terms_total,
+            next_term: 0,
+            status: GrantStatus::Active,
+            created_at: env.ledger().timestamp(),
+            total_released: 0,
+            total_refunded: 0,
+            total_disputed: 0,
+        };
+        Self::put_grant(env, grant_id, &grant);
+        let beneficiary_key = DataKey::BeneficiaryGrants(beneficiary.clone());
+        let mut beneficiary_grants: Vec<u64> = env
+            .storage()
+            .persistent()
+            .get(&beneficiary_key)
+            .unwrap_or_else(|| Vec::new(env));
+        beneficiary_grants.push_back(grant_id);
+        env.storage()
+            .persistent()
+            .set(&beneficiary_key, &beneficiary_grants);
+        env.storage().persistent().extend_ttl(
+            &beneficiary_key,
+            ENTRY_TTL_THRESHOLD,
+            ENTRY_TTL_EXTEND,
+        );
+        env.storage()
+            .instance()
+            .set(&DataKey::NextGrantId, &(grant_id + 1));
+        Self::bump_instance(env);
+
+        events::GrantCreated {
+            grant_id,
+            sponsor,
+            institution,
+            beneficiary,
+            token: token_id,
+            term_amount,
+            terms_total,
+            total_funded: total,
+        }
+        .publish(env);
+
+        Ok(grant_id)
+    }
+
+    /// Rejects an address that would make the contract call itself.
+    fn require_not_self(env: &Env, address: &Address) -> Result<(), EscrowError> {
+        if address == &env.current_contract_address() {
+            Err(EscrowError::InvalidAddress)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn require_batch_within_limit(config: &Config, len: u32) -> Result<(), EscrowError> {
+        if len > config.max_batch_size {
+            return Err(EscrowError::BatchTooLarge);
+        }
+        Ok(())
+    }
+
+    /// Reconstructs the cumulative released and refunded amounts from the term
+    /// records instead of storing them on every settlement. A cancelled grant
+    /// also refunds its still-pending tail, which has no term records of its
+    /// own, so that remainder is added here.
+    fn derived_totals(env: &Env, grant_id: u64, grant: &Grant) -> (i128, i128) {
+        let mut released = 0i128;
+        let mut refunded = 0i128;
+        for term_index in 0..grant.terms_total {
+            match Self::load_term(env, grant_id, term_index).status {
+                TermStatus::Released => released += grant.term_amount,
+                TermStatus::Refunded => refunded += grant.term_amount,
+                _ => {}
+            }
+        }
+        if grant.status == GrantStatus::Cancelled && grant.next_term < grant.terms_total {
+            refunded += grant.term_amount * i128::from(grant.terms_total - grant.next_term);
+        }
+        (released, refunded)
+    }
 
     fn config(env: &Env) -> Result<Config, EscrowError> {
         env.storage()
@@ -758,11 +909,12 @@ impl TuitionEscrow {
                 terms_total: grant.terms_total,
             }
             .publish(env);
+            let (total_released, total_refunded) = Self::derived_totals(env, grant_id, grant);
             events::GrantLifecycleComplete {
                 grant_id,
                 status: GrantStatus::Completed,
-                total_released: grant.total_released,
-                total_refunded: grant.total_refunded,
+                total_released,
+                total_refunded,
                 total_disputed: grant.total_disputed,
             }
             .publish(env);

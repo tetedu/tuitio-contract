@@ -102,19 +102,19 @@ impl Fixture<'_> {
     }
 
     fn attest(&self, grant_id: u64, term: u32) {
-        self.escrow.attest_term(&grant_id, &term);
+        self.escrow.attest_term(&grant_id, &term, &None);
     }
 
     /// Attest a term, let its window close, and release it.
     fn release(&self, grant_id: u64, term: u32) {
-        self.escrow.attest_term(&grant_id, &term);
+        self.escrow.attest_term(&grant_id, &term, &None);
         self.advance(WINDOW + 1);
         self.escrow.release_term(&grant_id, &term);
     }
 
     /// Attest a term and immediately dispute it.
     fn dispute(&self, grant_id: u64, term: u32) {
-        self.escrow.attest_term(&grant_id, &term);
+        self.escrow.attest_term(&grant_id, &term, &None);
         self.escrow.dispute_term(&grant_id, &term);
     }
 
@@ -149,7 +149,10 @@ fn uninitialized_contract_rejects_every_entry_point() {
         ),
         EscrowError::NotInitialized
     );
-    assert_escrow_error!(escrow.try_attest_term(&0, &0), EscrowError::NotInitialized);
+    assert_escrow_error!(
+        escrow.try_attest_term(&0, &0, &None),
+        EscrowError::NotInitialized
+    );
     assert_escrow_error!(escrow.try_release_term(&0, &0), EscrowError::NotInitialized);
     assert_escrow_error!(escrow.try_dispute_term(&0, &0), EscrowError::NotInitialized);
     assert_escrow_error!(
@@ -264,7 +267,7 @@ fn unknown_grant_is_rejected_by_every_entry_point() {
     let ghost = 999u64;
 
     assert_escrow_error!(
-        f.escrow.try_attest_term(&ghost, &0),
+        f.escrow.try_attest_term(&ghost, &0, &None),
         EscrowError::GrantNotFound
     );
     assert_escrow_error!(
@@ -302,7 +305,7 @@ fn out_of_range_term_is_rejected_by_every_term_entry_point() {
 
     for term_index in [TERMS, u32::MAX] {
         assert_escrow_error!(
-            f.escrow.try_attest_term(&grant_id, &term_index),
+            f.escrow.try_attest_term(&grant_id, &term_index, &None),
             EscrowError::TermNotFound
         );
         assert_escrow_error!(
@@ -334,7 +337,7 @@ fn attest_rejects_out_of_order_terms() {
     // Pending terms that are not the grant's next term.
     for term_index in [1u32, 2, 3] {
         assert_escrow_error!(
-            f.escrow.try_attest_term(&grant_id, &term_index),
+            f.escrow.try_attest_term(&grant_id, &term_index, &None),
             EscrowError::OutOfOrderTerm
         );
     }
@@ -342,7 +345,7 @@ fn attest_rejects_out_of_order_terms() {
     // After settling term 0, term 2 is still ahead of next_term (1).
     f.release(grant_id, 0);
     assert_escrow_error!(
-        f.escrow.try_attest_term(&grant_id, &2),
+        f.escrow.try_attest_term(&grant_id, &2, &None),
         EscrowError::OutOfOrderTerm
     );
 }
@@ -354,14 +357,14 @@ fn attest_rejects_attested_and_disputed_current_terms() {
     let attested = f.create();
     f.attest(attested, 0);
     assert_escrow_error!(
-        f.escrow.try_attest_term(&attested, &0),
+        f.escrow.try_attest_term(&attested, &0, &None),
         EscrowError::TermNotPending
     );
 
     let disputed = f.create();
     f.dispute(disputed, 0);
     assert_escrow_error!(
-        f.escrow.try_attest_term(&disputed, &0),
+        f.escrow.try_attest_term(&disputed, &0, &None),
         EscrowError::TermNotPending
     );
 }
@@ -373,7 +376,7 @@ fn attest_rejects_already_released_and_refunded_terms() {
     let released = f.create();
     f.release(released, 0);
     assert_escrow_error!(
-        f.escrow.try_attest_term(&released, &0),
+        f.escrow.try_attest_term(&released, &0, &None),
         EscrowError::OutOfOrderTerm
     );
 
@@ -381,7 +384,7 @@ fn attest_rejects_already_released_and_refunded_terms() {
     f.dispute(refunded, 0);
     f.escrow.resolve_dispute(&refunded, &0, &false);
     assert_escrow_error!(
-        f.escrow.try_attest_term(&refunded, &0),
+        f.escrow.try_attest_term(&refunded, &0, &None),
         EscrowError::OutOfOrderTerm
     );
 }
@@ -633,7 +636,7 @@ fn completed_grant_rejects_every_state_transition() {
 
     for term_index in [0u32, TERMS] {
         assert_escrow_error!(
-            f.escrow.try_attest_term(&grant_id, &term_index),
+            f.escrow.try_attest_term(&grant_id, &term_index, &None),
             EscrowError::GrantNotActive
         );
         assert_escrow_error!(
@@ -668,7 +671,7 @@ fn cancelled_grant_rejects_every_state_transition() {
 
     for term_index in [0u32, TERMS] {
         assert_escrow_error!(
-            f.escrow.try_attest_term(&grant_id, &term_index),
+            f.escrow.try_attest_term(&grant_id, &term_index, &None),
             EscrowError::GrantNotActive
         );
         assert_escrow_error!(
@@ -700,10 +703,101 @@ fn cancelled_grant_rejects_every_state_transition() {
 fn batch_entry_points_reject_oversized_requests() {
     let f = setup();
     let mut ids = Vec::new(&f.env);
-    for i in 0..=MAX_SWEEP as u64 {
+    for i in 0..=MAX_BATCH_SIZE as u64 {
         ids.push_back(i);
     }
 
     assert_escrow_error!(f.escrow.try_sweep(&ids), EscrowError::BatchTooLarge);
     assert_escrow_error!(f.escrow.try_settleable(&ids), EscrowError::BatchTooLarge);
+}
+
+// ----- input sanitization ---------------------------------------------------
+
+#[test]
+fn create_grant_rejects_more_terms_than_the_cap() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &(MAX_TERMS + 1),
+        ),
+        EscrowError::TooManyTerms
+    );
+}
+
+#[test]
+fn create_grant_rejects_the_registry_as_the_token() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.registry.address,
+            &TERM_AMOUNT,
+            &TERMS,
+        ),
+        EscrowError::InvalidToken
+    );
+}
+
+#[test]
+fn create_grant_rejects_the_escrow_itself_as_the_institution() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.escrow.address,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &TERMS,
+        ),
+        EscrowError::InvalidAddress
+    );
+}
+
+#[test]
+fn set_max_batch_size_rejects_zero() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_set_max_batch_size(&0),
+        EscrowError::InvalidBatchSize
+    );
+}
+
+#[test]
+fn set_max_batch_size_rejects_values_above_the_ceiling() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_set_max_batch_size(&(MAX_BATCH_SIZE + 1)),
+        EscrowError::BatchTooLarge
+    );
+}
+
+// ----- clone grant ----------------------------------------------------------
+
+#[test]
+fn clone_grant_rejects_an_unknown_source() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_clone_grant(&999, &f.sponsor, &f.institution,),
+        EscrowError::GrantNotFound
+    );
+}
+
+#[test]
+fn clone_grant_rejects_an_unverified_institution() {
+    let f = setup();
+    let source_id = f.create();
+    let unverified = Address::generate(&f.env);
+    assert_escrow_error!(
+        f.escrow
+            .try_clone_grant(&source_id, &f.sponsor, &unverified,),
+        EscrowError::InstitutionNotVerified
+    );
 }

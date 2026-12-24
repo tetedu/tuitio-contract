@@ -42,4 +42,12 @@ pub enum EscrowError {
     BatchTooLarge = 18,
     /// An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`.
     InvalidEvidenceHash = 19,
+    /// `terms_total` exceeded `MAX_TERMS`.
+    TooManyTerms = 20,
+    /// An address argument is unusable, such as the escrow contract itself.
+    InvalidAddress = 21,
+    /// The token address is not a usable token contract.
+    InvalidToken = 22,
+    /// A configured batch size was zero.
+    InvalidBatchSize = 23,
 }

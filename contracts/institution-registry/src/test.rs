@@ -743,6 +743,12 @@ fn full_state_machine_walk_emits_one_event_per_transition() {
         client.get_institution(&school).status,
         InstitutionStatus::Suspended
     );
+    // Suspension has a 24-hour appeal window during which the institution is
+    // still treated as verified for new grants.
+    assert!(client.is_verified(&school));
+    let mut info = env.ledger().get();
+    info.timestamp += 86_401;
+    env.ledger().set(info);
     assert!(!client.is_verified(&school));
     assert_eq!(
         client.try_payout_of(&school).err().unwrap().unwrap(),
