@@ -27,9 +27,10 @@ Promote a `Pending` or `Suspended` institution to `Verified`. **Auth:** registry
 admin. Emits `institution_verified`.
 
 ### `suspend(institution: Address) -> Result<(), Error>`
-Move a `Verified` institution to `Suspended`. Existing grants are untouched;
-new grants naming the institution are rejected. **Auth:** registry admin.
-Emits `institution_suspended`.
+Move a `Verified` institution to `Suspended`. Existing grants are untouched.
+`is_verified` keeps returning `true` for a 24-hour appeal window, then rejects
+new grants naming the institution. **Auth:** registry admin. Emits
+`institution_suspended`.
 
 ### `update_payout(institution: Address, new_payout: Address) -> Result<(), Error>`
 Rotate the address that receives tuition. **Auth:** the institution's own
@@ -89,7 +90,16 @@ TermNotFound=4, InstitutionNotVerified=5, InvalidAmount=6, InvalidTermCount=7,
 GrantNotActive=8, TermNotPending=9, TermNotAttested=10, TermNotDisputed=11,
 OutOfOrderTerm=12, DisputeWindowOpen=13, DisputeWindowClosed=14, Overflow=15,
 SettlementInFlight=16, InvalidDisputeWindow=17, BatchTooLarge=18,
-InvalidEvidenceHash=19`
+InvalidEvidenceHash=19, TooManyTerms=20, InvalidAddress=21, InvalidToken=22,
+InvalidBatchSize=23`
+
+Batch entrypoints (`sweep`, `settleable`, `prune`) accept at most the
+configured `max_batch_size` entries per call. It defaults to 20, the hard
+ceiling; the admin may lower it with `set_max_batch_size`. Use 20 for
+`settleable` and `prune`, and for `sweep` batches that settle mid-grant terms.
+When a batch may complete grants, keep it to about 10 entries: completion emits
+`term_released`, `grant_completed` and `grant_lifecycle_complete` per grant, so
+20 completions in one transaction exceed the 16 KiB event budget.
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the
@@ -101,8 +111,23 @@ Creates a grant and pulls `term_amount × terms_total` from the sponsor into
 the contract. `beneficiary` is the student address, recorded for attribution
 and dashboards; it has no authority over grant state and can never receive
 escrowed funds. Rejects unverified institutions, non-positive amounts, zero
-terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`. Returns the
+terms, more than 60 terms, the escrow contract as any party, the registry as
+the token, and overflow. **Auth:** `sponsor`. Emits `grant_created`. Returns the
 grant id.
+
+### `clone_grant(source_grant_id: u64, sponsor, institution) -> Result<u64, Error>`
+Opens a new grant with the same `term_amount`, `terms_total`, token and
+beneficiary as `source_grant_id`, funded fresh from `sponsor`. Only the sponsor
+and the institution are new, so a renewal keeps the same student while the
+funding and the school can change. The cloned grant starts at term zero.
+Applies the same validation as `create_grant`. **Auth:** `sponsor`. Emits
+`grant_created`. Returns the new grant id.
+
+### `set_max_batch_size(new_size: u32) -> Result<(), Error>`
+Sets how many entries `sweep`, `settleable` and `prune` accept per call. Must
+be between 1 and 20; values above the hard ceiling return `BatchTooLarge` and
+zero returns `InvalidBatchSize`. **Auth:** escrow admin. Emits
+`batch_size_updated`.
 
 ### `attest_term(grant_id: u64, term_index: u32, evidence_hash: Option<String>) -> Result<(), Error>`
 The institution attests a completed term. Only the grant's *next* term is
@@ -122,7 +147,8 @@ dispute window, returning how many were released. Permissionless, like
 batch: cancelled grants, unattested or still-disputable terms, unknown ids,
 and institutions suspended after attesting — that last case would otherwise
 trap and revert every other settlement in the same transaction. Rejects a
-batch larger than 20 with `BatchTooLarge`.
+batch larger than the configured `max_batch_size` (20 by default) with
+`BatchTooLarge`.
 
 ### `dispute_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Freezes an attested term before its window closes. **Auth:** the grant's
@@ -142,22 +168,31 @@ grant's sponsor. Emits `grant_cancelled` and `grant_lifecycle_complete`.
 ### `prune(grant_ids: Vec<u64>) -> Result<u32, Error>`
 Permissionlessly removes the persistent grant records for completed or
 cancelled grants, returning the number removed. Active grants and unknown ids
-are skipped. Accepts at most 20 ids per call; larger batches return
-`BatchTooLarge`. Per-term records expire through their existing storage TTL.
+are skipped. Accepts at most the configured `max_batch_size` ids per call
+(20 by default); larger batches return `BatchTooLarge`. Per-term records expire
+through their existing storage TTL.
 Pruned grant and term views are no longer available, so indexers should retain
 the emitted event history. Pruning also removes the grant id from its
 beneficiary's grant index. Emits `grant_pruned` once per removed grant.
 
 ### Reads
 - `get_grant(grant_id) -> Result<Grant, Error>` — includes cumulative
-  `total_released`, `total_refunded`, and `total_disputed` amounts
+  `total_released`, `total_refunded`, and `total_disputed` amounts. Released and
+  refunded totals are derived from term records on read; disputed is stored
+- `total_released(grant_id) -> Result<i128, Error>` ·
+  `total_refunded(grant_id) -> Result<i128, Error>` ·
+  `total_disputed(grant_id) -> Result<i128, Error>` — lazy cumulative totals
+- `releasable_terms(grant_id) -> Result<u32, Error>` — terms still awaiting
+  settlement; zero once the grant is completed or cancelled
 - `get_term(grant_id, term_index) -> Result<Term, Error>` — unattested terms
   read as `Pending`; attested terms expose the stored `evidence_hash`
 - `get_terms(grant_id) -> Result<Vec<Term>, Error>` — full ordered timeline
 - `beneficiary_grants(beneficiary) -> Vec<u64>` — grant ids for one student
 - `settleable(grant_ids) -> Result<Vec<u64>, Error>` — prefilter a sweep batch
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
-- `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`
+- `get_config() -> Result<Config, Error>` — includes `admin`, `registry`,
+  `dispute_window`, `max_batch_size`
+- `next_grant_id() -> u64`
 
 ## Events
 
@@ -166,7 +201,8 @@ Every state change emits a typed event (`registry_initialized`, `escrow_initiali
 `dispute_resolved`, `term_refunded`, `grant_cancelled`, `grant_completed`,
 `grant_lifecycle_complete`, `grant_pruned`, `institution_verified`,
 `institution_suspended`, `payout_updated`, `institution_contact_updated`,
-`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`).
+`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`,
+`batch_size_updated`).
 `grant_lifecycle_complete` is the single terminal summary event for both
 completion and cancellation, including `total_released`, `total_refunded`,
 and `total_disputed`. The indexer decodes these to build the read model; field

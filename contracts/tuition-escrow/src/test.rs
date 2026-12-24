@@ -782,7 +782,7 @@ fn prune_removes_only_completed_or_cancelled_grants() {
 fn prune_rejects_an_oversized_batch() {
     let f = setup();
     let mut ids = soroban_sdk::Vec::new(&f.env);
-    for id in 0..=MAX_PRUNE as u64 {
+    for id in 0..=MAX_BATCH_SIZE as u64 {
         ids.push_back(id);
     }
 
@@ -1048,7 +1048,7 @@ fn sweep_isolates_a_suspended_institution() {
 fn sweep_rejects_an_oversized_batch() {
     let f = setup();
     let mut ids = soroban_sdk::Vec::new(&f.env);
-    for i in 0..=MAX_SWEEP as u64 {
+    for i in 0..=MAX_BATCH_SIZE as u64 {
         ids.push_back(i);
     }
     let err = f.escrow.try_sweep(&ids).err().unwrap().unwrap();
@@ -1180,7 +1180,7 @@ fn settleable_output_feeds_sweep_with_no_skips() {
 fn settleable_rejects_an_oversized_batch() {
     let f = setup();
     let mut ids = soroban_sdk::Vec::new(&f.env);
-    for i in 0..=MAX_SWEEP as u64 {
+    for i in 0..=MAX_BATCH_SIZE as u64 {
         ids.push_back(i);
     }
     let err = f.escrow.try_settleable(&ids).err().unwrap().unwrap();
@@ -1232,7 +1232,7 @@ fn single_term_grant_completes_on_its_only_release() {
     assert_eq!(f.escrow.locked_amount(&grant_id), TERM_AMOUNT);
     assert_eq!(f.escrow.get_grant(&grant_id).terms_total, 1);
 
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(WINDOW);
     f.escrow.release_term(&grant_id, &0);
 
@@ -1263,7 +1263,7 @@ fn one_stroop_terms_release_exactly_one_stroop_each() {
     );
 
     for term in 0..terms {
-        f.escrow.attest_term(&grant_id, &term);
+        f.escrow.attest_term(&grant_id, &term, &None);
         f.advance(WINDOW);
         f.escrow.release_term(&grant_id, &term);
         assert_eq!(
@@ -1304,7 +1304,7 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
     assert_eq!(f.escrow.locked_amount(&grant_id), total);
 
     for term in 0..terms {
-        f.escrow.attest_term(&grant_id, &term);
+        f.escrow.attest_term(&grant_id, &term, &None);
         f.advance(WINDOW + 1);
         f.escrow.release_term(&grant_id, &term);
 
@@ -1316,4 +1316,144 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
     }
 
     assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
+}
+
+// ----- clone grant ----------------------------------------------------------
+
+#[test]
+fn clone_grant_copies_term_structure_and_funds_from_the_new_sponsor() {
+    let f = setup();
+    let source_id = f.create();
+
+    let new_sponsor = Address::generate(&f.env);
+    let new_institution = Address::generate(&f.env);
+    let new_payout = Address::generate(&f.env);
+    let total = TERM_AMOUNT * i128::from(TERMS);
+
+    token::StellarAssetClient::new(&f.env, &f.token.address).mint(&new_sponsor, &total);
+    f.registry.register(
+        &new_institution,
+        &new_payout,
+        &String::from_str(&f.env, "Kigali Arts College"),
+        &String::from_str(&f.env, "RW"),
+    );
+    f.registry.verify(&new_institution);
+
+    let clone_id = f
+        .escrow
+        .clone_grant(&source_id, &new_sponsor, &new_institution);
+
+    assert_ne!(clone_id, source_id);
+    let clone = f.escrow.get_grant(&clone_id);
+    assert_eq!(clone.sponsor, new_sponsor);
+    assert_eq!(clone.beneficiary, f.beneficiary);
+    assert_eq!(clone.institution, new_institution);
+    assert_eq!(clone.token, f.token.address);
+    assert_eq!(clone.term_amount, TERM_AMOUNT);
+    assert_eq!(clone.terms_total, TERMS);
+    assert_eq!(clone.next_term, 0);
+    assert_eq!(clone.status, GrantStatus::Active);
+
+    assert_eq!(f.token.balance(&new_sponsor), 0);
+    assert_eq!(f.token.balance(&f.escrow.address), total * 2);
+    assert_eq!(
+        f.escrow.beneficiary_grants(&f.beneficiary),
+        vec![&f.env, source_id, clone_id]
+    );
+
+    let source = f.escrow.get_grant(&source_id);
+    assert_eq!(source.next_term, 0);
+}
+
+#[test]
+fn clone_grant_starts_a_fresh_term_timeline() {
+    let f = setup();
+    let source_id = f.create();
+    f.attest_and_wait(source_id, 0);
+    f.escrow.release_term(&source_id, &0);
+
+    let new_sponsor = Address::generate(&f.env);
+    let total = TERM_AMOUNT * i128::from(TERMS);
+    token::StellarAssetClient::new(&f.env, &f.token.address).mint(&new_sponsor, &total);
+
+    let clone_id = f
+        .escrow
+        .clone_grant(&source_id, &new_sponsor, &f.institution);
+
+    assert_eq!(f.escrow.get_grant(&source_id).next_term, 1);
+    assert_eq!(f.escrow.get_grant(&clone_id).next_term, 0);
+    assert_eq!(f.escrow.releasable_terms(&clone_id), TERMS);
+}
+
+// ----- configurable batch limits -------------------------------------------
+
+#[test]
+fn admin_can_lower_the_batch_limit_and_it_is_enforced() {
+    let f = setup();
+    f.escrow.set_max_batch_size(&2);
+    assert_eq!(f.escrow.get_config().max_batch_size, 2);
+
+    let ids = vec![&f.env, 0u64, 1u64, 2u64];
+    let err = f.escrow.try_sweep(&ids).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::BatchTooLarge);
+    let err = f.escrow.try_settleable(&ids).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::BatchTooLarge);
+
+    let allowed = vec![&f.env, 0u64, 1u64];
+    assert_eq!(f.escrow.sweep(&allowed), 0);
+    assert!(f.escrow.settleable(&allowed).is_empty());
+}
+
+#[test]
+fn batch_limit_never_exceeds_the_hard_ceiling() {
+    let f = setup();
+    assert_eq!(f.escrow.get_config().max_batch_size, MAX_BATCH_SIZE);
+    let err = f
+        .escrow
+        .try_set_max_batch_size(&(MAX_BATCH_SIZE + 1))
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::BatchTooLarge);
+    assert_eq!(f.escrow.get_config().max_batch_size, MAX_BATCH_SIZE);
+}
+
+// ----- lazy derived totals --------------------------------------------------
+
+#[test]
+fn lazy_total_views_track_released_and_releasable_terms() {
+    let f = setup();
+    let grant_id = f.create();
+    f.attest_and_wait(grant_id, 0);
+    f.escrow.release_term(&grant_id, &0);
+
+    assert_eq!(f.escrow.total_released(&grant_id), TERM_AMOUNT);
+    assert_eq!(f.escrow.total_refunded(&grant_id), 0);
+    assert_eq!(f.escrow.total_disputed(&grant_id), 0);
+    assert_eq!(f.escrow.releasable_terms(&grant_id), TERMS - 1);
+
+    let grant = f.escrow.get_grant(&grant_id);
+    assert_eq!(grant.total_released, TERM_AMOUNT);
+    assert_eq!(grant.total_refunded, 0);
+}
+
+#[test]
+fn lazy_total_views_include_dispute_refunds_and_cancellation() {
+    let f = setup();
+    let grant_id = f.create();
+
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.escrow.dispute_term(&grant_id, &0);
+    f.escrow.resolve_dispute(&grant_id, &0, &false);
+    assert_eq!(f.escrow.total_refunded(&grant_id), TERM_AMOUNT);
+    assert_eq!(f.escrow.total_disputed(&grant_id), TERM_AMOUNT);
+
+    f.escrow.cancel_grant(&grant_id);
+    assert_eq!(f.escrow.total_released(&grant_id), 0);
+    assert_eq!(
+        f.escrow.total_refunded(&grant_id),
+        TERM_AMOUNT * i128::from(TERMS)
+    );
+    assert_eq!(f.escrow.total_disputed(&grant_id), TERM_AMOUNT);
+    assert_eq!(f.escrow.releasable_terms(&grant_id), 0);
 }

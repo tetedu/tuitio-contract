@@ -17,6 +17,11 @@ const TERMS: u32 = 2;
 const WINDOW: u64 = 7 * 24 * 60 * 60;
 const GRANTS: u64 = 120;
 const BATCH_SIZE: usize = 20;
+// Terminal batches emit `term_released`, `grant_completed` and
+// `grant_lifecycle_complete` per grant, so the Stellar 16 KiB event budget
+// caps how many completions fit in one transaction. Mid-grant batches emit
+// only `term_released` and can stay at the 20-entry contract limit.
+const TERMINAL_BATCH_SIZE: usize = 10;
 const TOTAL_FUNDING: i128 = 120_000_000_000;
 
 // Stellar mainnet per-invocation limits, matching the SDK defaults.
@@ -113,9 +118,9 @@ fn run_batch(f: &Fixture, chunk: &[u64]) -> (u64, u64) {
         batch.push_back(grant_id);
     }
     let released = f.escrow.sweep(&batch);
-    assert_eq!(released, BATCH_SIZE as u32);
+    assert_eq!(released, batch.len());
     let (cpu, memory) = invocation_budget(&f.env);
-    assert_within_mainnet_limits("sweep(20)", cpu, memory);
+    assert_within_mainnet_limits("sweep", cpu, memory);
     (cpu, memory)
 }
 
@@ -149,7 +154,7 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
     let mut attest_cpu = 0_u128;
     let mut attest_memory = 0_u128;
     for &grant_id in &grant_ids {
-        f.escrow.attest_term(&grant_id, &0);
+        f.escrow.attest_term(&grant_id, &0, &None);
         let (cpu, memory) = invocation_budget(&f.env);
         assert_within_mainnet_limits("attest_term", cpu, memory);
         attest_cpu += u128::from(cpu);
@@ -190,7 +195,7 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
 
     // Second term: attest the whole book again and settle it in fresh batches.
     for &grant_id in &grant_ids {
-        f.escrow.attest_term(&grant_id, &1);
+        f.escrow.attest_term(&grant_id, &1, &None);
         let (cpu, memory) = invocation_budget(&f.env);
         assert_within_mainnet_limits("attest_term", cpu, memory);
         attest_cpu += u128::from(cpu);
@@ -200,7 +205,7 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
     f.env
         .ledger()
         .with_mut(|ledger| ledger.timestamp = now + WINDOW + 1);
-    for chunk in grant_ids.chunks(BATCH_SIZE) {
+    for chunk in grant_ids.chunks(TERMINAL_BATCH_SIZE) {
         let (cpu, memory) = run_batch(&f, chunk);
         sweep_cpu += u128::from(cpu);
         sweep_memory += u128::from(memory);
@@ -233,16 +238,16 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
     assert_eq!(f.escrow.sweep(&settled_batch), 0);
 
     let grant_count = u128::from(GRANTS);
+    let settled_count = grant_count * u128::from(TERMS);
     let batch_count = u128::from(swept_batches);
-    let per_batch = BATCH_SIZE as u128;
     let create_avg_cpu = create_cpu / grant_count;
     let create_avg_memory = create_memory / grant_count;
-    let attest_avg_cpu = attest_cpu / (grant_count * u128::from(TERMS));
-    let attest_avg_memory = attest_memory / (grant_count * u128::from(TERMS));
+    let attest_avg_cpu = attest_cpu / settled_count;
+    let attest_avg_memory = attest_memory / settled_count;
     let sweep_avg_cpu = sweep_cpu / batch_count;
     let sweep_avg_memory = sweep_memory / batch_count;
-    let sweep_grant_cpu = sweep_cpu / (batch_count * per_batch);
-    let sweep_grant_memory = sweep_memory / (batch_count * per_batch);
+    let sweep_grant_cpu = sweep_cpu / settled_count;
+    let sweep_grant_memory = sweep_memory / settled_count;
 
     assert!(
         create_avg_cpu <= CREATE_AVG_CPU_CEILING
@@ -261,6 +266,6 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
     );
 
     println!(
-        "stress baseline over {GRANTS} grants: create avg CPU {create_avg_cpu} / mem {create_avg_memory}; attest avg CPU {attest_avg_cpu} / mem {attest_avg_memory}; sweep(20) avg CPU {sweep_avg_cpu} / mem {sweep_avg_memory} (per grant CPU {sweep_grant_cpu} / mem {sweep_grant_memory})"
+        "stress baseline over {GRANTS} grants: create avg CPU {create_avg_cpu} / mem {create_avg_memory}; attest avg CPU {attest_avg_cpu} / mem {attest_avg_memory}; sweep avg CPU {sweep_avg_cpu} / mem {sweep_avg_memory} (per grant CPU {sweep_grant_cpu} / mem {sweep_grant_memory})"
     );
 }

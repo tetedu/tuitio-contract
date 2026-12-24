@@ -96,12 +96,12 @@ fn grant_ids(env: &Env, id: u64) -> Vec<u64> {
 fn only_one_of_two_racing_attestations_succeeds() {
     let f = setup();
 
-    f.escrow.attest_term(&f.grant_id, &0);
+    f.escrow.attest_term(&f.grant_id, &0, &None);
     let first = f.escrow.get_term(&f.grant_id, &0);
 
     let err = f
         .escrow
-        .try_attest_term(&f.grant_id, &0)
+        .try_attest_term(&f.grant_id, &0, &None)
         .err()
         .unwrap()
         .unwrap();
@@ -127,7 +127,7 @@ fn sweep_racing_with_attestation_cannot_skip_the_window() {
     let f = setup();
     let ids = grant_ids(&f.env, f.grant_id);
 
-    f.escrow.attest_term(&f.grant_id, &0);
+    f.escrow.attest_term(&f.grant_id, &0, &None);
     assert_eq!(f.escrow.sweep(&ids), 0);
 
     let term = f.escrow.get_term(&f.grant_id, &0);
@@ -157,7 +157,7 @@ fn sweep_and_release_same_ledger_pay_once_and_advance_once() {
     let f = setup();
     let ids = grant_ids(&f.env, f.grant_id);
 
-    f.escrow.attest_term(&f.grant_id, &0);
+    f.escrow.attest_term(&f.grant_id, &0, &None);
     advance(&f.env, WINDOW + 1);
 
     assert_eq!(f.escrow.sweep(&ids), 1);
@@ -186,7 +186,7 @@ fn release_then_attest_race_keeps_the_cursor_monotonic() {
     let f = setup();
     let ids = grant_ids(&f.env, f.grant_id);
 
-    f.escrow.attest_term(&f.grant_id, &0);
+    f.escrow.attest_term(&f.grant_id, &0, &None);
     advance(&f.env, WINDOW + 1);
     f.escrow.release_term(&f.grant_id, &0);
 
@@ -194,13 +194,13 @@ fn release_then_attest_race_keeps_the_cursor_monotonic() {
 
     let err = f
         .escrow
-        .try_attest_term(&f.grant_id, &0)
+        .try_attest_term(&f.grant_id, &0, &None)
         .err()
         .unwrap()
         .unwrap();
     assert_eq!(err, EscrowError::OutOfOrderTerm);
 
-    f.escrow.attest_term(&f.grant_id, &1);
+    f.escrow.attest_term(&f.grant_id, &1, &None);
     let grant = f.escrow.get_grant(&f.grant_id);
     assert_eq!(grant.next_term, 1);
     assert_eq!(grant.status, GrantStatus::Active);

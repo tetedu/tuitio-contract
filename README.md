@@ -51,7 +51,12 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
   has since been suspended — are skipped rather than failing the batch. The
   read-only `settleable` view applies the identical eligibility test, so a
   keeper can pre-filter a batch down to the grants that will actually settle
-  before paying for a `sweep`.
+  before paying for a `sweep`. Each batch entrypoint accepts at most the
+  configured `max_batch_size` entries (20 by default, and the hard ceiling);
+  the admin can lower it with `set_max_batch_size`.
+- **Renewals clone a grant.** `clone_grant` opens a new grant with the same
+  term amount, term count, token and beneficiary as an existing one, funded
+  fresh from the new sponsor. Only the sponsor and institution change.
 - **Cancellation** refunds every unsettled term, and is refused while a term
   is attested or disputed — the sponsor cannot pull funds out from under an
   open claim.
