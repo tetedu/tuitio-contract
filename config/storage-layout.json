@@ -1,0 +1,417 @@
+{
+  "schema_version": 1,
+  "contracts": {
+    "institution_registry": {
+      "keys": [
+        {
+          "variant": "Admin",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "Address"
+        },
+        {
+          "variant": "PendingAdmin",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "Address"
+        },
+        {
+          "variant": "Institution",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "Institution"
+        },
+        {
+          "variant": "Count",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "u32"
+        },
+        {
+          "variant": "InstitutionAt",
+          "key_types": [
+            "u32"
+          ],
+          "storage": "persistent",
+          "value_type": "Address"
+        }
+      ],
+      "types": {
+        "InstitutionStatus": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "Pending",
+              "fields": [],
+              "discriminant": 0
+            },
+            {
+              "name": "Verified",
+              "fields": [],
+              "discriminant": 1
+            },
+            {
+              "name": "Suspended",
+              "fields": [],
+              "discriminant": 2
+            }
+          ]
+        },
+        "Institution": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "admin",
+              "type": "Address"
+            },
+            {
+              "name": "payout",
+              "type": "Address"
+            },
+            {
+              "name": "name",
+              "type": "String"
+            },
+            {
+              "name": "country",
+              "type": "String"
+            },
+            {
+              "name": "status",
+              "type": "InstitutionStatus"
+            },
+            {
+              "name": "registered_at",
+              "type": "u64"
+            },
+            {
+              "name": "contact_hash",
+              "type": "Option<String>"
+            },
+            {
+              "name": "contact_channel",
+              "type": "Option<String>"
+            }
+          ]
+        },
+        "DataKey": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "Admin",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "PendingAdmin",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "Institution",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "Count",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "InstitutionAt",
+              "fields": [
+                "u32"
+              ],
+              "discriminant": null
+            }
+          ]
+        }
+      }
+    },
+    "tuition_escrow": {
+      "keys": [
+        {
+          "variant": "Config",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "Config"
+        },
+        {
+          "variant": "NextGrantId",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "u64"
+        },
+        {
+          "variant": "GrantRateLimitConfig",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "GrantRateLimitConfig"
+        },
+        {
+          "variant": "SponsorGrantRateLimit",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "SponsorGrantRateLimit"
+        },
+        {
+          "variant": "Grant",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "persistent",
+          "value_type": "Grant"
+        },
+        {
+          "variant": "Term",
+          "key_types": [
+            "u64",
+            "u32"
+          ],
+          "storage": "persistent",
+          "value_type": "Term"
+        },
+        {
+          "variant": "BeneficiaryGrants",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "Vec<u64>"
+        }
+      ],
+      "types": {
+        "GrantStatus": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "Active",
+              "fields": [],
+              "discriminant": 0
+            },
+            {
+              "name": "Completed",
+              "fields": [],
+              "discriminant": 1
+            },
+            {
+              "name": "Cancelled",
+              "fields": [],
+              "discriminant": 2
+            }
+          ]
+        },
+        "TermStatus": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "Pending",
+              "fields": [],
+              "discriminant": 0
+            },
+            {
+              "name": "Attested",
+              "fields": [],
+              "discriminant": 1
+            },
+            {
+              "name": "Disputed",
+              "fields": [],
+              "discriminant": 2
+            },
+            {
+              "name": "Released",
+              "fields": [],
+              "discriminant": 3
+            },
+            {
+              "name": "Refunded",
+              "fields": [],
+              "discriminant": 4
+            }
+          ]
+        },
+        "Config": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "admin",
+              "type": "Address"
+            },
+            {
+              "name": "registry",
+              "type": "Address"
+            },
+            {
+              "name": "dispute_window",
+              "type": "u64"
+            }
+          ]
+        },
+        "GrantRateLimitConfig": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "max_grants",
+              "type": "u32"
+            },
+            {
+              "name": "window_ledgers",
+              "type": "u32"
+            },
+            {
+              "name": "generation",
+              "type": "u64"
+            }
+          ]
+        },
+        "SponsorGrantRateLimit": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "window_index",
+              "type": "u32"
+            },
+            {
+              "name": "generation",
+              "type": "u64"
+            },
+            {
+              "name": "count",
+              "type": "u32"
+            }
+          ]
+        },
+        "Grant": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "sponsor",
+              "type": "Address"
+            },
+            {
+              "name": "beneficiary",
+              "type": "Address"
+            },
+            {
+              "name": "institution",
+              "type": "Address"
+            },
+            {
+              "name": "token",
+              "type": "Address"
+            },
+            {
+              "name": "term_amount",
+              "type": "i128"
+            },
+            {
+              "name": "terms_total",
+              "type": "u32"
+            },
+            {
+              "name": "next_term",
+              "type": "u32"
+            },
+            {
+              "name": "status",
+              "type": "GrantStatus"
+            },
+            {
+              "name": "created_at",
+              "type": "u64"
+            },
+            {
+              "name": "total_released",
+              "type": "i128"
+            },
+            {
+              "name": "total_refunded",
+              "type": "i128"
+            },
+            {
+              "name": "total_disputed",
+              "type": "i128"
+            }
+          ]
+        },
+        "Term": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "status",
+              "type": "TermStatus"
+            },
+            {
+              "name": "attested_at",
+              "type": "u64"
+            },
+            {
+              "name": "release_after",
+              "type": "u64"
+            },
+            {
+              "name": "evidence_hash",
+              "type": "Option<String>"
+            }
+          ]
+        },
+        "DataKey": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "Config",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "NextGrantId",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "GrantRateLimitConfig",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "SponsorGrantRateLimit",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "Grant",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "Term",
+              "fields": [
+                "u64",
+                "u32"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "BeneficiaryGrants",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            }
+          ]
+        }
+      }
+    }
+  }
+}

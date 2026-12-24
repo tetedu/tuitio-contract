@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@1.96.0
@@ -45,6 +47,15 @@ jobs:
 
       - name: CI tooling tests
         run: python3 -m unittest discover -s scripts/tests -v
+
+      - name: Check storage layout snapshot
+        run: python3 scripts/storage_layout.py --check
+
+      - name: Detect breaking storage layout changes
+        if: github.event_name == 'pull_request'
+        run: >-
+          python3 scripts/storage_layout.py --check
+          --base-ref "${{ github.event.pull_request.base.sha }}"
 
   build-and-docs:
     name: Build, size budget and API docs

@@ -42,4 +42,8 @@ pub enum EscrowError {
     BatchTooLarge = 18,
     /// An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`.
     InvalidEvidenceHash = 19,
+    /// A rate-limit setting was zero.
+    InvalidRateLimit = 20,
+    /// The sponsor reached the grant-creation limit for the current ledger window.
+    RateLimitExceeded = 21,
 }

@@ -92,7 +92,7 @@ impl Fixture<'_> {
 fn release_term_is_rejected_one_second_before_release_after() {
     let f = setup();
     let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     let term = f.escrow.get_term(&grant_id, &0);
     assert_eq!(term.release_after, term.attested_at + WINDOW);
 
@@ -115,7 +115,7 @@ fn release_term_is_rejected_one_second_before_release_after() {
 fn release_term_is_allowed_at_exact_release_after_second() {
     let f = setup();
     let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     let release_after = f.escrow.get_term(&grant_id, &0).release_after;
 
     f.set_timestamp(release_after);
@@ -132,7 +132,7 @@ fn release_term_is_allowed_at_exact_release_after_second() {
 fn dispute_term_is_allowed_one_second_before_release_after() {
     let f = setup();
     let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     let release_after = f.escrow.get_term(&grant_id, &0).release_after;
 
     f.set_timestamp(release_after - 1);
@@ -148,7 +148,7 @@ fn dispute_term_is_allowed_one_second_before_release_after() {
 fn dispute_term_is_rejected_at_exact_release_after_second() {
     let f = setup();
     let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     let release_after = f.escrow.get_term(&grant_id, &0).release_after;
 
     f.set_timestamp(release_after);
@@ -171,8 +171,8 @@ fn exact_release_after_second_allows_release_and_rejects_dispute() {
     let f = setup();
     let release_grant = f.create();
     let dispute_grant = f.create();
-    f.escrow.attest_term(&release_grant, &0);
-    f.escrow.attest_term(&dispute_grant, &0);
+    f.escrow.attest_term(&release_grant, &0, &None);
+    f.escrow.attest_term(&dispute_grant, &0, &None);
 
     let release_after = f.escrow.get_term(&release_grant, &0).release_after;
     assert_eq!(

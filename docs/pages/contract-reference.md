@@ -89,7 +89,7 @@ TermNotFound=4, InstitutionNotVerified=5, InvalidAmount=6, InvalidTermCount=7,
 GrantNotActive=8, TermNotPending=9, TermNotAttested=10, TermNotDisputed=11,
 OutOfOrderTerm=12, DisputeWindowOpen=13, DisputeWindowClosed=14, Overflow=15,
 SettlementInFlight=16, InvalidDisputeWindow=17, BatchTooLarge=18,
-InvalidEvidenceHash=19`
+InvalidEvidenceHash=19, InvalidRateLimit=20, RateLimitExceeded=21`
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the
@@ -101,8 +101,19 @@ Creates a grant and pulls `term_amount × terms_total` from the sponsor into
 the contract. `beneficiary` is the student address, recorded for attribution
 and dashboards; it has no authority over grant state and can never receive
 escrowed funds. Rejects unverified institutions, non-positive amounts, zero
-terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`. Returns the
-grant id.
+terms, overflow, and grants beyond the sponsor's configured rate limit.
+**Auth:** `sponsor`. Emits `grant_created`. Returns the grant id.
+
+### `set_grant_rate_limit(max_grants: u32, window_ledgers: u32) -> Result<(), Error>`
+Sets the maximum successful grant creations per sponsor per ledger window.
+Both values must be non-zero. Updating either value starts a new counting
+generation. Windows are fixed ledger-sequence buckets. The default is 10
+grants per sponsor per 17,280 ledgers (approximately one day). **Auth:** escrow
+admin.
+
+### `get_grant_rate_limit() -> Result<GrantRateLimitConfig, Error>`
+Returns the current maximum, window length, and internal configuration
+generation.
 
 ### `attest_term(grant_id: u64, term_index: u32, evidence_hash: Option<String>) -> Result<(), Error>`
 The institution attests a completed term. Only the grant's *next* term is
@@ -158,6 +169,55 @@ beneficiary's grant index. Emits `grant_pruned` once per removed grant.
 - `settleable(grant_ids) -> Result<Vec<u64>, Error>` — prefilter a sweep batch
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
 - `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`
+
+## Storage layout and access patterns
+
+The machine-readable key/value types and Soroban storage classes are captured
+in [`config/storage-layout.json`](../../config/storage-layout.json). Check the
+snapshot with `python3 scripts/storage_layout.py --check`; CI also compares it
+with the pull request's base revision and rejects removed or changed existing
+keys and stored types. For every persistent record read that refreshes its TTL,
+that expiry extension is metadata housekeeping rather than a change to the
+stored value. Mutating entrypoints also extend the contract instance TTL; these
+TTL adjustments do not change the stored values listed below.
+
+### `institution-registry`
+
+| Entrypoint | Reads | Value writes/removals |
+| --- | --- | --- |
+| `initialize` | Instance `Admin` existence | Instance `Admin`, `Count` |
+| `register` | Instance `Admin`, `Count`; persistent `Institution(caller)` existence | Persistent `Institution(caller)`, `InstitutionAt(count)`; instance `Count` |
+| `verify`, `suspend` | Instance `Admin`; persistent `Institution(institution)` | Persistent `Institution(institution)` |
+| `update_payout`, `update_contact` | Persistent `Institution(institution)` | Persistent `Institution(institution)` when changed (`update_contact` always stores the supplied values) |
+| `propose_admin` | Instance `Admin` | Instance `PendingAdmin` |
+| `cancel_admin_proposal` | Instance `Admin`, `PendingAdmin` | Removes instance `PendingAdmin` |
+| `accept_admin` | Instance `PendingAdmin`, `Admin` | Instance `Admin`; removes `PendingAdmin` |
+| `get_institution`, `payout_of`, `is_verified` | Persistent `Institution(institution)` | None |
+| `list` | Instance `Count`; persistent `InstitutionAt(position)` for the requested page | None |
+| `count`, `admin`, `pending_admin` | Instance `Count`, `Admin`, or `PendingAdmin`, respectively | None |
+
+### `tuition-escrow`
+
+| Entrypoint | Reads | Value writes/removals |
+| --- | --- | --- |
+| `initialize` | Instance `Config` existence | Instance `Config`, `NextGrantId`, `GrantRateLimitConfig` |
+| `create_grant` | Instance `Config`, `GrantRateLimitConfig`, `NextGrantId`; persistent sponsor counter and beneficiary index | Persistent sponsor counter, `Grant(id)`, `BeneficiaryGrants(beneficiary)`; instance `NextGrantId` |
+| `set_grant_rate_limit` | Instance `Config`, `GrantRateLimitConfig` | Instance `GrantRateLimitConfig` |
+| `attest_term` | Instance `Config`; persistent `Grant(id)`, `Term(id, index)` | Persistent `Term(id, index)` |
+| `release_term` | Instance `Config`; persistent `Grant`, `Term`; registry `Institution` through `payout_of` | Persistent `Term`, `Grant` |
+| `sweep` | Instance `Config`; persistent `Grant`, `Term` for each candidate; registry institution records for eligible candidates | Persistent `Term`, `Grant` for successful releases |
+| `dispute_term` | Instance `Config`; persistent `Grant`, `Term` | Persistent `Term`, `Grant` |
+| `resolve_dispute` | Instance `Config`; persistent `Grant`, `Term`; registry `Institution` when releasing | Persistent `Term`, `Grant` |
+| `cancel_grant` | Instance `Config`; persistent `Grant`, current `Term` when unsettled terms remain | Persistent `Grant` |
+| `prune` | Instance `Config`; persistent `Grant`, `BeneficiaryGrants` | Removes persistent `Grant`; updates or removes `BeneficiaryGrants` |
+| `get_grant`, `locked_amount` | Persistent `Grant(id)` | None |
+| `get_term` | Persistent `Grant(id)`, `Term(id, index)` | None |
+| `get_terms` | Persistent `Grant(id)` and each `Term(id, index)` | None |
+| `settleable` | Instance `Config`; persistent `Grant`, `Term`; registry `Institution` for candidates | None |
+| `beneficiary_grants` | Persistent `BeneficiaryGrants(beneficiary)` | None |
+| `get_config` | Instance `Config` | None |
+| `get_grant_rate_limit` | Instance `GrantRateLimitConfig` | None |
+| `next_grant_id` | Instance `NextGrantId` | None |
 
 ## Events
 

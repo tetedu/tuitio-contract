@@ -743,6 +743,8 @@ fn full_state_machine_walk_emits_one_event_per_transition() {
         client.get_institution(&school).status,
         InstitutionStatus::Suspended
     );
+    env.ledger()
+        .with_mut(|ledger| ledger.timestamp += SUSPENSION_TIMELOCK + 1);
     assert!(!client.is_verified(&school));
     assert_eq!(
         client.try_payout_of(&school).err().unwrap().unwrap(),

@@ -44,6 +44,27 @@ pub struct Config {
     pub dispute_window: u64,
 }
 
+/// Administrator-controlled grant creation limit.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GrantRateLimitConfig {
+    /// Maximum successful grants each sponsor may create in one window.
+    pub max_grants: u32,
+    /// Window length in ledgers.
+    pub window_ledgers: u32,
+    /// Incremented on every configuration change to invalidate old counters.
+    pub generation: u64,
+}
+
+/// The most recent grant-creation count for one sponsor.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SponsorGrantRateLimit {
+    pub window_index: u32,
+    pub generation: u64,
+    pub count: u32,
+}
+
 /// A sponsor's commitment to fund one student at one institution.
 ///
 /// The full amount (`term_amount * terms_total`) is transferred into the
@@ -96,6 +117,10 @@ pub enum DataKey {
     Config,
     /// Next grant id to allocate.
     NextGrantId,
+    /// Admin-controlled grant creation limit.
+    GrantRateLimitConfig,
+    /// Most recent window's count for one grant sponsor.
+    SponsorGrantRateLimit(Address),
     /// Grant record by id.
     Grant(u64),
     /// Term record by (grant id, term index).
