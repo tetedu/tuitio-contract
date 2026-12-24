@@ -20,4 +20,9 @@ pub enum RegistryError {
     InvalidMetadata = 7,
     /// No administration handover is outstanding.
     NoPendingAdmin = 8,
+    /// The institution is not at the onboarding stage this call requires.
+    InvalidOnboardingStage = 9,
+    /// Onboarding has not reached the verification stage, so activation is
+    /// refused.
+    OnboardingIncomplete = 10,
 }

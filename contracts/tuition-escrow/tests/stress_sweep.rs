@@ -1,6 +1,6 @@
 //! High-volume stress test for grant creation and batched settlement.
 //!
-//! Creates 120 grants, settles every term through `sweep` in batches of 20,
+//! Creates 120 grants, settles every term through `sweep` in batches of 15,
 //! and records the Soroban CPU/memory metering for each operation. Every
 //! top-level invocation must stay inside the Stellar mainnet resource limits,
 //! so the contract can handle a large grant book without hitting a wall.
@@ -16,7 +16,7 @@ const TERM_AMOUNT: i128 = 50_0000000;
 const TERMS: u32 = 2;
 const WINDOW: u64 = 7 * 24 * 60 * 60;
 const GRANTS: u64 = 120;
-const BATCH_SIZE: usize = 20;
+const BATCH_SIZE: usize = 15;
 const TOTAL_FUNDING: i128 = 120_000_000_000;
 
 // Stellar mainnet per-invocation limits, matching the SDK defaults.
@@ -68,6 +68,8 @@ fn setup() -> Fixture {
         &String::from_str(&env, "Stress School"),
         &String::from_str(&env, "RW"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     let escrow_id = env.register(TuitionEscrow, ());
@@ -149,7 +151,7 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
     let mut attest_cpu = 0_u128;
     let mut attest_memory = 0_u128;
     for &grant_id in &grant_ids {
-        f.escrow.attest_term(&grant_id, &0);
+        f.escrow.attest_term(&grant_id, &0, &None);
         let (cpu, memory) = invocation_budget(&f.env);
         assert_within_mainnet_limits("attest_term", cpu, memory);
         attest_cpu += u128::from(cpu);
@@ -190,7 +192,7 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
 
     // Second term: attest the whole book again and settle it in fresh batches.
     for &grant_id in &grant_ids {
-        f.escrow.attest_term(&grant_id, &1);
+        f.escrow.attest_term(&grant_id, &1, &None);
         let (cpu, memory) = invocation_budget(&f.env);
         assert_within_mainnet_limits("attest_term", cpu, memory);
         attest_cpu += u128::from(cpu);

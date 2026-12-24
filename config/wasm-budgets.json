@@ -4,15 +4,15 @@
   "contracts": {
     "institution_registry": {
       "artifact": "institution_registry.wasm",
-      "budget_bytes": 15360,
-      "baseline_bytes": 13917,
-      "notes": "15 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 10% headroom."
+      "budget_bytes": 22528,
+      "baseline_bytes": 20441,
+      "notes": "22 KiB. Measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 10% headroom. The staged onboarding flow added submit_documentation, begin_verification and onboarding_stage, the stage gate inside verify, and two events. The previous 13917 B baseline predates the suspension timelock and the contact/rotation work: a faithful build of that commit measures 15963 B on the same toolchain."
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",
-      "budget_bytes": 26624,
-      "baseline_bytes": 23987,
-      "notes": "26 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 11% headroom."
+      "budget_bytes": 43008,
+      "baseline_bytes": 38827,
+      "notes": "42 KiB. Measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 10% headroom. Term dependencies, archival and the sponsor portfolio added four entry points (create_dependent_grant, archive, get_archived_grant, get_sponsor_portfolio) plus bookkeeping on every grant mutation. The previous 23987 B baseline predates the evidence-hash and lifecycle-event work: a faithful build of that commit measures 28063 B on the same toolchain."
     }
   }
 }

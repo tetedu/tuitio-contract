@@ -131,6 +131,19 @@ pub struct GrantPruned {
     pub grant_id: u64,
 }
 
+/// A finished grant was moved to cold storage, leaving a compact record.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GrantArchived {
+    #[topic]
+    pub grant_id: u64,
+    /// Terminal status of the archived grant: `Completed` or `Cancelled`.
+    pub status: GrantStatus,
+    pub total_released: i128,
+    pub total_refunded: i128,
+    pub archived_at: u64,
+}
+
 /// The escrow was configured. Records the registry it trusts and the dispute
 /// window it enforces, so both are auditable from the event log alone.
 #[contractevent]

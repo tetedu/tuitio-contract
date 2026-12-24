@@ -56,6 +56,8 @@ fn setup() -> Fixture<'static> {
         &String::from_str(&env, "Overflow College"),
         &String::from_str(&env, "RW"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     Fixture {
@@ -140,7 +142,7 @@ fn maximum_single_term_grant_funds_and_releases_without_overflow() {
     assert_eq!(f.escrow.locked_amount(&grant_id), i128::MAX);
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(WINDOW + 1);
     f.escrow.release_term(&grant_id, &0);
 

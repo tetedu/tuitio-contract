@@ -35,6 +35,13 @@ fn register_named(
     school
 }
 
+/// Walks a freshly registered institution through the staged onboarding flow.
+fn onboard(env: &Env, client: &InstitutionRegistryClient, school: &Address) {
+    client.submit_documentation(school, &String::from_str(env, "sha256:kyb-pack"));
+    client.begin_verification(school);
+    client.verify(school);
+}
+
 fn register_school(env: &Env, client: &InstitutionRegistryClient) -> (Address, Address) {
     let school = Address::generate(env);
     let payout = Address::generate(env);
@@ -131,7 +138,7 @@ fn verify_makes_institution_payable() {
     let (env, client, _admin) = setup();
     let (school, payout) = register_school(&env, &client);
 
-    client.verify(&school);
+    onboard(&env, &client, &school);
 
     assert!(client.is_verified(&school));
     assert_eq!(client.payout_of(&school), payout);
@@ -145,7 +152,7 @@ fn verify_makes_institution_payable() {
 fn verify_rejects_already_verified() {
     let (env, client, _admin) = setup();
     let (school, _payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let err = client.try_verify(&school).err().unwrap().unwrap();
     assert_eq!(err, RegistryError::InvalidStatus);
 }
@@ -162,7 +169,7 @@ fn verify_rejects_unknown_institution() {
 fn suspend_blocks_payout_lookup() {
     let (env, client, _admin) = setup();
     let (school, _payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
 
     client.suspend(&school);
 
@@ -195,7 +202,7 @@ fn suspend_requires_verified_state() {
 fn suspended_institution_can_be_reinstated() {
     let (env, client, _admin) = setup();
     let (school, _payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     client.suspend(&school);
 
     client.verify(&school);
@@ -207,7 +214,7 @@ fn suspended_institution_can_be_reinstated() {
 fn update_payout_rotates_address() {
     let (env, client, _admin) = setup();
     let (school, _payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let new_payout = Address::generate(&env);
 
     client.update_payout(&school, &new_payout);
@@ -281,7 +288,7 @@ fn assert_payout_updated_event(
 fn update_payout_emits_event_with_old_and_new_addresses() {
     let (env, client, _admin) = setup();
     let (school, old_payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let new_payout = Address::generate(&env);
 
     client.update_payout(&school, &new_payout);
@@ -294,7 +301,7 @@ fn update_payout_emits_event_with_old_and_new_addresses() {
 fn update_payout_tracks_consecutive_rotations() {
     let (env, client, _admin) = setup();
     let (school, first_payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let second_payout = Address::generate(&env);
     let third_payout = Address::generate(&env);
 
@@ -322,7 +329,7 @@ fn update_payout_tracks_consecutive_rotations() {
 fn update_payout_emits_no_event_when_address_is_unchanged() {
     let (env, client, _admin) = setup();
     let (school, payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
 
     client.update_payout(&school, &payout);
 
@@ -370,7 +377,7 @@ fn update_payout_requires_institution_admin_auth() {
     let client = InstitutionRegistryClient::new(&env, &id);
     client.initialize(&registry_admin);
     let (school, original_payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let new_payout = Address::generate(&env);
 
     // Neither an unrelated address nor the registry admin may rotate a school's
@@ -482,7 +489,7 @@ fn the_outgoing_admin_keeps_its_powers_until_acceptance() {
     client.propose_admin(&incoming);
 
     // Still the admin, so verification must still work.
-    client.verify(&school);
+    onboard(&env, &client, &school);
     assert!(client.is_verified(&school));
 }
 
@@ -647,9 +654,9 @@ fn list_includes_unverified_and_suspended_institutions() {
     let (env, client, _admin) = setup();
     let pending = register_named(&env, &client, "Pending School", "RW");
     let verified = register_named(&env, &client, "Verified School", "RW");
-    client.verify(&verified);
+    onboard(&env, &client, &verified);
     let suspended = register_named(&env, &client, "Suspended School", "RW");
-    client.verify(&suspended);
+    onboard(&env, &client, &suspended);
     client.suspend(&suspended);
 
     // list is an index of the registry, not a filter on status; callers decide
@@ -728,7 +735,7 @@ fn full_state_machine_walk_emits_one_event_per_transition() {
         RegistryError::InvalidStatus
     );
 
-    client.verify(&school);
+    onboard(&env, &client, &school);
     assert_eq!(events_from(&env, &id), 1);
     assert_eq!(
         client.get_institution(&school).status,
@@ -743,6 +750,12 @@ fn full_state_machine_walk_emits_one_event_per_transition() {
         client.get_institution(&school).status,
         InstitutionStatus::Suspended
     );
+
+    // Suspension only bites once the 24-hour appeal window has passed.
+    let mut info = env.ledger().get();
+    info.timestamp += 86_401;
+    env.ledger().set(info);
+
     assert!(!client.is_verified(&school));
     assert_eq!(
         client.try_payout_of(&school).err().unwrap().unwrap(),
@@ -781,7 +794,7 @@ fn invalid_transitions_leave_state_untouched_and_emit_nothing() {
         InstitutionStatus::Pending
     );
 
-    client.verify(&school);
+    onboard(&env, &client, &school);
     assert_eq!(events_from(&env, &id), 1);
     let verified = client.get_institution(&school);
 
@@ -816,4 +829,261 @@ fn invalid_transitions_leave_state_untouched_and_emit_nothing() {
     assert_eq!(restored.payout, payout);
     assert_eq!(restored.registered_at, pending.registered_at);
     assert_eq!(pending.status, InstitutionStatus::Pending);
+}
+
+// ----- staged onboarding ----------------------------------------------------
+
+/// Longer than `MAX_DOCUMENT_HASH_LEN`, to exercise the length guard.
+const OVERSIZED_DOC_HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+#[test]
+fn register_starts_the_onboarding_at_the_application_stage() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+
+    assert_eq!(
+        client.onboarding_stage(&school),
+        OnboardingStage::Application
+    );
+    let record = client.get_institution(&school);
+    assert_eq!(record.stage, OnboardingStage::Application);
+    assert_eq!(record.documentation_hash, None);
+    assert!(!client.is_verified(&school));
+}
+
+#[test]
+fn submit_documentation_advances_to_the_documentation_stage() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    let doc = String::from_str(&env, "sha256:9f2c1a");
+
+    client.submit_documentation(&school, &doc);
+
+    assert_eq!(
+        client.onboarding_stage(&school),
+        OnboardingStage::Documentation
+    );
+    assert_eq!(
+        client.get_institution(&school).documentation_hash,
+        Some(doc)
+    );
+    // Documentation alone does not make an institution payable.
+    assert!(!client.is_verified(&school));
+}
+
+#[test]
+fn submit_documentation_is_only_accepted_once() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    let doc = String::from_str(&env, "sha256:9f2c1a");
+    client.submit_documentation(&school, &doc);
+
+    let err = client
+        .try_submit_documentation(&school, &String::from_str(&env, "sha256:other"))
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, RegistryError::InvalidOnboardingStage);
+    assert_eq!(
+        client.get_institution(&school).documentation_hash,
+        Some(doc)
+    );
+}
+
+#[test]
+fn submit_documentation_rejects_empty_and_oversized_hashes() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+
+    let empty = client
+        .try_submit_documentation(&school, &String::from_str(&env, ""))
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(empty, RegistryError::InvalidMetadata);
+
+    let long = client
+        .try_submit_documentation(&school, &String::from_str(&env, OVERSIZED_DOC_HASH))
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(long, RegistryError::InvalidMetadata);
+
+    // A rejected submission leaves the record at the first stage.
+    assert_eq!(
+        client.onboarding_stage(&school),
+        OnboardingStage::Application
+    );
+}
+
+#[test]
+fn begin_verification_requires_documentation_on_file() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+
+    let err = client
+        .try_begin_verification(&school)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, RegistryError::InvalidOnboardingStage);
+
+    client.submit_documentation(&school, &String::from_str(&env, "sha256:9f2c1a"));
+    client.begin_verification(&school);
+
+    assert_eq!(
+        client.onboarding_stage(&school),
+        OnboardingStage::Verification
+    );
+    // Under review is still not payable.
+    assert!(!client.is_verified(&school));
+}
+
+#[test]
+fn verify_is_refused_until_onboarding_reaches_verification() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+
+    let at_application = client.try_verify(&school).err().unwrap().unwrap();
+    assert_eq!(at_application, RegistryError::OnboardingIncomplete);
+
+    client.submit_documentation(&school, &String::from_str(&env, "sha256:9f2c1a"));
+    let at_documentation = client.try_verify(&school).err().unwrap().unwrap();
+    assert_eq!(at_documentation, RegistryError::OnboardingIncomplete);
+
+    client.begin_verification(&school);
+    client.verify(&school);
+
+    assert_eq!(client.onboarding_stage(&school), OnboardingStage::Activated);
+    assert_eq!(
+        client.get_institution(&school).status,
+        InstitutionStatus::Verified
+    );
+}
+
+#[test]
+fn each_onboarding_stage_emits_exactly_one_event() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let admin = Address::generate(&env);
+    let id = env.register(InstitutionRegistry, ());
+    let client = InstitutionRegistryClient::new(&env, &id);
+    client.initialize(&admin);
+    assert_eq!(events_from(&env, &id), 1);
+
+    let (school, _payout) = register_school(&env, &client);
+    assert_eq!(events_from(&env, &id), 1);
+
+    client.submit_documentation(&school, &String::from_str(&env, "sha256:9f2c1a"));
+    assert_eq!(events_from(&env, &id), 1);
+
+    client.begin_verification(&school);
+    assert_eq!(events_from(&env, &id), 1);
+
+    client.verify(&school);
+    assert_eq!(events_from(&env, &id), 1);
+}
+
+#[test]
+fn onboarding_steps_require_the_institution_admin() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let registry_admin = Address::generate(&env);
+    let id = env.register(InstitutionRegistry, ());
+    let client = InstitutionRegistryClient::new(&env, &id);
+    client.initialize(&registry_admin);
+    let (school, _payout) = register_school(&env, &client);
+    let doc = String::from_str(&env, "sha256:9f2c1a");
+    let intruder = Address::generate(&env);
+
+    for unauthorized in [&intruder, &registry_admin] {
+        env.mock_auths(&[MockAuth {
+            address: unauthorized,
+            invoke: &MockAuthInvoke {
+                contract: &id,
+                fn_name: "submit_documentation",
+                args: (school.clone(), doc.clone()).into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        assert!(client.try_submit_documentation(&school, &doc).is_err());
+    }
+    env.mock_all_auths();
+    assert_eq!(
+        client.onboarding_stage(&school),
+        OnboardingStage::Application
+    );
+
+    client.submit_documentation(&school, &doc);
+    for unauthorized in [&intruder, &registry_admin] {
+        env.mock_auths(&[MockAuth {
+            address: unauthorized,
+            invoke: &MockAuthInvoke {
+                contract: &id,
+                fn_name: "begin_verification",
+                args: (school.clone(),).into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        assert!(client.try_begin_verification(&school).is_err());
+    }
+    env.mock_all_auths();
+    assert_eq!(
+        client.onboarding_stage(&school),
+        OnboardingStage::Documentation
+    );
+}
+
+#[test]
+fn activation_stays_with_the_registry_admin() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let registry_admin = Address::generate(&env);
+    let id = env.register(InstitutionRegistry, ());
+    let client = InstitutionRegistryClient::new(&env, &id);
+    client.initialize(&registry_admin);
+    let (school, _payout) = register_school(&env, &client);
+    client.submit_documentation(&school, &String::from_str(&env, "sha256:9f2c1a"));
+    client.begin_verification(&school);
+
+    // The institution cannot activate itself.
+    env.mock_auths(&[MockAuth {
+        address: &school,
+        invoke: &MockAuthInvoke {
+            contract: &id,
+            fn_name: "verify",
+            args: (school.clone(),).into_val(&env),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(client.try_verify(&school).is_err());
+    assert!(!client.is_verified(&school));
+
+    env.mock_all_auths();
+    client.verify(&school);
+    assert!(client.is_verified(&school));
+}
+
+#[test]
+fn onboarding_stage_rejects_unknown_institution() {
+    let (env, client, _admin) = setup();
+    let ghost = Address::generate(&env);
+    let err = client.try_onboarding_stage(&ghost).err().unwrap().unwrap();
+    assert_eq!(err, RegistryError::InstitutionNotFound);
+}
+
+#[test]
+fn suspension_keeps_the_activated_stage_so_reverification_needs_no_new_documents() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    onboard(&env, &client, &school);
+    client.suspend(&school);
+
+    assert_eq!(client.onboarding_stage(&school), OnboardingStage::Activated);
+
+    client.verify(&school);
+    assert_eq!(
+        client.get_institution(&school).status,
+        InstitutionStatus::Verified
+    );
 }

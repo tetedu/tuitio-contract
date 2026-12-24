@@ -74,6 +74,75 @@ pub struct Grant {
     pub total_refunded: i128,
     /// Cumulative amount of terms that entered dispute.
     pub total_disputed: i128,
+    /// Predecessor grant that must be `Completed` before this grant's terms
+    /// may be attested. `None` for a standalone grant.
+    pub depends_on: Option<u64>,
+}
+
+/// Compact record of a finished grant, kept after its hot state is archived.
+///
+/// Archival drops the grant record and its per-term entries, so the fields that
+/// only matter while a grant can still move — `next_term`, `created_at` and the
+/// dependency link — are not carried over. What remains is the on-chain proof
+/// that the grant existed and how its money settled.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ArchivedGrant {
+    pub sponsor: Address,
+    pub beneficiary: Address,
+    pub institution: Address,
+    pub token: Address,
+    pub term_amount: i128,
+    pub terms_total: u32,
+    /// Always `Completed` or `Cancelled`; an active grant cannot be archived.
+    pub status: GrantStatus,
+    pub total_released: i128,
+    pub total_refunded: i128,
+    pub total_disputed: i128,
+    pub archived_at: u64,
+}
+
+/// Lifetime aggregates for one sponsor, maintained as grants move.
+///
+/// Kept as a running total rather than recomputed from a list of grant ids so
+/// the sponsor dashboard costs one read no matter how many grants a sponsor
+/// has funded. `active_grants + completed_grants + cancelled_grants +
+/// archived_grants` is the number of grants the sponsor ever created.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SponsorPortfolio {
+    /// Principal pulled into escrow by this sponsor, across every grant.
+    pub total_funded: i128,
+    /// Lifetime amount paid out to institutions.
+    pub total_released: i128,
+    /// Lifetime amount returned to the sponsor.
+    pub total_refunded: i128,
+    /// Lifetime amount of terms that entered dispute.
+    pub total_disputed: i128,
+    pub active_grants: u32,
+    pub completed_grants: u32,
+    pub cancelled_grants: u32,
+    /// Grants moved to cold storage; counted apart from the live buckets.
+    pub archived_grants: u32,
+    /// Terms sitting in dispute right now, awaiting admin resolution.
+    pub pending_disputes: u32,
+}
+
+impl SponsorPortfolio {
+    /// Zeroed portfolio, used for a sponsor that has not funded anything yet.
+    pub fn empty() -> Self {
+        Self {
+            total_funded: 0,
+            total_released: 0,
+            total_refunded: 0,
+            total_disputed: 0,
+            active_grants: 0,
+            completed_grants: 0,
+            cancelled_grants: 0,
+            archived_grants: 0,
+            pending_disputes: 0,
+        }
+    }
 }
 
 /// Per-term settlement state.
@@ -102,6 +171,10 @@ pub enum DataKey {
     Term(u64, u32),
     /// Grant ids created for a beneficiary, in creation order.
     BeneficiaryGrants(Address),
+    /// Compact record of an archived grant.
+    ArchivedGrant(u64),
+    /// Running aggregates for a sponsor.
+    SponsorPortfolio(Address),
 }
 
 /// Maximum accepted length for an evidence hash, in bytes.

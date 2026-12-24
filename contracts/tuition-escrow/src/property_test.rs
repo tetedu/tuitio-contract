@@ -96,6 +96,8 @@ fn world(terms_total: u32) -> World {
         &String::from_str(&env, "Property School"),
         &String::from_str(&env, "RW"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     let grant_id = escrow.create_grant(
@@ -325,7 +327,7 @@ proptest! {
         let w = world(terms_total);
 
         for index in 0..settled {
-            w.escrow.attest_term(&w.grant_id, &index);
+            w.escrow.attest_term(&w.grant_id, &index, &None);
             if outcomes[index as usize] {
                 let now = w.env.ledger().timestamp();
                 w.env.ledger().with_mut(|l| l.timestamp = now + WINDOW + 1);
@@ -353,7 +355,7 @@ proptest! {
 
         let err = w
             .escrow
-            .try_attest_term(&w.grant_id, &target)
+            .try_attest_term(&w.grant_id, &target, &None)
             .err()
             .unwrap()
             .unwrap();

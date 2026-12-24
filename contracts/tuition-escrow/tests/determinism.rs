@@ -104,6 +104,8 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
         &String::from_str(&env, "Tuitio University"),
         &String::from_str(&env, "ID"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     set_time(&env, 1_700_000_200);
@@ -133,8 +135,8 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
     );
 
     set_time(&env, 1_700_000_300);
-    escrow.attest_term(&first, &0);
-    escrow.attest_term(&second, &0);
+    escrow.attest_term(&first, &0, &None);
+    escrow.attest_term(&second, &0, &None);
 
     set_time(&env, 1_700_000_400);
     escrow.dispute_term(&second, &0);
@@ -142,8 +144,8 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
 
     set_time(&env, 1_700_000_300 + WINDOW + 1);
     escrow.release_term(&first, &0);
-    escrow.attest_term(&third, &0);
-    escrow.attest_term(&first, &1);
+    escrow.attest_term(&third, &0, &None);
+    escrow.attest_term(&first, &1, &None);
 
     set_time(&env, 1_700_000_300 + 2 * WINDOW + 2);
     let settled = escrow.sweep(&vec![&env, first, second, third]);

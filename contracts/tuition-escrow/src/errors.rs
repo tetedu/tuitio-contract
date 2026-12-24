@@ -42,4 +42,10 @@ pub enum EscrowError {
     BatchTooLarge = 18,
     /// An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`.
     InvalidEvidenceHash = 19,
+    /// The grant's predecessor has not finished releasing its terms yet.
+    DependencyNotReleased = 20,
+    /// No archived record exists for the supplied grant id.
+    GrantNotArchived = 21,
+    /// A dependency must name an existing grant created earlier.
+    InvalidDependency = 22,
 }
