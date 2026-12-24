@@ -743,6 +743,10 @@ fn full_state_machine_walk_emits_one_event_per_transition() {
         client.get_institution(&school).status,
         InstitutionStatus::Suspended
     );
+    // Suspension carries a 24-hour appeal window before `is_verified` flips.
+    let mut ledger = env.ledger().get();
+    ledger.timestamp += 86_401;
+    env.ledger().set(ledger);
     assert!(!client.is_verified(&school));
     assert_eq!(
         client.try_payout_of(&school).err().unwrap().unwrap(),

@@ -117,7 +117,7 @@ fn attest_term_rejects_a_wrong_signer() {
         args,
     );
 
-    let result = f.escrow.try_attest_term(&grant_id, &0);
+    let result = f.escrow.try_attest_term(&grant_id, &0, &None);
     assert!(result.is_err());
     assert_eq!(f.escrow.get_term(&grant_id, &0).status, TermStatus::Pending);
 }
@@ -126,7 +126,7 @@ fn attest_term_rejects_a_wrong_signer() {
 fn dispute_term_rejects_a_wrong_signer() {
     let f = setup();
     let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
 
     let args = (&grant_id, &0u32).into_val(&f.env);
     mock_wrong_auth(
@@ -149,7 +149,7 @@ fn dispute_term_rejects_a_wrong_signer() {
 fn resolve_dispute_rejects_a_wrong_signer() {
     let f = setup();
     let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.escrow.dispute_term(&grant_id, &0);
 
     let args = (&grant_id, &0u32, &true).into_val(&f.env);
