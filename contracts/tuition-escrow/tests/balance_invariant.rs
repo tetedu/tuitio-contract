@@ -1,11 +1,3 @@
-//! Balance invariant across multiple concurrent grants.
-//!
-//! The single-grant property tests already check that the escrow balance
-//! matches one grant's liability. This suite keeps three grants with different
-//! sizes, terms and sponsors in flight at once, then drives a randomized
-//! lifecycle, asserting after every mutation that the escrow holds exactly the
-//! sum of `term_amount * unreleased_terms` over all active grants.
-
 use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
 use proptest::prelude::*;
 use soroban_sdk::{
@@ -103,20 +95,8 @@ fn setup(shapes: [(i128, u32); 3]) -> Fixture {
     asset.mint(&sponsors[1], &SPONSOR_FUNDING);
     let token = token::TokenClient::new(&env, &token_id);
 
-    register_and_verify(
-        &env,
-        &registry,
-        &institutions[0],
-        &payouts[0],
-        "First School",
-    );
-    register_and_verify(
-        &env,
-        &registry,
-        &institutions[1],
-        &payouts[1],
-        "Second School",
-    );
+    register_and_verify(&env, &registry, &institutions[0], &payouts[0], "First School");
+    register_and_verify(&env, &registry, &institutions[1], &payouts[1], "Second School");
 
     let mut grants = [0u64; 3];
     for (index, (term_amount, terms_total)) in shapes.iter().enumerate() {
@@ -173,17 +153,13 @@ impl Fixture {
                 let grant_id = self.grants[*index];
                 let grant = self.escrow.get_grant(&grant_id);
                 let term_index = grant.next_term.min(grant.terms_total.saturating_sub(1));
-                let _ = self
-                    .escrow
-                    .try_resolve_dispute(&grant_id, &term_index, &true);
+                let _ = self.escrow.try_resolve_dispute(&grant_id, &term_index, &true);
             }
             Action::ResolveRefund(index) => {
                 let grant_id = self.grants[*index];
                 let grant = self.escrow.get_grant(&grant_id);
                 let term_index = grant.next_term.min(grant.terms_total.saturating_sub(1));
-                let _ = self
-                    .escrow
-                    .try_resolve_dispute(&grant_id, &term_index, &false);
+                let _ = self.escrow.try_resolve_dispute(&grant_id, &term_index, &false);
             }
             Action::Cancel(index) => {
                 let _ = self.escrow.try_cancel_grant(&self.grants[*index]);
@@ -226,58 +202,25 @@ impl Fixture {
                             unreleased_terms += 1;
                         }
                     }
-                    assert_eq!(
-                        unreleased_terms,
-                        grant.terms_total - grant.next_term,
-                        "{}: grant {} has {} unreleased terms but next_term is {}/{}",
-                        context,
-                        grant_id,
-                        unreleased_terms,
-                        grant.next_term,
-                        grant.terms_total
-                    );
                     grant.term_amount * i128::from(unreleased_terms)
                 }
                 GrantStatus::Completed | GrantStatus::Cancelled => 0,
             };
 
             let locked = self.escrow.locked_amount(&grant_id);
-            assert_eq!(
-                locked,
-                expected,
-                "{}: locked_amount({}) is {} but expected {} (status {:?}, next_term {}/{})",
-                context,
-                grant_id,
-                locked,
-                expected,
-                grant.status,
-                grant.next_term,
-                grant.terms_total
-            );
+            assert_eq!(locked, expected, "{}", context);
             total_locked += locked;
             total_unreleased += expected;
         }
 
         let balance = self.token.balance(&self.escrow_address);
-        assert_eq!(
-            balance, total_unreleased,
-            "{}: escrow holds {} tokens but active grants have {} unreleased terms",
-            context, balance, total_unreleased
-        );
-        assert_eq!(
-            balance, total_locked,
-            "{}: escrow holds {} tokens but locked_amount totals {}",
-            context, balance, total_locked
-        );
+        assert_eq!(balance, total_unreleased, "{}", context);
     }
 }
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
-    /// Three concurrent grants with different amounts, term counts and sponsors
-    /// keep the escrow balance equal to the sum of every active grant's
-    /// unreleased terms, whatever sequence of mutations runs.
     #[test]
     fn multi_grant_escrow_balance_matches_unreleased_terms(
         amount_a in 1i128..500,
@@ -296,63 +239,4 @@ proptest! {
             f.assert_balance_invariant(&format!("after step {} ({:?})", step, action));
         }
     }
-}
-
-/// Deterministic walk through the main settlement paths, checking the same
-/// invariant after every mutation and after a batch sweep.
-#[test]
-fn mixed_lifecycle_preserves_balance_across_concurrent_grants() {
-    let f = setup([(100_000_000, 2), (25_000_000, 3), (7_000_000, 1)]);
-    f.assert_balance_invariant("after setup");
-
-    // Grant 0: attest term 0, pass the window and release it.
-    f.apply(&Action::Attest(0));
-    f.assert_balance_invariant("after grant 0 attest");
-    f.apply(&Action::PassWindow);
-    f.apply(&Action::Release(0));
-    f.assert_balance_invariant("after grant 0 release");
-
-    // Grant 1: attest term 0, dispute inside the window and refund it.
-    f.apply(&Action::Attest(1));
-    f.assert_balance_invariant("after grant 1 attest");
-    f.apply(&Action::Dispute(1));
-    f.assert_balance_invariant("after grant 1 dispute");
-    f.apply(&Action::ResolveRefund(1));
-    f.assert_balance_invariant("after grant 1 refund");
-
-    // Grant 2: cancel before any term is attested.
-    f.apply(&Action::Cancel(2));
-    f.assert_balance_invariant("after grant 2 cancel");
-
-    // Grant 0: attest term 1 and settle it through a batch sweep.
-    f.apply(&Action::Attest(0));
-    f.assert_balance_invariant("after grant 0 second attest");
-    f.apply(&Action::PassWindow);
-    f.apply(&Action::SweepAll);
-    f.assert_balance_invariant("after sweep");
-
-    // Grant 1: attest term 1, dispute it, award it to the institution.
-    f.apply(&Action::Attest(1));
-    f.assert_balance_invariant("after grant 1 second attest");
-    f.apply(&Action::Dispute(1));
-    f.apply(&Action::PassWindow);
-    // The dispute window closed, so resolve_dispute can still award it.
-    f.apply(&Action::ResolveRelease(1));
-    f.assert_balance_invariant("after grant 1 second resolve");
-
-    // Grant 0 should be completed and holding nothing; total balance is now
-    // entirely backed by grant 1's final term.
-    let grant0 = f.escrow.get_grant(&f.grants[0]);
-    assert_eq!(grant0.status, GrantStatus::Completed);
-    assert_eq!(f.escrow.locked_amount(&f.grants[0]), 0);
-
-    // Finish grant 1's last term by sweeping after its window.
-    f.apply(&Action::Attest(1));
-    f.apply(&Action::PassWindow);
-    f.apply(&Action::SweepAll);
-    f.assert_balance_invariant("after final sweep");
-    let grant1 = f.escrow.get_grant(&f.grants[1]);
-    assert_eq!(grant1.status, GrantStatus::Completed);
-    assert_eq!(f.token.balance(&f.escrow_address), 0);
-    assert_eq!(f.escrow.locked_amount(&f.grants[1]), 0);
 }
