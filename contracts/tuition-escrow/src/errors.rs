@@ -42,4 +42,6 @@ pub enum EscrowError {
     BatchTooLarge = 18,
     /// An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`.
     InvalidEvidenceHash = 19,
+    /// No admin handover is pending.
+    NoPendingAdmin = 20,
 }

@@ -665,6 +665,74 @@ impl TuitionEscrow {
         Self::config(&env)
     }
 
+    /// Starts a handover of the dispute-resolution role.
+    ///
+    /// The new admin only takes over once it calls `accept_admin`, so a
+    /// mistyped address cannot capture the role. Proposing again replaces any
+    /// pending proposal. This never touches the registry admin.
+    ///
+    /// Authorises: the current escrow `admin`.
+    pub fn propose_admin(env: Env, new_admin: Address) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        config.admin.require_auth();
+
+        env.storage()
+            .instance()
+            .set(&DataKey::PendingAdmin, &new_admin);
+        Self::bump_instance(&env);
+
+        events::AdminProposed {
+            admin: config.admin,
+            new_admin,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Withdraws a pending admin proposal.
+    ///
+    /// Authorises: the current escrow `admin`.
+    pub fn cancel_admin_proposal(env: Env) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        config.admin.require_auth();
+        if !env.storage().instance().has(&DataKey::PendingAdmin) {
+            return Err(EscrowError::NoPendingAdmin);
+        }
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        Ok(())
+    }
+
+    /// Completes the handover: the pending admin becomes the admin.
+    ///
+    /// Authorises: the pending admin.
+    pub fn accept_admin(env: Env) -> Result<(), EscrowError> {
+        let mut config = Self::config(&env)?;
+        let pending: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingAdmin)
+            .ok_or(EscrowError::NoPendingAdmin)?;
+        pending.require_auth();
+
+        let old_admin = config.admin.clone();
+        config.admin = pending.clone();
+        env.storage().instance().set(&DataKey::Config, &config);
+        env.storage().instance().remove(&DataKey::PendingAdmin);
+        Self::bump_instance(&env);
+
+        events::AdminChanged {
+            old_admin,
+            new_admin: pending,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// The admin proposed by `propose_admin`, if any.
+    pub fn pending_admin(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::PendingAdmin)
+    }
+
     pub fn next_grant_id(env: Env) -> u64 {
         env.storage()
             .instance()

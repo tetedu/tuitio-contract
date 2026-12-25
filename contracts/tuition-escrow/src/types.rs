@@ -94,6 +94,8 @@ pub struct Term {
 #[derive(Clone)]
 pub enum DataKey {
     Config,
+    /// Admin proposed by `propose_admin`, awaiting `accept_admin`.
+    PendingAdmin,
     /// Next grant id to allocate.
     NextGrantId,
     /// Grant record by id.

@@ -1187,6 +1187,132 @@ fn settleable_rejects_an_oversized_batch() {
     assert_eq!(err, EscrowError::BatchTooLarge);
 }
 
+// ----- admin rotation -------------------------------------------------------
+
+#[test]
+fn admin_rotation_hands_the_role_over_in_two_steps() {
+    let f = setup();
+    let new_admin = Address::generate(&f.env);
+
+    f.escrow.propose_admin(&new_admin);
+    // Proposing alone changes nothing.
+    assert_eq!(f.escrow.get_config().admin, f.escrow_admin);
+    assert_eq!(f.escrow.pending_admin(), Some(new_admin.clone()));
+
+    f.escrow.accept_admin();
+    assert_eq!(f.escrow.get_config().admin, new_admin);
+    assert_eq!(f.escrow.pending_admin(), None);
+}
+
+#[test]
+fn accept_admin_needs_the_pending_admins_signature() {
+    let f = setup();
+    let new_admin = Address::generate(&f.env);
+    f.escrow.propose_admin(&new_admin);
+
+    f.escrow.accept_admin();
+
+    // The only authorisation accept_admin asked for is the pending admin's,
+    // so neither the old admin nor any other address can accept for it.
+    let auths = f.env.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, new_admin);
+}
+
+#[test]
+#[should_panic]
+fn accept_admin_fails_without_the_pending_admins_signature() {
+    let f = setup();
+    f.escrow.propose_admin(&Address::generate(&f.env));
+    f.env.set_auths(&[]);
+    f.escrow.accept_admin();
+}
+
+#[test]
+#[should_panic]
+fn propose_admin_requires_the_current_admins_signature() {
+    let f = setup();
+    f.env.set_auths(&[]);
+    f.escrow.propose_admin(&Address::generate(&f.env));
+}
+
+#[test]
+fn accept_admin_without_a_proposal_is_rejected() {
+    let f = setup();
+    let err = f.escrow.try_accept_admin().err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::NoPendingAdmin);
+}
+
+#[test]
+fn proposing_again_overwrites_the_pending_admin() {
+    let f = setup();
+    let first = Address::generate(&f.env);
+    let second = Address::generate(&f.env);
+    f.escrow.propose_admin(&first);
+    f.escrow.propose_admin(&second);
+
+    assert_eq!(f.escrow.pending_admin(), Some(second.clone()));
+    f.escrow.accept_admin();
+    assert_eq!(f.escrow.get_config().admin, second);
+}
+
+#[test]
+fn the_admin_can_cancel_a_pending_proposal() {
+    let f = setup();
+    f.escrow.propose_admin(&Address::generate(&f.env));
+    f.escrow.cancel_admin_proposal();
+
+    assert_eq!(f.escrow.pending_admin(), None);
+    assert_eq!(f.escrow.get_config().admin, f.escrow_admin);
+    let err = f.escrow.try_accept_admin().err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::NoPendingAdmin);
+    let err = f.escrow.try_cancel_admin_proposal().err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::NoPendingAdmin);
+}
+
+#[test]
+fn rotation_publishes_proposed_and_changed_events() {
+    let f = setup();
+    let new_admin = Address::generate(&f.env);
+
+    f.escrow.propose_admin(&new_admin);
+    assert_eq!(f.env.events().all().events().len(), 1);
+
+    f.escrow.accept_admin();
+    assert_eq!(f.env.events().all().events().len(), 1);
+}
+
+#[test]
+fn disputes_are_resolved_by_the_admin_in_office() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.escrow.dispute_term(&grant_id, &0);
+
+    // Before rotation the old admin resolves.
+    f.escrow.resolve_dispute(&grant_id, &0, &true);
+    // `auths` reports the latest invocation, so read it before any other call.
+    let resolver = f.env.auths()[0].0.clone();
+    assert_eq!(resolver, f.escrow_admin);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Released
+    );
+
+    // After rotation the new admin resolves, not the old one.
+    let new_admin = Address::generate(&f.env);
+    f.escrow.propose_admin(&new_admin);
+    f.escrow.accept_admin();
+    f.escrow.attest_term(&grant_id, &1, &None);
+    f.escrow.dispute_term(&grant_id, &1);
+    f.escrow.resolve_dispute(&grant_id, &1, &false);
+    assert_eq!(f.env.auths()[0].0, new_admin);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &1).status,
+        TermStatus::Refunded
+    );
+}
+
 // ----- boundary values ------------------------------------------------------
 
 #[test]
