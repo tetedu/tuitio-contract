@@ -1317,3 +1317,52 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
 
     assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
 }
+
+// ----- multi-token ---------------------------------------------------------
+
+#[test]
+fn multi_token_grant_pays_and_refunds_each_term_in_its_own_token() {
+    let f = setup();
+    let issuer = Address::generate(&f.env);
+    let other_id = f.env.register_stellar_asset_contract_v2(issuer).address();
+    token::StellarAssetClient::new(&f.env, &other_id).mint(&f.sponsor, &SPONSOR_FUNDING);
+    let other = token::TokenClient::new(&f.env, &other_id);
+
+    let grant_id = f.escrow.create_multi_token_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &vec![&f.env, f.token.address.clone(), other_id.clone()],
+        &vec![&f.env, TERM_AMOUNT, 2 * TERM_AMOUNT],
+    );
+    f.attest_and_wait(grant_id, 0);
+    f.escrow.release_term(&grant_id, &0);
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+    assert_eq!(other.balance(&f.school_payout), 0);
+
+    let grant = f.escrow.get_grant(&grant_id);
+    assert_eq!(grant.total_released, TERM_AMOUNT);
+    assert!(f
+        .escrow
+        .beneficiary_grants(&f.beneficiary)
+        .contains(grant_id));
+
+    f.escrow.cancel_grant(&grant_id);
+    assert_eq!(other.balance(&f.sponsor), SPONSOR_FUNDING);
+    assert_eq!(other.balance(&f.escrow.address), 0);
+}
+
+#[test]
+fn multi_token_grant_rejects_mismatched_lists() {
+    let f = setup();
+    assert!(f
+        .escrow
+        .try_create_multi_token_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &vec![&f.env, f.token.address.clone()],
+            &vec![&f.env, TERM_AMOUNT, TERM_AMOUNT],
+        )
+        .is_err());
+}
