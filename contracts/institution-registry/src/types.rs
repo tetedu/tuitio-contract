@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address, String};
+use soroban_sdk::{contracttype, Address, BytesN, String};
 
 /// Lifecycle of a registered institution.
 ///
@@ -49,6 +49,8 @@ pub enum DataKey {
     /// Institution address by registration position, so the registry can be
     /// walked without loading every record.
     InstitutionAt(u32),
+    /// Upgrade proposed by the admin and awaiting its timelock.
+    PendingUpgrade,
 }
 
 /// Maximum accepted length for the `name` field, in bytes.
@@ -60,3 +62,13 @@ pub const COUNTRY_LEN: u32 = 2;
 pub const MAX_PAGE: u32 = 100;
 /// Maximum accepted length for each institution contact field, in bytes.
 pub const MAX_CONTACT_LEN: u32 = 128;
+
+/// An upgrade the admin has proposed but not yet applied. It cannot apply
+/// before `executable_after`, which gives sponsors time to withdraw.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingUpgrade {
+    pub wasm_hash: BytesN<32>,
+    /// Earliest ledger timestamp at which `apply_upgrade` may run.
+    pub executable_after: u64,
+}

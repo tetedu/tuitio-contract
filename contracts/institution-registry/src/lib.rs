@@ -21,10 +21,11 @@ mod test;
 
 pub use errors::RegistryError;
 pub use types::{
-    DataKey, Institution, InstitutionStatus, COUNTRY_LEN, MAX_CONTACT_LEN, MAX_NAME_LEN, MAX_PAGE,
+    DataKey, Institution, InstitutionStatus, PendingUpgrade, COUNTRY_LEN, MAX_CONTACT_LEN,
+    MAX_NAME_LEN, MAX_PAGE,
 };
 
-use soroban_sdk::{contract, contractimpl, Address, Env, String, Vec};
+use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, String, Vec};
 
 /// Ledgers produced in roughly one day at ~5s close time.
 const DAY_IN_LEDGERS: u32 = 17_280;
@@ -37,6 +38,10 @@ const INSTANCE_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 60;
 /// Institution records are long-lived; keep them further out than the instance.
 const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
+
+/// Delay between proposing and applying an upgrade: a week for a sponsor who
+/// objects to see the proposal and cancel their grant first.
+pub const UPGRADE_TIMELOCK_SECS: u64 = 7 * 24 * 60 * 60;
 
 #[contract]
 pub struct InstitutionRegistry;
@@ -381,6 +386,80 @@ impl InstitutionRegistry {
     /// or `None` when no handover is in flight.
     pub fn pending_admin(env: Env) -> Option<Address> {
         env.storage().instance().get(&DataKey::PendingAdmin)
+    }
+
+    /// Proposes replacing this contract's code. Starts the upgrade timelock:
+    /// the proposal cannot be applied for [`UPGRADE_TIMELOCK_SECS`], so sponsors
+    /// can inspect [`Self::pending_upgrade`] and withdraw if they object. A new
+    /// proposal replaces an earlier one and restarts the clock.
+    ///
+    /// Authorises: the contract admin.
+    pub fn propose_upgrade(env: Env, new_wasm_hash: BytesN<32>) -> Result<(), RegistryError> {
+        Self::require_admin(&env)?;
+        let executable_after = env.ledger().timestamp() + UPGRADE_TIMELOCK_SECS;
+        env.storage().instance().set(
+            &DataKey::PendingUpgrade,
+            &PendingUpgrade {
+                wasm_hash: new_wasm_hash.clone(),
+                executable_after,
+            },
+        );
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL_EXTEND);
+        events::UpgradeProposed {
+            wasm_hash: new_wasm_hash,
+            executable_after,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Withdraws the pending upgrade proposal.
+    ///
+    /// Authorises: the contract admin.
+    pub fn cancel_upgrade(env: Env) -> Result<(), RegistryError> {
+        Self::require_admin(&env)?;
+        let pending: PendingUpgrade = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingUpgrade)
+            .ok_or(RegistryError::NoPendingUpgrade)?;
+        env.storage().instance().remove(&DataKey::PendingUpgrade);
+        events::UpgradeCancelled {
+            wasm_hash: pending.wasm_hash,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Applies the pending upgrade once its timelock has elapsed. Only the code
+    /// changes: storage, and any tokens the contract holds, are untouched.
+    ///
+    /// Authorises: the contract admin.
+    pub fn apply_upgrade(env: Env) -> Result<(), RegistryError> {
+        Self::require_admin(&env)?;
+        let pending: PendingUpgrade = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingUpgrade)
+            .ok_or(RegistryError::NoPendingUpgrade)?;
+        if env.ledger().timestamp() < pending.executable_after {
+            return Err(RegistryError::UpgradeTimelockActive);
+        }
+        env.storage().instance().remove(&DataKey::PendingUpgrade);
+        events::Upgraded {
+            wasm_hash: pending.wasm_hash.clone(),
+        }
+        .publish(&env);
+        env.deployer()
+            .update_current_contract_wasm(pending.wasm_hash);
+        Ok(())
+    }
+
+    /// The pending upgrade proposal, if any.
+    pub fn pending_upgrade(env: Env) -> Option<PendingUpgrade> {
+        env.storage().instance().get(&DataKey::PendingUpgrade)
     }
 
     // ----- internal helpers -------------------------------------------------

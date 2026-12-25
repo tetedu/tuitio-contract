@@ -42,4 +42,8 @@ pub enum EscrowError {
     BatchTooLarge = 18,
     /// An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`.
     InvalidEvidenceHash = 19,
+    /// No upgrade proposal is pending.
+    NoPendingUpgrade = 20,
+    /// The pending upgrade's timelock has not yet elapsed.
+    UpgradeTimelockActive = 21,
 }

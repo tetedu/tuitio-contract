@@ -185,6 +185,9 @@ def _validate_type(value: Any, context: str) -> None:
         types = _require_list(payload.get("type_"), f"{context}.tuple_v0.type_")
         for index, item in enumerate(types):
             _validate_type(item, f"{context}.tuple_v0.type_[{index}]")
+    elif kind == "bytes_n":
+        payload = _require_dict(payload, f"{context}.bytes_n")
+        _require_int(payload.get("n"), f"{context}.bytes_n.n")
     elif kind == "void_v0":
         _require_dict(payload, f"{context}.void_v0")
     else:
@@ -570,6 +573,8 @@ def format_type_code(value: Any) -> str:
         return (
             "(" + ", ".join(format_type_code(item) for item in payload["type_"]) + ")"
         )
+    if kind == "bytes_n":
+        return f"BytesN<{payload['n']}>"
     if kind == "void_v0":
         return "()"
     raise CIError(f"unsupported type variant {kind!r}")
@@ -600,6 +605,8 @@ def format_type_md(value: Any, spec: ContractSpec) -> str:
             + ", ".join(format_type_md(item, spec) for item in payload["type_"])
             + ")"
         )
+    if kind == "bytes_n":
+        return f"`BytesN<{payload['n']}>`"
     if kind == "void_v0":
         return "`()`"
     raise CIError(f"unsupported type variant {kind!r}")

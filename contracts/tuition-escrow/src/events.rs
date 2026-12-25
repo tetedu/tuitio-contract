@@ -4,7 +4,7 @@
 //! downstream consumers and requires an indexer migration.
 
 use crate::types::GrantStatus;
-use soroban_sdk::{contractevent, Address, String};
+use soroban_sdk::{contractevent, Address, BytesN, String};
 
 /// A sponsor created and fully funded a grant.
 #[contractevent]
@@ -141,4 +141,29 @@ pub struct EscrowInitialized {
     pub registry: Address,
     pub dispute_window: u64,
     pub initialized_at: u64,
+}
+
+/// The admin proposed an upgrade; it cannot apply before `executable_after`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UpgradeProposed {
+    #[topic]
+    pub wasm_hash: BytesN<32>,
+    pub executable_after: u64,
+}
+
+/// The admin withdrew a pending upgrade proposal.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UpgradeCancelled {
+    #[topic]
+    pub wasm_hash: BytesN<32>,
+}
+
+/// The contract code was replaced with the given WASM hash.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Upgraded {
+    #[topic]
+    pub wasm_hash: BytesN<32>,
 }

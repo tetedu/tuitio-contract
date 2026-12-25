@@ -164,6 +164,21 @@ class SpecValidationTests(unittest.TestCase):
                 "bad",
             )
 
+    def test_fixed_size_bytes_are_rendered(self) -> None:
+        spec = parse_contract_spec(
+            [
+                {
+                    "function_v0": {
+                        "name": "hash",
+                        "inputs": [],
+                        "outputs": [{"bytes_n": {"n": 32}}],
+                    }
+                }
+            ],
+            "sample",
+        )
+        self.assertIn("hash() -> BytesN<32>", render_reference([spec]))
+
     def test_unsupported_type_fails(self) -> None:
         with self.assertRaises(CIError):
             parse_contract_spec(

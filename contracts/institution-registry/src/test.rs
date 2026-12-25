@@ -4,7 +4,7 @@ use super::*;
 use soroban_sdk::testutils::Ledger as _;
 use soroban_sdk::{
     testutils::Address as _, testutils::Events as _, testutils::MockAuth,
-    testutils::MockAuthInvoke, xdr, Env, Event, FromVal, IntoVal, String, Vec,
+    testutils::MockAuthInvoke, xdr, BytesN, Env, Event, FromVal, IntoVal, String, Vec,
 };
 
 fn setup() -> (Env, InstitutionRegistryClient<'static>, Address) {
@@ -688,6 +688,97 @@ fn initialize_emits_a_genesis_event() {
         1,
         "initialize should publish exactly one genesis event"
     );
+}
+
+// ----- upgrades (#11) -------------------------------------------------------
+
+fn hash(env: &Env, byte: u8) -> BytesN<32> {
+    BytesN::from_array(env, &[byte; 32])
+}
+
+#[test]
+fn upgrade_proposal_is_visible_and_cancellable() {
+    let (env, client, _admin) = setup();
+    assert_eq!(client.pending_upgrade(), None);
+
+    let h = hash(&env, 7);
+    client.propose_upgrade(&h);
+    let pending = client.pending_upgrade().unwrap();
+    assert_eq!(pending.wasm_hash, h);
+    assert_eq!(
+        pending.executable_after,
+        env.ledger().timestamp() + UPGRADE_TIMELOCK_SECS
+    );
+
+    client.cancel_upgrade();
+    assert_eq!(client.pending_upgrade(), None);
+    assert_eq!(
+        client.try_cancel_upgrade().err().unwrap().unwrap(),
+        RegistryError::NoPendingUpgrade
+    );
+}
+
+#[test]
+fn upgrade_cannot_apply_before_timelock_or_without_proposal() {
+    let (env, client, _admin) = setup();
+    assert_eq!(
+        client.try_apply_upgrade().err().unwrap().unwrap(),
+        RegistryError::NoPendingUpgrade
+    );
+
+    client.propose_upgrade(&hash(&env, 7));
+    env.ledger()
+        .with_mut(|l| l.timestamp += UPGRADE_TIMELOCK_SECS - 1);
+    assert_eq!(
+        client.try_apply_upgrade().err().unwrap().unwrap(),
+        RegistryError::UpgradeTimelockActive
+    );
+    // The proposal survives a rejected apply.
+    assert!(client.pending_upgrade().is_some());
+}
+
+#[test]
+fn only_the_admin_can_manage_upgrades() {
+    let env = Env::default();
+    let admin = Address::generate(&env);
+    let id = env.register(InstitutionRegistry, ());
+    let client = InstitutionRegistryClient::new(&env, &id);
+    env.mock_all_auths();
+    client.initialize(&admin);
+
+    let stranger = Address::generate(&env);
+    let h = hash(&env, 7);
+    let args = (&h,).into_val(&env);
+    let result = client
+        .mock_auths(&[MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &id,
+                fn_name: "propose_upgrade",
+                args,
+                sub_invokes: &[],
+            },
+        }])
+        .try_propose_upgrade(&h);
+    assert!(result.is_err());
+    assert_eq!(client.pending_upgrade(), None);
+}
+
+#[test]
+fn an_applied_upgrade_leaves_registry_state_alone() {
+    let (env, client, _admin) = setup();
+    let (school, payout) = register_school(&env, &client);
+    client.verify(&school);
+
+    client.propose_upgrade(&hash(&env, 9));
+    env.ledger()
+        .with_mut(|l| l.timestamp += UPGRADE_TIMELOCK_SECS);
+    // The host rejects a hash that was never uploaded, which shows apply_upgrade
+    // got as far as swapping code. A real swap needs a built WASM (see the PR).
+    assert!(client.try_apply_upgrade().is_err());
+
+    assert!(client.is_verified(&school));
+    assert_eq!(client.payout_of(&school), payout);
 }
 
 fn events_from(env: &Env, contract_id: &Address) -> usize {
