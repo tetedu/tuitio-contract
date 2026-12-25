@@ -83,7 +83,9 @@ pub struct Term {
     pub status: TermStatus,
     /// Ledger timestamp of the institution's attestation, 0 if never attested.
     pub attested_at: u64,
-    /// Earliest timestamp at which `release_term` may run, 0 if not attested.
+    /// Earliest timestamp at which `release_term` may run. For an attested
+    /// term this is the end of the dispute window. For a scheduled term it is
+    /// the term's unlock time. 0 for an unattested term of an attested grant.
     pub release_after: u64,
     /// Optional document proof submitted with the attestation, such as an
     /// IPFS CID or a SHA-256 hex digest.

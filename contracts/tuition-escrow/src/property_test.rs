@@ -40,6 +40,8 @@ enum Action {
     PassWindow,
     /// Push it forward, but not far enough.
     Tick,
+    /// Batch-settle the grant through `sweep`.
+    Sweep,
 }
 
 fn action_strategy() -> impl Strategy<Value = Action> {
@@ -52,6 +54,7 @@ fn action_strategy() -> impl Strategy<Value = Action> {
         1 => Just(Action::Cancel),
         3 => Just(Action::PassWindow),
         2 => Just(Action::Tick),
+        2 => Just(Action::Sweep),
     ]
 }
 
@@ -67,6 +70,16 @@ struct World {
 }
 
 fn world(terms_total: u32) -> World {
+    build_world(terms_total, false)
+}
+
+/// A world whose grant releases on a schedule: one unlock per dispute window,
+/// the first one window from now, so `PassWindow` unlocks roughly one term.
+fn scheduled_world(terms_total: u32) -> World {
+    build_world(terms_total, true)
+}
+
+fn build_world(terms_total: u32, scheduled: bool) -> World {
     let env = Env::default();
     env.mock_all_auths();
 
@@ -98,14 +111,30 @@ fn world(terms_total: u32) -> World {
     );
     registry.verify(&institution);
 
-    let grant_id = escrow.create_grant(
-        &sponsor,
-        &beneficiary,
-        &institution,
-        &token_id,
-        &TERM_AMOUNT,
-        &terms_total,
-    );
+    let grant_id = if scheduled {
+        let now = env.ledger().timestamp();
+        let mut unlock_times = soroban_sdk::Vec::new(&env);
+        for i in 0..terms_total {
+            unlock_times.push_back(now + WINDOW * u64::from(i + 1));
+        }
+        escrow.create_scheduled_grant(
+            &sponsor,
+            &beneficiary,
+            &institution,
+            &token_id,
+            &TERM_AMOUNT,
+            &unlock_times,
+        )
+    } else {
+        escrow.create_grant(
+            &sponsor,
+            &beneficiary,
+            &institution,
+            &token_id,
+            &TERM_AMOUNT,
+            &terms_total,
+        )
+    };
     let token = token::TokenClient::new(&env, &token_id);
 
     World {
@@ -228,6 +257,29 @@ impl World {
                 let now = self.env.ledger().timestamp();
                 self.env.ledger().with_mut(|l| l.timestamp = now + 60);
             }
+            Action::Sweep => {
+                let ids = soroban_sdk::vec![&self.env, self.grant_id];
+                let _ = self.escrow.try_sweep(&ids);
+            }
+        }
+    }
+
+    /// A scheduled term is never released before its unlock time: every
+    /// released term's `release_after` (its unlock time) is already behind the
+    /// ledger clock.
+    fn assert_no_early_release(&self) {
+        let now = self.env.ledger().timestamp();
+        for index in 0..self.terms_total {
+            let term = self.escrow.get_term(&self.grant_id, &index);
+            if term.status == TermStatus::Released {
+                assert!(
+                    term.release_after <= now,
+                    "term {} released at {} before its unlock at {}",
+                    index,
+                    now,
+                    term.release_after
+                );
+            }
         }
     }
 }
@@ -252,6 +304,32 @@ proptest! {
             w.assert_conservation();
             w.assert_escrow_matches_liability();
             w.assert_terms_consistent();
+        }
+    }
+
+    /// The same invariants for a grant released on a schedule, where attest
+    /// and dispute are always rejected and time alone unlocks each term.
+    #[test]
+    fn scheduled_grant_invariants_hold_under_any_action_sequence(
+        terms_total in 1u32..5,
+        actions in proptest::collection::vec(action_strategy(), 1..24),
+    ) {
+        let w = scheduled_world(terms_total);
+        w.assert_conservation();
+        w.assert_escrow_matches_liability();
+
+        for action in &actions {
+            w.apply(action);
+            w.assert_conservation();
+            w.assert_escrow_matches_liability();
+            w.assert_terms_consistent();
+            w.assert_no_early_release();
+            // Nothing in a scheduled grant ever becomes attested or disputed.
+            let grant = w.escrow.get_grant(&w.grant_id);
+            if grant.next_term < terms_total {
+                let current = w.escrow.get_term(&w.grant_id, &grant.next_term);
+                prop_assert_eq!(current.status, TermStatus::Pending);
+            }
         }
     }
 

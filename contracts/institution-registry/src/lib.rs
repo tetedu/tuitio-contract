@@ -11,6 +11,14 @@
 //!
 //! Suspension is reversible and does not claw back funds already escrowed; it
 //! only prevents new grants from naming the institution.
+//!
+//! An institution may also leave on its own with
+//! [`InstitutionRegistry::deactivate`]. A deactivated address cannot be paid,
+//! the admin cannot reinstate it, and it can only register again once a
+//! cooldown has passed. The cooldown has two jobs. It stops an institution
+//! from cycling deactivate/re-register to shed its history, and it gives
+//! grants already escrowed against it time to wind down before the same
+//! address can appear again as a fresh record.
 
 mod errors;
 mod events;
@@ -65,6 +73,12 @@ impl InstitutionRegistry {
     /// Submits a self-registration. The record starts in [`InstitutionStatus::Pending`]
     /// and cannot receive tuition until the admin verifies it.
     ///
+    /// A `Deactivated` address may register again once its cooldown has
+    /// elapsed (`CooldownActive` before then). The old record is replaced by
+    /// a fresh `Pending` one, so it has to be verified again. It keeps its
+    /// original position in [`Self::list`] and does not increase [`Self::count`],
+    /// because both index addresses, not registrations.
+    ///
     /// Authorises: `caller`.
     pub fn register(
         env: Env,
@@ -80,9 +94,19 @@ impl InstitutionRegistry {
             return Err(RegistryError::InvalidMetadata);
         }
         let key = DataKey::Institution(caller.clone());
-        if env.storage().persistent().has(&key) {
-            return Err(RegistryError::InstitutionExists);
-        }
+        let returning = match env.storage().persistent().get::<_, Institution>(&key) {
+            None => false,
+            Some(existing) if existing.status == InstitutionStatus::Deactivated => {
+                let gate = DataKey::ReregisterAfter(caller.clone());
+                let reopens: u64 = env.storage().persistent().get(&gate).unwrap_or(0);
+                if env.ledger().timestamp() < reopens {
+                    return Err(RegistryError::CooldownActive);
+                }
+                env.storage().persistent().remove(&gate);
+                true
+            }
+            Some(_) => return Err(RegistryError::InstitutionExists),
+        };
 
         let record = Institution {
             admin: caller.clone(),
@@ -101,15 +125,17 @@ impl InstitutionRegistry {
 
         // Record the registration position so `list` can page through the
         // registry. Positions are append-only and never reused, so a page
-        // taken now stays stable as more institutions register.
-        let count: u32 = env.storage().instance().get(&DataKey::Count).unwrap_or(0);
-        let position = DataKey::InstitutionAt(count);
-        env.storage().persistent().set(&position, &caller);
-        env.storage()
-            .persistent()
-            .extend_ttl(&position, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-
-        env.storage().instance().set(&DataKey::Count, &(count + 1));
+        // taken now stays stable as more institutions register. A returning
+        // institution already holds a position, so it is not indexed twice.
+        if !returning {
+            let count: u32 = env.storage().instance().get(&DataKey::Count).unwrap_or(0);
+            let position = DataKey::InstitutionAt(count);
+            env.storage().persistent().set(&position, &caller);
+            env.storage()
+                .persistent()
+                .extend_ttl(&position, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+            env.storage().instance().set(&DataKey::Count, &(count + 1));
+        }
         Self::bump_instance(&env);
 
         events::InstitutionRegistered {
@@ -125,11 +151,17 @@ impl InstitutionRegistry {
 
     /// Promotes a `Pending` or `Suspended` institution to `Verified`.
     ///
+    /// A `Deactivated` institution is refused. Letting the admin bring it back
+    /// would skip the cooldown; the way back is [`Self::register`].
+    ///
     /// Authorises: registry admin.
     pub fn verify(env: Env, institution: Address) -> Result<(), RegistryError> {
         Self::require_admin(&env)?;
         let mut record = Self::load(&env, &institution)?;
-        if record.status == InstitutionStatus::Verified {
+        if matches!(
+            record.status,
+            InstitutionStatus::Verified | InstitutionStatus::Deactivated
+        ) {
             return Err(RegistryError::InvalidStatus);
         }
         record.status = InstitutionStatus::Verified;
@@ -158,6 +190,77 @@ impl InstitutionRegistry {
         events::InstitutionSuspended {
             institution,
             suspended_at: record.registered_at,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Withdraws the institution's own registration and starts a cooldown
+    /// during which the address cannot register again.
+    ///
+    /// Allowed from `Pending` (withdrawing an application) or `Verified`
+    /// (leaving the protocol). Refused from `Suspended` with `InvalidStatus`,
+    /// because the admin's suspension must not be shed by deactivating and
+    /// re-registering, and from `Deactivated`, so a running cooldown cannot be
+    /// restarted.
+    ///
+    /// The effect on the escrow is the same as suspension: `is_verified` turns
+    /// false, so no new grant can name the institution, and `payout_of` traps,
+    /// so no term can be released to it. Sponsors with grants in flight can
+    /// still dispute an attested term inside its window and have it refunded,
+    /// or cancel a grant whose current term is unattested.
+    ///
+    /// The cooldown end is fixed now from the configured [`Self::cooldown`].
+    ///
+    /// Authorises: the institution's own `admin` address.
+    pub fn deactivate(env: Env, institution: Address) -> Result<u64, RegistryError> {
+        let mut record = Self::load(&env, &institution)?;
+        record.admin.require_auth();
+        if !matches!(
+            record.status,
+            InstitutionStatus::Pending | InstitutionStatus::Verified
+        ) {
+            return Err(RegistryError::InvalidStatus);
+        }
+
+        let now = env.ledger().timestamp();
+        let reopens = now.saturating_add(Self::cooldown(env.clone()));
+        record.status = InstitutionStatus::Deactivated;
+        Self::store(&env, &institution, &record);
+
+        let gate = DataKey::ReregisterAfter(institution.clone());
+        env.storage().persistent().set(&gate, &reopens);
+        env.storage()
+            .persistent()
+            .extend_ttl(&gate, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+
+        events::InstitutionDeactivated {
+            institution,
+            deactivated_at: now,
+            reregister_after: reopens,
+        }
+        .publish(&env);
+        Ok(reopens)
+    }
+
+    /// Sets the cooldown, in seconds, applied to future deactivations.
+    /// Must be between 1 and [`MAX_COOLDOWN`] (`InvalidCooldown` otherwise).
+    /// Cooldowns already running are not affected.
+    ///
+    /// Authorises: registry admin.
+    pub fn set_cooldown(env: Env, seconds: u64) -> Result<(), RegistryError> {
+        let admin = Self::require_admin(&env)?;
+        if seconds == 0 || seconds > MAX_COOLDOWN {
+            return Err(RegistryError::InvalidCooldown);
+        }
+        let old = Self::cooldown(env.clone());
+        env.storage().instance().set(&DataKey::Cooldown, &seconds);
+        Self::bump_instance(&env);
+
+        events::CooldownUpdated {
+            admin,
+            old_cooldown: old,
+            new_cooldown: seconds,
         }
         .publish(&env);
         Ok(())
@@ -381,6 +484,23 @@ impl InstitutionRegistry {
     /// or `None` when no handover is in flight.
     pub fn pending_admin(env: Env) -> Option<Address> {
         env.storage().instance().get(&DataKey::PendingAdmin)
+    }
+
+    /// Seconds a deactivated institution must wait before registering again.
+    /// [`DEFAULT_COOLDOWN`] until the admin configures another value.
+    pub fn cooldown(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get(&DataKey::Cooldown)
+            .unwrap_or(DEFAULT_COOLDOWN)
+    }
+
+    /// Earliest timestamp at which a deactivated institution may register
+    /// again, or `None` if the address is not deactivated.
+    pub fn reregister_after(env: Env, institution: Address) -> Option<u64> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::ReregisterAfter(institution))
     }
 
     // ----- internal helpers -------------------------------------------------

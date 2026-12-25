@@ -46,6 +46,28 @@ pub struct InstitutionSuspended {
     pub suspended_at: u64,
 }
 
+/// An institution withdrew its own registration. It cannot receive tuition,
+/// and cannot register again before `reregister_after`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstitutionDeactivated {
+    #[topic]
+    pub institution: Address,
+    pub deactivated_at: u64,
+    pub reregister_after: u64,
+}
+
+/// The admin changed the cooldown that applies to future deactivations.
+/// Cooldowns already running keep the end time they were given.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CooldownUpdated {
+    #[topic]
+    pub admin: Address,
+    pub old_cooldown: u64,
+    pub new_cooldown: u64,
+}
+
 /// An institution rotated the address that receives tuition transfers.
 /// Carries both the previous and new payout addresses so indexers and auditors
 /// can track custody changes.

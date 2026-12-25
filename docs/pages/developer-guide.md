@@ -111,6 +111,9 @@ stellar contract invoke --id CDPGTHO2O7LTURTJF7L7ZZZTZCXPNABAPGVRDMBYIJ737R6O3DO
 From TypeScript, the frontend uses the stellar-sdk contract `Client` with
 Freighter signing — see
 [lib/contracts.ts](https://github.com/tetedu/tuitio-frontend/blob/main/lib/contracts.ts).
+The [integration guide](integration-guide.md) has complete JavaScript and Go
+walkthroughs: create and fund, attest, sweep, plus simulation and error
+handling.
 
 ## Deploying the contracts
 
@@ -142,7 +145,8 @@ deployed bytecode. It only handles testnet.
 
 ## Tests
 
-- Contract: `cargo test` — 52 unit tests.
+- Contract: `cargo test` — unit tests for both contracts plus property tests
+  over the escrow state machine.
 - Backend: `go test ./...` — unit + embedded-Postgres integration; plus
   `TestLiveIngestion` (env-guarded) which runs the entire pipeline against
   testnet.
