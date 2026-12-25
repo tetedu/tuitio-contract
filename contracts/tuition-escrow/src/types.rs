@@ -100,6 +100,8 @@ pub enum DataKey {
     Grant(u64),
     /// Term record by (grant id, term index).
     Term(u64, u32),
+    /// Optional third-party attester nominated by an institution.
+    Attester(Address),
     /// Grant ids created for a beneficiary, in creation order.
     BeneficiaryGrants(Address),
 }

@@ -107,6 +107,21 @@ pub struct GrantCompleted {
     pub terms_total: u32,
 }
 
+/// An institution delegated attestation authority to a third party.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AttesterDelegated {
+    #[topic]
+    pub institution: Address,
+    pub attester: Address,
+}
+
+/// An institution revoked its delegated attester.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AttesterRevoked {
+    #[topic]
+    pub institution: Address,
 /// The grant reached a terminal state, either fully settled or cancelled.
 ///
 /// This is the single summary event an indexer can use to detect a finished

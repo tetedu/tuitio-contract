@@ -89,6 +89,7 @@ TermNotFound=4, InstitutionNotVerified=5, InvalidAmount=6, InvalidTermCount=7,
 GrantNotActive=8, TermNotPending=9, TermNotAttested=10, TermNotDisputed=11,
 OutOfOrderTerm=12, DisputeWindowOpen=13, DisputeWindowClosed=14, Overflow=15,
 SettlementInFlight=16, InvalidDisputeWindow=17, BatchTooLarge=18,
+NoAttester=19`
 InvalidEvidenceHash=19`
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
@@ -104,6 +105,22 @@ escrowed funds. Rejects unverified institutions, non-positive amounts, zero
 terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`. Returns the
 grant id.
 
+### `set_attester(institution: Address, attester: Address) -> Result<(), Error>`
+The institution nominates a third-party attester, such as an auditor or
+academic registrar. While set, only `attester` can call `attest_term` for
+grants naming `institution`. The delegate has no other escrow powers and no
+access to the payout address. **Auth:** `institution`. Emits
+`attester_delegated`.
+
+### `revoke_attester(institution: Address) -> Result<(), Error>`
+Removes the delegate and restores the institution's own authority to attest.
+Rejects with `NoAttester` when no delegation is active. **Auth:**
+`institution`. Emits `attester_revoked`.
+
+### `attest_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
+The institution attests a completed term. Only the grant's *next* term is
+accepted. Moves no funds; starts the dispute window. **Auth:** the grant's
+institution, or its nominated delegate when one is set. Emits `term_attested`.
 ### `attest_term(grant_id: u64, term_index: u32, evidence_hash: Option<String>) -> Result<(), Error>`
 The institution attests a completed term. Only the grant's *next* term is
 accepted. Moves no funds; starts the dispute window. `evidence_hash` is an
@@ -149,6 +166,8 @@ the emitted event history. Pruning also removes the grant id from its
 beneficiary's grant index. Emits `grant_pruned` once per removed grant.
 
 ### Reads
+- `get_attester(institution) -> Option<Address>` — current delegate, if any
+- `get_grant(grant_id) -> Result<Grant, Error>`
 - `get_grant(grant_id) -> Result<Grant, Error>` — includes cumulative
   `total_released`, `total_refunded`, and `total_disputed` amounts
 - `get_term(grant_id, term_index) -> Result<Term, Error>` — unattested terms
@@ -164,6 +183,10 @@ beneficiary's grant index. Emits `grant_pruned` once per removed grant.
 Every state change emits a typed event (`registry_initialized`, `escrow_initialized`, `institution_registered`,
 `grant_created`, `term_attested`, `term_released`, `term_disputed`,
 `dispute_resolved`, `term_refunded`, `grant_cancelled`, `grant_completed`,
+`grant_pruned`,
+`institution_verified`, `institution_suspended`, `payout_updated`,
+`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`,
+`attester_delegated`, `attester_revoked`). The indexer decodes these to build the read model; field
 `grant_lifecycle_complete`, `grant_pruned`, `institution_verified`,
 `institution_suspended`, `payout_updated`, `institution_contact_updated`,
 `admin_proposed`, `admin_proposal_cancelled`, `admin_changed`).

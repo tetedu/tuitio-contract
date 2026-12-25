@@ -15,6 +15,8 @@ Contracts (Rust 1.96, `wasm32v1-none`, Stellar CLI 27.0.0):
 ```bash
 git clone https://github.com/tetedu/tuitio-contract
 cd tuitio-contract
+cargo test               # 94 tests
+stellar contract build
 cargo test                       # contract tests
 ./scripts/build_contracts.sh     # optimized wasm + spec JSON
 python3 scripts/check_wasm_size.py
@@ -140,9 +142,37 @@ The hash verifier rebuilds every recorded source commit, then fetches the
 on-chain WASM and compares all three values: manifest, source build, and
 deployed bytecode. It only handles testnet.
 
+## Token transfer ordering (checks-effects-interactions)
+
+Every escrow path that calls `token.transfer` writes the affected state first
+and emits events after the transfer:
+
+- `create_grant`: records the grant and increments the grant id before pulling
+  the sponsor's funds.
+- `release_term` and `sweep`: mark the term `Released` and advance the grant
+  before `pay`.
+- `resolve_dispute`: marks the term `Released` or `Refunded` and advances the
+  grant before the payout or refund.
+- `cancel_grant`: sets the grant status to `Cancelled` before the refund.
+
+Invariant: no token transfer runs while the escrow still records the term or
+grant as owed or open. A malicious token contract that re-enters the escrow
+during `transfer` therefore sees the already-updated state and cannot be paid
+twice or refunded twice. If `token.transfer` traps, Soroban rolls back the
+whole transaction, including the earlier state writes and events. The read-only
+registry lookups (`payout_of`) call the configured trusted registry and move no
+funds; `sweep` calls it through `try_payout_of` before writing state so one
+suspended institution can be skipped without reverting the batch.
+
+The reentrancy test `release_commits_state_before_calling_the_token` uses a
+malicious `ReentrantToken` that calls `release_term` from inside `transfer` and
+asserts that the second release is rejected and the transfer runs once.
+
 ## Tests
 
-- Contract: `cargo test` — 52 unit tests.
+- Contract: `cargo test` — 94 unit tests. Includes the sweep resource-budget
+  check in `sweep_at_batch_cap_fits_within_network_limits` (see
+  [Sweep resource budget](resource-budget.md)).
 - Backend: `go test ./...` — unit + embedded-Postgres integration; plus
   `TestLiveIngestion` (env-guarded) which runs the entire pipeline against
   testnet.

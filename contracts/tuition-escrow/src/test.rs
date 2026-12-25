@@ -5,9 +5,11 @@
 use super::*;
 use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
 use soroban_sdk::{
+    contract, contractimpl, symbol_short,
     testutils::{Address as _, Events as _, Ledger as _},
     token, vec, Address, Env, Event, String,
 };
+use std::println;
 
 /// One academic term, priced in USDC's 7 decimals. 50.0000000 USDC.
 const TERM_AMOUNT: i128 = 50_0000000;
@@ -1187,6 +1189,232 @@ fn settleable_rejects_an_oversized_batch() {
     assert_eq!(err, EscrowError::BatchTooLarge);
 }
 
+// ----- sweep resource budget -------------------------------------------------
+
+// Network invocation limits implemented by Stellar Mainnet, as snapshotted in
+// soroban-sdk 27.0.6 `InvocationResourceLimits::mainnet()`
+// (src/testutils/cost_estimate.rs), which cites
+// https://lab.stellar.org/network-limits and `stellar network settings --network mainnet`.
+const MAX_TX_INSTRUCTIONS: i64 = 400_000_000;
+const MAX_TX_MEMORY_BYTES: i64 = 40 * 1024 * 1024; // 41_943_040
+const MAX_TX_DISK_READ_ENTRIES: u32 = 200;
+const MAX_TX_WRITE_ENTRIES: u32 = 200;
+const MAX_TX_LEDGER_ENTRIES: u32 = 400;
+
+#[test]
+fn sweep_at_batch_cap_fits_within_network_limits() {
+    let f = setup();
+    // The default test harness enforces Mainnet limits on every invocation,
+    // including its auth-snapshot hook. Disable that so this test can measure
+    // the batch and assert against the explicit limit constants below.
+    f.env.cost_estimate().disable_resource_limits();
+    let mut ids = soroban_sdk::Vec::new(&f.env);
+    for _ in 0..MAX_SWEEP {
+        let grant_id = f.create();
+        f.escrow.attest_term(&grant_id, &0);
+        ids.push_back(grant_id);
+    }
+    f.advance(WINDOW + 1);
+
+    f.env.cost_estimate().budget().reset_unlimited();
+    let released = f.escrow.sweep(&ids);
+    assert_eq!(released, MAX_SWEEP, "every grant in the batch settles");
+
+    let resources = f.env.cost_estimate().resources();
+    println!("sweep at MAX_SWEEP={} -> instructions={}, mem_bytes={}, disk_read_entries={}, write_entries={}, memory_read_entries={}",
+        MAX_SWEEP,
+        resources.instructions,
+        resources.mem_bytes,
+        resources.disk_read_entries,
+        resources.write_entries,
+        resources.memory_read_entries,
+    );
+
+    assert!(
+        resources.instructions > 0 && resources.mem_bytes > 0,
+        "cost estimate must have metered the invocation"
+    );
+    assert!(
+        resources.instructions <= MAX_TX_INSTRUCTIONS,
+        "sweep full batch CPU {} exceeds limit {}",
+        resources.instructions,
+        MAX_TX_INSTRUCTIONS
+    );
+    assert!(
+        resources.mem_bytes <= MAX_TX_MEMORY_BYTES,
+        "sweep full batch memory {} exceeds limit {}",
+        resources.mem_bytes,
+        MAX_TX_MEMORY_BYTES
+    );
+    assert!(
+        resources.disk_read_entries <= MAX_TX_DISK_READ_ENTRIES,
+        "sweep full batch disk reads {} exceeds limit {}",
+        resources.disk_read_entries,
+        MAX_TX_DISK_READ_ENTRIES
+    );
+    assert!(
+        resources.write_entries <= MAX_TX_WRITE_ENTRIES,
+        "sweep full batch writes {} exceeds limit {}",
+        resources.write_entries,
+        MAX_TX_WRITE_ENTRIES
+    );
+    assert!(
+        resources.memory_read_entries <= MAX_TX_LEDGER_ENTRIES,
+        "sweep full batch ledger entries {} exceeds limit {}",
+        resources.memory_read_entries,
+        MAX_TX_LEDGER_ENTRIES
+    );
+}
+
+// ----- delegated attestation -------------------------------------------------
+
+#[test]
+fn institution_can_delegate_attestation_to_a_third_party() {
+    let f = setup();
+    let grant_id = f.create();
+    let delegate = Address::generate(&f.env);
+
+    f.escrow.set_attester(&f.institution, &delegate);
+    assert_eq!(f.escrow.get_attester(&f.institution), Some(delegate));
+
+    f.escrow.attest_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Attested
+    );
+}
+
+#[test]
+fn institution_can_revoke_the_delegate() {
+    let f = setup();
+    let grant_id = f.create();
+    let delegate = Address::generate(&f.env);
+
+    f.escrow.set_attester(&f.institution, &delegate);
+    f.escrow.revoke_attester(&f.institution);
+    assert_eq!(f.escrow.get_attester(&f.institution), None);
+
+    // Once revoked, the institution attests directly again.
+    f.escrow.attest_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Attested
+    );
+}
+
+#[test]
+fn revoking_without_a_delegate_is_reported() {
+    let f = setup();
+    let err = f
+        .escrow
+        .try_revoke_attester(&f.institution)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::NoAttester);
+}
+
+#[test]
+#[should_panic]
+fn set_attester_requires_the_institution_signature() {
+    let f = setup();
+    let delegate = Address::generate(&f.env);
+    f.env.set_auths(&[]);
+    f.escrow.set_attester(&f.institution, &delegate);
+}
+
+#[test]
+#[should_panic]
+fn delegated_attestation_requires_the_delegate_signature() {
+    let f = setup();
+    let grant_id = f.create();
+    let delegate = Address::generate(&f.env);
+    f.escrow.set_attester(&f.institution, &delegate);
+    f.env.set_auths(&[]);
+    f.escrow.attest_term(&grant_id, &0);
+}
+
+// ----- checks-effects-interactions ------------------------------------------
+
+/// A token that tries to re-enter `release_term` during `transfer`.
+#[contract]
+pub struct ReentrantToken;
+
+#[contractimpl]
+impl ReentrantToken {
+    pub fn arm(env: Env, escrow: Address, grant_id: u64) {
+        env.storage().instance().set(&symbol_short!("armed"), &true);
+        env.storage()
+            .instance()
+            .set(&symbol_short!("escrow"), &escrow);
+        env.storage()
+            .instance()
+            .set(&symbol_short!("grant"), &grant_id);
+        env.storage().instance().set(&symbol_short!("xfer"), &0u32);
+        env.storage()
+            .instance()
+            .set(&symbol_short!("reentered"), &false);
+    }
+
+    pub fn transfer(env: Env, _from: Address, _to: Address, _amount: i128) {
+        let count: u32 = env
+            .storage()
+            .instance()
+            .get(&symbol_short!("xfer"))
+            .unwrap_or(0);
+        env.storage()
+            .instance()
+            .set(&symbol_short!("xfer"), &(count + 1));
+
+        let armed: bool = env
+            .storage()
+            .instance()
+            .get(&symbol_short!("armed"))
+            .unwrap_or(false);
+        if armed {
+            env.storage()
+                .instance()
+                .set(&symbol_short!("armed"), &false);
+            let escrow: Address = env
+                .storage()
+                .instance()
+                .get(&symbol_short!("escrow"))
+                .unwrap();
+            let grant_id: u64 = env
+                .storage()
+                .instance()
+                .get(&symbol_short!("grant"))
+                .unwrap();
+            let client = TuitionEscrowClient::new(&env, &escrow);
+            let succeeded = matches!(client.try_release_term(&grant_id, &0), Ok(Ok(())));
+            env.storage()
+                .instance()
+                .set(&symbol_short!("reentered"), &succeeded);
+        }
+    }
+
+    pub fn transfers(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&symbol_short!("xfer"))
+            .unwrap_or(0)
+    }
+
+    pub fn reentered(env: Env) -> bool {
+        env.storage()
+            .instance()
+            .get(&symbol_short!("reentered"))
+            .unwrap_or(false)
+    }
+}
+
+/// The state change lands before the token transfer: a reentrant `release_term`
+/// sees the term as already released and cannot pay it a second time.
+#[test]
+fn release_commits_state_before_calling_the_token() {
+    let f = setup();
+    let token_id = f.env.register(ReentrantToken, ());
+    let token = ReentrantTokenClient::new(&f.env, &token_id);
 // ----- boundary values ------------------------------------------------------
 
 #[test]
@@ -1296,6 +1524,22 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
         &f.sponsor,
         &f.beneficiary,
         &f.institution,
+        &token_id,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+    token.arm(&f.escrow.address, &grant_id);
+
+    f.escrow.attest_term(&grant_id, &0);
+    f.advance(WINDOW + 1);
+    f.escrow.release_term(&grant_id, &0);
+
+    assert_eq!(token.transfers(), 1, "release must pay exactly once");
+    assert!(!token.reentered(), "reentrant release must be rejected");
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Released
+    );
         &f.token.address,
         &amount,
         &terms,
