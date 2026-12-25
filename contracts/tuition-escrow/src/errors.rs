@@ -42,4 +42,6 @@ pub enum EscrowError {
     BatchTooLarge = 18,
     /// An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`.
     InvalidEvidenceHash = 19,
+    /// A token-transfer entrypoint was re-entered before it finished.
+    Reentrancy = 20,
 }

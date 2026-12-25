@@ -84,12 +84,16 @@ Reads. `pending_admin` is `None` when no handover is in flight.
 
 ## tuition-escrow
 
+Token-transfer entrypoints reject a re-entrant call with `Reentrancy=20`.
+Term statuses are packed three bits per term in one bitmap entry per grant;
+attested-term timestamps and evidence hashes live in one metadata entry.
+
 Errors: `AlreadyInitialized=1, NotInitialized=2, GrantNotFound=3,
 TermNotFound=4, InstitutionNotVerified=5, InvalidAmount=6, InvalidTermCount=7,
 GrantNotActive=8, TermNotPending=9, TermNotAttested=10, TermNotDisputed=11,
 OutOfOrderTerm=12, DisputeWindowOpen=13, DisputeWindowClosed=14, Overflow=15,
 SettlementInFlight=16, InvalidDisputeWindow=17, BatchTooLarge=18,
-InvalidEvidenceHash=19`
+InvalidEvidenceHash=19, Reentrancy=20`
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the
@@ -143,10 +147,11 @@ grant's sponsor. Emits `grant_cancelled` and `grant_lifecycle_complete`.
 Permissionlessly removes the persistent grant records for completed or
 cancelled grants, returning the number removed. Active grants and unknown ids
 are skipped. Accepts at most 20 ids per call; larger batches return
-`BatchTooLarge`. Per-term records expire through their existing storage TTL.
-Pruned grant and term views are no longer available, so indexers should retain
-the emitted event history. Pruning also removes the grant id from its
-beneficiary's grant index. Emits `grant_pruned` once per removed grant.
+`BatchTooLarge`. The grant's packed term-state bitmap and term metadata are
+removed with its grant record. Pruned grant and term views are no longer
+available, so indexers should retain the emitted event history. Pruning also
+removes the grant id from its beneficiary's grant index. Emits `grant_pruned`
+once per removed grant.
 
 ### Reads
 - `get_grant(grant_id) -> Result<Grant, Error>` — includes cumulative

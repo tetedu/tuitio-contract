@@ -40,6 +40,7 @@ mod test;
 
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
+use types::TermRecord;
 pub use types::{Config, DataKey, Grant, GrantStatus, Term, TermStatus, MAX_EVIDENCE_HASH_LEN};
 
 use soroban_sdk::{contract, contractimpl, token, Address, Env, String, Vec};
@@ -56,6 +57,11 @@ const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
 /// Maximum grants a single prune call will inspect.
 const MAX_PRUNE: u32 = 20;
+/// Bits used per term status in the packed term-state bitmap.
+const TERM_STATUS_BITS: u32 = 3;
+/// Three-bit term statuses packed into one `u32` bitmap word.
+const TERMS_PER_STATE_WORD: u32 = 32 / TERM_STATUS_BITS;
+const TERM_STATUS_MASK: u32 = 0b111;
 
 #[contract]
 pub struct TuitionEscrow;
@@ -136,6 +142,7 @@ impl TuitionEscrow {
             .checked_mul(i128::from(terms_total))
             .ok_or(EscrowError::Overflow)?;
 
+        Self::enter_token_transfer(&env)?;
         token::TokenClient::new(&env, &token_id).transfer(
             &sponsor,
             env.current_contract_address(),
@@ -194,6 +201,7 @@ impl TuitionEscrow {
         }
         .publish(&env);
 
+        Self::exit_token_transfer(&env);
         Ok(grant_id)
     }
 
@@ -273,6 +281,7 @@ impl TuitionEscrow {
             return Err(EscrowError::DisputeWindowOpen);
         }
 
+        Self::enter_token_transfer(&env)?;
         let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
         Self::pay(&env, &grant.token, &payout, grant.term_amount);
 
@@ -288,6 +297,7 @@ impl TuitionEscrow {
             amount: grant.term_amount,
         }
         .publish(&env);
+        Self::exit_token_transfer(&env);
         Ok(())
     }
 
@@ -316,6 +326,7 @@ impl TuitionEscrow {
         let registry = RegistryClient::new(&env, &config.registry);
         let mut released: u32 = 0;
 
+        Self::enter_token_transfer(&env)?;
         for grant_id in grant_ids.iter() {
             let mut grant = match Self::get_grant_or_err(&env, grant_id) {
                 Ok(g) => g,
@@ -357,6 +368,7 @@ impl TuitionEscrow {
             released += 1;
         }
 
+        Self::exit_token_transfer(&env);
         Ok(released)
     }
 
@@ -416,6 +428,7 @@ impl TuitionEscrow {
             return Err(EscrowError::TermNotDisputed);
         }
 
+        Self::enter_token_transfer(&env)?;
         if release {
             let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
             Self::pay(&env, &grant.token, &payout, grant.term_amount);
@@ -443,6 +456,7 @@ impl TuitionEscrow {
             amount: grant.term_amount,
         }
         .publish(&env);
+        Self::exit_token_transfer(&env);
         Ok(())
     }
 
@@ -472,6 +486,7 @@ impl TuitionEscrow {
             .checked_mul(i128::from(remaining_terms))
             .ok_or(EscrowError::Overflow)?;
 
+        Self::enter_token_transfer(&env)?;
         if refund > 0 {
             Self::pay(&env, &grant.token, &grant.sponsor, refund);
         }
@@ -498,14 +513,15 @@ impl TuitionEscrow {
             total_disputed,
         }
         .publish(&env);
+        Self::exit_token_transfer(&env);
         Ok(())
     }
 
     /// Removes completed or cancelled grant records from persistent storage.
     ///
-    /// Active grants and unknown ids are skipped. The per-term records of
-    /// pruned grants are left to expire under their existing TTL; callers
-    /// should rely on the event history for historical grant data.
+    /// Active grants and unknown ids are skipped. The packed term-state bitmap
+    /// and term metadata of a pruned grant are removed with its grant record;
+    /// callers should rely on the event history for historical grant data.
     /// Permissionless and limited to `MAX_PRUNE` ids per call.
     pub fn prune(env: Env, grant_ids: Vec<u64>) -> Result<u32, EscrowError> {
         Self::config(&env)?;
@@ -525,6 +541,12 @@ impl TuitionEscrow {
             }
 
             env.storage().persistent().remove(&key);
+            env.storage()
+                .persistent()
+                .remove(&DataKey::TermStates(grant_id));
+            env.storage()
+                .persistent()
+                .remove(&DataKey::TermRecords(grant_id));
             let beneficiary_key = DataKey::BeneficiaryGrants(grant.beneficiary.clone());
             if let Some(ids) = env
                 .storage()
@@ -570,16 +592,19 @@ impl TuitionEscrow {
 
     /// Every term of a grant, in order, in one read.
     ///
-    /// Terms that have never been attested are not stored (see
-    /// [`Self::load_term`]), so this synthesises them as `Pending` to return a
-    /// complete `terms_total`-long timeline. It saves a client — the backend
-    /// reconciler, or the grant-detail page — from issuing one call per term.
-    /// The position in the returned vector is the term index.
+    /// The status bitmap and metadata vector are each read once, then reused
+    /// for every term. Terms that have never been attested are synthesised as
+    /// `Pending` to return a complete `terms_total`-long timeline. It saves a
+    /// client — the backend reconciler, or the grant-detail page — from issuing
+    /// one call per term. The position in the returned vector is the term
+    /// index.
     pub fn get_terms(env: Env, grant_id: u64) -> Result<Vec<Term>, EscrowError> {
         let grant = Self::get_grant_or_err(&env, grant_id)?;
+        let states = Self::load_term_states(&env, grant_id);
+        let records = Self::load_term_records(&env, grant_id);
         let mut terms = Vec::new(&env);
         for term_index in 0..grant.terms_total {
-            terms.push_back(Self::load_term(&env, grant_id, term_index));
+            terms.push_back(Self::term_from_state(&states, &records, term_index));
         }
         Ok(terms)
     }
@@ -718,26 +743,137 @@ impl TuitionEscrow {
             .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
     }
 
-    /// Terms default to `Pending` rather than being written at creation, so a
-    /// 12-term grant costs one storage entry instead of thirteen.
+    /// Terms default to `Pending`; only their three-bit status is stored in
+    /// one packed bitmap entry per grant, so unattested terms cost nothing.
     fn load_term(env: &Env, grant_id: u64, term_index: u32) -> Term {
+        let states = Self::load_term_states(env, grant_id);
+        let records = Self::load_term_records(env, grant_id);
+        Self::term_from_state(&states, &records, term_index)
+    }
+
+    fn load_term_states(env: &Env, grant_id: u64) -> Vec<u32> {
         env.storage()
             .persistent()
-            .get(&DataKey::Term(grant_id, term_index))
-            .unwrap_or(Term {
-                status: TermStatus::Pending,
-                attested_at: 0,
-                release_after: 0,
-                evidence_hash: None,
-            })
+            .get(&DataKey::TermStates(grant_id))
+            .unwrap_or_else(|| Vec::new(env))
+    }
+
+    fn load_term_records(env: &Env, grant_id: u64) -> Vec<TermRecord> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::TermRecords(grant_id))
+            .unwrap_or_else(|| Vec::new(env))
+    }
+
+    fn term_from_state(states: &Vec<u32>, records: &Vec<TermRecord>, term_index: u32) -> Term {
+        let status = Self::term_status_at(states, term_index);
+        let (attested_at, release_after, evidence_hash) = match records.get(term_index) {
+            Some(record) => (
+                record.attested_at,
+                record.release_after,
+                record.evidence_hash.clone(),
+            ),
+            None => (0, 0, None),
+        };
+        Term {
+            status,
+            attested_at,
+            release_after,
+            evidence_hash,
+        }
+    }
+
+    fn term_status_at(states: &Vec<u32>, term_index: u32) -> TermStatus {
+        let word_index = term_index / TERMS_PER_STATE_WORD;
+        let Some(word) = states.get(word_index) else {
+            return TermStatus::Pending;
+        };
+        let shift = (term_index % TERMS_PER_STATE_WORD) * TERM_STATUS_BITS;
+        match (word >> shift) & TERM_STATUS_MASK {
+            1 => TermStatus::Attested,
+            2 => TermStatus::Disputed,
+            3 => TermStatus::Released,
+            4 => TermStatus::Refunded,
+            _ => TermStatus::Pending,
+        }
+    }
+
+    fn status_bits(status: TermStatus) -> u32 {
+        match status {
+            TermStatus::Pending => 0,
+            TermStatus::Attested => 1,
+            TermStatus::Disputed => 2,
+            TermStatus::Released => 3,
+            TermStatus::Refunded => 4,
+        }
     }
 
     fn put_term(env: &Env, grant_id: u64, term_index: u32, term: &Term) {
-        let key = DataKey::Term(grant_id, term_index);
-        env.storage().persistent().set(&key, term);
+        if term.status == TermStatus::Pending {
+            return;
+        }
+
+        let state_key = DataKey::TermStates(grant_id);
+        let mut states: Vec<u32> = env
+            .storage()
+            .persistent()
+            .get(&state_key)
+            .unwrap_or_else(|| Vec::new(env));
+        let word_index = term_index / TERMS_PER_STATE_WORD;
+        while states.len() <= word_index {
+            states.push_back(0);
+        }
+        let shift = (term_index % TERMS_PER_STATE_WORD) * TERM_STATUS_BITS;
+        let word = states.get(word_index).unwrap_or(0);
+        let updated =
+            (word & !(TERM_STATUS_MASK << shift)) | (Self::status_bits(term.status) << shift);
+        states.set(word_index, updated);
+        env.storage().persistent().set(&state_key, &states);
         env.storage()
             .persistent()
-            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+            .extend_ttl(&state_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+
+        let record_key = DataKey::TermRecords(grant_id);
+        let mut records: Vec<TermRecord> = env
+            .storage()
+            .persistent()
+            .get(&record_key)
+            .unwrap_or_else(|| Vec::new(env));
+        while records.len() <= term_index {
+            records.push_back(TermRecord {
+                attested_at: 0,
+                release_after: 0,
+                evidence_hash: None,
+            });
+        }
+        records.set(
+            term_index,
+            TermRecord {
+                attested_at: term.attested_at,
+                release_after: term.release_after,
+                evidence_hash: term.evidence_hash.clone(),
+            },
+        );
+        env.storage().persistent().set(&record_key, &records);
+        env.storage()
+            .persistent()
+            .extend_ttl(&record_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+    }
+
+    fn enter_token_transfer(env: &Env) -> Result<(), EscrowError> {
+        // Temporary storage is visible across nested call frames; instance
+        // storage is cached per frame and may not be visible on re-entry.
+        let key = DataKey::ReentrancyGuard;
+        if env.storage().temporary().has(&key) {
+            return Err(EscrowError::Reentrancy);
+        }
+        env.storage().temporary().set(&key, &true);
+        Self::bump_instance(env);
+        Ok(())
+    }
+
+    fn exit_token_transfer(env: &Env) {
+        env.storage().temporary().remove(&DataKey::ReentrancyGuard);
     }
 
     fn pay(env: &Env, token_id: &Address, to: &Address, amount: i128) {

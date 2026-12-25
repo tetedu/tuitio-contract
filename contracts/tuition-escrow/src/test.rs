@@ -94,6 +94,57 @@ impl Fixture<'_> {
         self.escrow.attest_term(&grant_id, &term, &None);
         self.advance(WINDOW + 1);
     }
+
+    fn set_reentrancy_guard(&self, locked: bool) {
+        self.env.as_contract(&self.escrow.address, || {
+            if locked {
+                self.env
+                    .storage()
+                    .temporary()
+                    .set(&DataKey::ReentrancyGuard, &true);
+            } else {
+                self.env
+                    .storage()
+                    .temporary()
+                    .remove(&DataKey::ReentrancyGuard);
+            }
+        });
+    }
+
+    fn reentrancy_guard_set(&self) -> bool {
+        self.env.as_contract(&self.escrow.address, || {
+            self.env
+                .storage()
+                .temporary()
+                .has(&DataKey::ReentrancyGuard)
+        })
+    }
+}
+
+fn count_persistent_entries_for(env: &Env, contract: &Address) -> usize {
+    let address: soroban_sdk::xdr::ScAddress = contract.into();
+    let mut count = 0;
+    for entry in env.host().get_stored_entries().unwrap() {
+        let (_, Some((ledger_entry, _))) = entry else {
+            continue;
+        };
+        let soroban_sdk::xdr::LedgerEntry {
+            data:
+                soroban_sdk::xdr::LedgerEntryData::ContractData(soroban_sdk::xdr::ContractDataEntry {
+                    contract: ref entry_contract,
+                    durability: soroban_sdk::xdr::ContractDataDurability::Persistent,
+                    ..
+                }),
+            ..
+        } = *ledger_entry
+        else {
+            continue;
+        };
+        if entry_contract == &address {
+            count += 1;
+        }
+    }
+    count
 }
 
 // ----- creation -------------------------------------------------------------
@@ -1283,6 +1334,183 @@ fn one_stroop_terms_release_exactly_one_stroop_each() {
     );
     assert_eq!(f.token.balance(&f.escrow.address), 0);
     assert_eq!(f.escrow.locked_amount(&grant_id), 0);
+}
+
+// ----- packed term states and reentrancy ------------------------------------
+
+#[test]
+fn term_states_are_packed_into_constant_number_of_storage_entries() {
+    let f = setup();
+    let terms = 25u32;
+    let proof = String::from_str(&f.env, "ipfs://term-1-proof");
+    let grant_id = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &terms,
+    );
+
+    for term in 0..terms {
+        let evidence = if term == 1 { Some(proof.clone()) } else { None };
+        f.escrow.attest_term(&grant_id, &term, &evidence);
+        if term % 3 == 0 {
+            f.escrow.dispute_term(&grant_id, &term);
+            f.escrow.resolve_dispute(&grant_id, &term, &(term % 2 == 0));
+        } else {
+            f.advance(WINDOW + 1);
+            f.escrow.release_term(&grant_id, &term);
+        }
+    }
+
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
+    let stored_entries = count_persistent_entries_for(&f.env, &f.escrow.address);
+    assert_eq!(
+        stored_entries, 5,
+        "contract instance plus grant, beneficiary index, state bitmap and metadata should be the only persistent entries"
+    );
+
+    let timeline = f.escrow.get_terms(&grant_id);
+    assert_eq!(timeline.len(), terms);
+    for term in 0..terms {
+        let expected = if term % 3 == 0 && term % 2 == 1 {
+            TermStatus::Refunded
+        } else {
+            TermStatus::Released
+        };
+        assert_eq!(timeline.get(term).unwrap().status, expected);
+    }
+    assert_eq!(timeline.get(1).unwrap().evidence_hash, Some(proof.clone()));
+    assert_eq!(f.escrow.get_term(&grant_id, &1).evidence_hash, Some(proof));
+}
+
+#[test]
+fn reentrancy_guard_blocks_create_grant_and_clears_after_success() {
+    let f = setup();
+    let sponsor_before = f.token.balance(&f.sponsor);
+    f.set_reentrancy_guard(true);
+
+    let err = f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &TERMS,
+        )
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::Reentrancy);
+    assert_eq!(f.token.balance(&f.sponsor), sponsor_before);
+    assert_eq!(f.escrow.next_grant_id(), 0);
+
+    f.set_reentrancy_guard(false);
+    f.create();
+    assert!(!f.reentrancy_guard_set());
+}
+
+#[test]
+fn reentrancy_guard_blocks_release_term_without_paying() {
+    let f = setup();
+    let grant_id = f.create();
+    f.attest_and_wait(grant_id, 0);
+    f.set_reentrancy_guard(true);
+
+    let err = f
+        .escrow
+        .try_release_term(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::Reentrancy);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Attested
+    );
+    assert_eq!(f.token.balance(&f.school_payout), 0);
+}
+
+#[test]
+fn reentrancy_guard_blocks_sweep_without_paying() {
+    let f = setup();
+    let grant_id = f.create();
+    f.attest_and_wait(grant_id, 0);
+    f.set_reentrancy_guard(true);
+    let ids = vec![&f.env, grant_id];
+
+    let err = f.escrow.try_sweep(&ids).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::Reentrancy);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Attested
+    );
+    assert_eq!(f.escrow.get_grant(&grant_id).next_term, 0);
+    assert_eq!(f.token.balance(&f.school_payout), 0);
+}
+
+#[test]
+fn reentrancy_guard_blocks_dispute_refund_without_paying() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.escrow.dispute_term(&grant_id, &0);
+    let escrow_before = f.token.balance(&f.escrow.address);
+    f.set_reentrancy_guard(true);
+
+    let err = f
+        .escrow
+        .try_resolve_dispute(&grant_id, &0, &false)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::Reentrancy);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Disputed
+    );
+    assert_eq!(f.token.balance(&f.escrow.address), escrow_before);
+}
+
+#[test]
+fn reentrancy_guard_blocks_cancel_refund_without_paying() {
+    let f = setup();
+    let grant_id = f.create();
+    let sponsor_before = f.token.balance(&f.sponsor);
+    f.set_reentrancy_guard(true);
+
+    let err = f.escrow.try_cancel_grant(&grant_id).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::Reentrancy);
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Active);
+    assert_eq!(f.token.balance(&f.sponsor), sponsor_before);
+}
+
+#[test]
+fn successful_token_entrypoints_clear_the_reentrancy_guard() {
+    let f = setup();
+    let grant_id = f.create();
+    assert!(!f.reentrancy_guard_set());
+
+    f.attest_and_wait(grant_id, 0);
+    f.escrow.release_term(&grant_id, &0);
+    assert!(!f.reentrancy_guard_set());
+
+    f.escrow.attest_term(&grant_id, &1, &None);
+    f.escrow.dispute_term(&grant_id, &1);
+    f.escrow.resolve_dispute(&grant_id, &1, &false);
+    assert!(!f.reentrancy_guard_set());
+
+    let swept = f.create();
+    f.attest_and_wait(swept, 0);
+    assert_eq!(f.escrow.sweep(&vec![&f.env, swept]), 1);
+    assert!(!f.reentrancy_guard_set());
+
+    let cancelled = f.create();
+    f.escrow.cancel_grant(&cancelled);
+    assert!(!f.reentrancy_guard_set());
 }
 
 #[test]
