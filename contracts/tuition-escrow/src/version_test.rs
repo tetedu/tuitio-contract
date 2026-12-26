@@ -86,7 +86,7 @@ fn version_survives_grant_lifecycle() {
         &term_amount,
         &1,
     );
-    escrow.attest_term(&grant_id, &0);
+    escrow.attest_term(&grant_id, &0, &None);
     let now = env.ledger().timestamp();
     env.ledger().with_mut(|l| l.timestamp = now + WINDOW);
     escrow.release_term(&grant_id, &0);

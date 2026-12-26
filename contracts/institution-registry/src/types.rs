@@ -28,6 +28,11 @@ pub struct Institution {
     pub status: InstitutionStatus,
     /// Ledger timestamp at registration.
     pub registered_at: u64,
+    /// Optional encrypted email hash for dispute notifications.
+    pub contact_hash: Option<String>,
+    /// Optional communication channel identifier, such as an email address or
+    /// messaging handle, used to reach the institution during a dispute.
+    pub contact_channel: Option<String>,
 }
 
 /// Contract version reported by [`crate::InstitutionRegistry::version`].
@@ -46,9 +51,21 @@ pub enum DataKey {
     Institution(Address),
     /// Monotonic count of registered institutions.
     Count,
+    /// Current number of institutions in `Verified` status.
+    VerifiedCount,
     /// Institution address by registration position, so the registry can be
     /// walked without loading every record.
     InstitutionAt(u32),
+}
+
+/// Headline counters for the registry, returned by a single view call.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RegistryStats {
+    /// Number of institutions ever registered, matching `count`.
+    pub total_count: u32,
+    /// Number of institutions currently in `Verified` status.
+    pub verified_count: u32,
 }
 
 /// Maximum accepted length for the `name` field, in bytes.
@@ -58,3 +75,5 @@ pub const COUNTRY_LEN: u32 = 2;
 /// Largest page `list` will return, to keep a call inside the ledger's
 /// read budget regardless of what the caller asks for.
 pub const MAX_PAGE: u32 = 100;
+/// Maximum accepted length for each institution contact field, in bytes.
+pub const MAX_CONTACT_LEN: u32 = 128;
