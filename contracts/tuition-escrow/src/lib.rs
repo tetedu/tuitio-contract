@@ -70,6 +70,8 @@ impl TuitionEscrow {
     /// registry admin. `dispute_window` is in seconds and must be non-zero —
     /// a zero window would let an institution attest and release atomically,
     /// removing the sponsor's only check.
+    ///
+    /// Authorises: `admin`.
     #[cfg_attr(
         not(target_family = "wasm"),
         doc = r#"
@@ -100,6 +102,7 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
         if env.storage().instance().has(&DataKey::Config) {
             return Err(EscrowError::AlreadyInitialized);
         }
+        admin.require_auth();
         if dispute_window == 0 {
             return Err(EscrowError::InvalidDisputeWindow);
         }

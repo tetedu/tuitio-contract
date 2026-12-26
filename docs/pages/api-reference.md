@@ -896,6 +896,8 @@ registry admin. `dispute_window` is in seconds and must be non-zero —
 a zero window would let an institution attest and release atomically,
 removing the sponsor's only check.
 
+Authorises: `admin`.
+
 | Parameter | Type | Description |
 |---|---|---|
 | `admin` | `address` | — |

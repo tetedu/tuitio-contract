@@ -94,7 +94,7 @@ InvalidEvidenceHash=19`
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the
 registry admin by design). `dispute_window` is in seconds and must be
-non-zero. **Auth:** none (deployment-time).
+non-zero. **Auth:** `admin` (the address being installed).
 
 ### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32) -> Result<u64, Error>`
 Creates a grant and pulls `term_amount × terms_total` from the sponsor into
@@ -159,6 +159,27 @@ beneficiary's grant index. Emits `grant_pruned` once per removed grant.
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
 - `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`
 
+### Authorization audit
+
+Every mutating entrypoint has an explicit authorisation rule. The tests in
+`contracts/tuition-escrow/src/test.rs` present a valid signature from the
+wrong party (or no signature at all) and assert that the call fails with no
+state change. Authorisation failures trap as a host auth error, not as an
+`EscrowError`.
+
+| Entrypoint | Required signer |
+|---|---|
+| `initialize` | `admin` (the address being installed) |
+| `create_grant` | `sponsor` |
+| `attest_term` | the grant's `institution` |
+| `dispute_term` | the grant's `sponsor` |
+| `resolve_dispute` | escrow `admin` |
+| `cancel_grant` | the grant's `sponsor` |
+| `release_term` | none — permissionless by design |
+| `sweep` | none — permissionless by design |
+
+Read-only entrypoints require no signer.
+
 ## Events
 
 Every state change emits a typed event (`registry_initialized`, `escrow_initialized`, `institution_registered`,
@@ -171,3 +192,14 @@ Every state change emits a typed event (`registry_initialized`, `escrow_initiali
 completion and cancellation, including `total_released`, `total_refunded`,
 and `total_disputed`. The indexer decodes these to build the read model; field
 names in events are a public interface for downstream consumers.
+
+## Contract spec snapshot
+
+The escrow's exported `contractspecv0` interface is pinned by a golden snapshot
+in `contracts/tuition-escrow/spec/tuition_escrow.contractspec.xdr.txt` and
+checked by `contracts/tuition-escrow/tests/contract_spec_golden.rs`. Build the
+wasm with `stellar contract build` before running `cargo test`. Any change to
+the public interface fails the test with a readable diff. For an intentional
+change, regenerate the snapshot with
+`UPDATE_CONTRACT_SPEC_GOLDEN=1 cargo test -p tuition-escrow --test contract_spec_golden`
+and review the diff in the pull request.

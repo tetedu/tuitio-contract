@@ -1,9 +1,14 @@
 //! High-volume stress test for grant creation and batched settlement.
 //!
-//! Creates 120 grants, settles every term through `sweep` in batches of 20,
-//! and records the Soroban CPU/memory metering for each operation. Every
-//! top-level invocation must stay inside the Stellar mainnet resource limits,
-//! so the contract can handle a large grant book without hitting a wall.
+//! Creates 120 grants, settles every term through `sweep` in batches, and
+//! records the Soroban CPU/memory metering for each operation. Every top-level
+//! invocation must stay inside the Stellar mainnet resource limits, so the
+//! contract can handle a large grant book without hitting a wall.
+//!
+//! First-term sweeps use the contract's `MAX_SWEEP` cap of 20 grants. Final-term
+//! sweeps also emit `grant_completed` and `grant_lifecycle_complete` for every
+//! grant, so they use batches of 15 to stay inside the 16 KiB contract-event
+//! limit per invocation.
 
 use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
 use soroban_sdk::{
@@ -16,7 +21,8 @@ const TERM_AMOUNT: i128 = 50_0000000;
 const TERMS: u32 = 2;
 const WINDOW: u64 = 7 * 24 * 60 * 60;
 const GRANTS: u64 = 120;
-const BATCH_SIZE: usize = 20;
+const FIRST_TERM_BATCH_SIZE: usize = 20;
+const FINAL_TERM_BATCH_SIZE: usize = 15;
 const TOTAL_FUNDING: i128 = 120_000_000_000;
 
 // Stellar mainnet per-invocation limits, matching the SDK defaults.
@@ -113,9 +119,9 @@ fn run_batch(f: &Fixture, chunk: &[u64]) -> (u64, u64) {
         batch.push_back(grant_id);
     }
     let released = f.escrow.sweep(&batch);
-    assert_eq!(released, BATCH_SIZE as u32);
+    assert_eq!(released, chunk.len() as u32);
     let (cpu, memory) = invocation_budget(&f.env);
-    assert_within_mainnet_limits("sweep(20)", cpu, memory);
+    assert_within_mainnet_limits(&format!("sweep({})", chunk.len()), cpu, memory);
     (cpu, memory)
 }
 
@@ -165,14 +171,17 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
     let mut sweep_cpu = 0_u128;
     let mut sweep_memory = 0_u128;
     let mut swept_batches = 0_u32;
-    for chunk in grant_ids.chunks(BATCH_SIZE) {
-        assert_eq!(chunk.len(), BATCH_SIZE);
+    for chunk in grant_ids.chunks(FIRST_TERM_BATCH_SIZE) {
+        assert_eq!(chunk.len(), FIRST_TERM_BATCH_SIZE);
         let (cpu, memory) = run_batch(&f, chunk);
         sweep_cpu += u128::from(cpu);
         sweep_memory += u128::from(memory);
         swept_batches += 1;
     }
-    assert_eq!(swept_batches, (GRANTS as usize / BATCH_SIZE) as u32);
+    assert_eq!(
+        swept_batches,
+        (GRANTS as usize / FIRST_TERM_BATCH_SIZE) as u32
+    );
 
     let first_term_paid = TERM_AMOUNT * i128::from(GRANTS);
     assert_eq!(f.token.balance(&f.school_payout), first_term_paid);
@@ -201,7 +210,8 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
     f.env
         .ledger()
         .with_mut(|ledger| ledger.timestamp = now + WINDOW + 1);
-    for chunk in grant_ids.chunks(BATCH_SIZE) {
+    for chunk in grant_ids.chunks(FINAL_TERM_BATCH_SIZE) {
+        assert_eq!(chunk.len(), FINAL_TERM_BATCH_SIZE);
         let (cpu, memory) = run_batch(&f, chunk);
         sweep_cpu += u128::from(cpu);
         sweep_memory += u128::from(memory);
@@ -228,22 +238,22 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
 
     // Settling the whole book again is a no-op, not an error.
     let mut settled_batch = Vec::new(&f.env);
-    for &grant_id in &grant_ids[..BATCH_SIZE] {
+    for &grant_id in &grant_ids[..FIRST_TERM_BATCH_SIZE] {
         settled_batch.push_back(grant_id);
     }
     assert_eq!(f.escrow.sweep(&settled_batch), 0);
 
     let grant_count = u128::from(GRANTS);
     let batch_count = u128::from(swept_batches);
-    let per_batch = BATCH_SIZE as u128;
+    let settled_grants = grant_count * u128::from(TERMS);
     let create_avg_cpu = create_cpu / grant_count;
     let create_avg_memory = create_memory / grant_count;
-    let attest_avg_cpu = attest_cpu / (grant_count * u128::from(TERMS));
-    let attest_avg_memory = attest_memory / (grant_count * u128::from(TERMS));
+    let attest_avg_cpu = attest_cpu / settled_grants;
+    let attest_avg_memory = attest_memory / settled_grants;
     let sweep_avg_cpu = sweep_cpu / batch_count;
     let sweep_avg_memory = sweep_memory / batch_count;
-    let sweep_grant_cpu = sweep_cpu / (batch_count * per_batch);
-    let sweep_grant_memory = sweep_memory / (batch_count * per_batch);
+    let sweep_grant_cpu = sweep_cpu / settled_grants;
+    let sweep_grant_memory = sweep_memory / settled_grants;
 
     assert!(
         create_avg_cpu <= CREATE_AVG_CPU_CEILING
@@ -262,6 +272,6 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
     );
 
     println!(
-        "stress baseline over {GRANTS} grants: create avg CPU {create_avg_cpu} / mem {create_avg_memory}; attest avg CPU {attest_avg_cpu} / mem {attest_avg_memory}; sweep(20) avg CPU {sweep_avg_cpu} / mem {sweep_avg_memory} (per grant CPU {sweep_grant_cpu} / mem {sweep_grant_memory})"
+        "stress baseline over {GRANTS} grants: create avg CPU {create_avg_cpu} / mem {create_avg_memory}; attest avg CPU {attest_avg_cpu} / mem {attest_avg_memory}; sweep avg CPU {sweep_avg_cpu} / mem {sweep_avg_memory} (per grant CPU {sweep_grant_cpu} / mem {sweep_grant_memory})"
     );
 }

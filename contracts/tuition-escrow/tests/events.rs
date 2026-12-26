@@ -323,6 +323,10 @@ fn assert_attested_event(
     assert_data_address(event, "institution", institution);
     assert_data_u64(event, "attested_at", attested_at);
     assert_data_u64(event, "release_after", release_after);
+    match data_value(event, "evidence_hash") {
+        ScVal::Void => {}
+        other => panic!("field `evidence_hash` expected void, got {other:?}"),
+    }
 }
 
 fn assert_released_event(
@@ -417,6 +421,33 @@ fn assert_cancelled_event(
     assert_data_address(event, "sponsor", sponsor);
     assert_data_u32(event, "terms_refunded", terms_refunded);
     assert_data_i128(event, "amount_refunded", amount_refunded);
+}
+
+fn assert_lifecycle_complete_event(
+    event: &ContractEvent,
+    grant_id: u64,
+    status: u32,
+    total_released: i128,
+    total_refunded: i128,
+    total_disputed: i128,
+) {
+    assert_eq!(event_name(event), "grant_lifecycle_complete");
+    assert_eq!(topic_count(event), 2);
+    assert_topic_symbol(event, 0, "grant_lifecycle_complete");
+    assert_topic_u64(event, 1, grant_id);
+    assert_data_keys(
+        event,
+        &[
+            "status",
+            "total_released",
+            "total_refunded",
+            "total_disputed",
+        ],
+    );
+    assert_data_u32(event, "status", status);
+    assert_data_i128(event, "total_released", total_released);
+    assert_data_i128(event, "total_refunded", total_refunded);
+    assert_data_i128(event, "total_disputed", total_disputed);
 }
 
 fn assert_no_events(f: &Fixture, context: &str) {
@@ -524,6 +555,7 @@ fn release_of_last_term_emits_completed_before_released() {
         ],
     );
     assert_completed_event(&events[0], grant_id, 1);
+    assert_lifecycle_complete_event(&events[1], grant_id, 1, TERM_AMOUNT, 0, 0);
     assert_released_event(&events[2], grant_id, 0, &f.school_payout, TERM_AMOUNT);
 }
 
@@ -573,6 +605,7 @@ fn sweep_of_final_term_emits_grant_completed_before_term_released() {
         ],
     );
     assert_completed_event(&events[0], grant_id, 1);
+    assert_lifecycle_complete_event(&events[1], grant_id, 1, TERM_AMOUNT, 0, 0);
     assert_released_event(&events[2], grant_id, 0, &f.school_payout, TERM_AMOUNT);
 }
 
@@ -646,6 +679,7 @@ fn resolving_final_disputed_term_emits_grant_completed() {
         ],
     );
     assert_completed_event(&events[0], released_grant, 1);
+    assert_lifecycle_complete_event(&events[1], released_grant, 1, TERM_AMOUNT, 0, TERM_AMOUNT);
     assert_resolved_event(&events[2], released_grant, 0, true, TERM_AMOUNT);
 
     let refund_won = setup();
@@ -675,6 +709,7 @@ fn resolving_final_disputed_term_emits_grant_completed() {
         TERM_AMOUNT,
     );
     assert_completed_event(&events[1], refunded_grant, 1);
+    assert_lifecycle_complete_event(&events[2], refunded_grant, 1, 0, TERM_AMOUNT, TERM_AMOUNT);
     assert_resolved_event(&events[3], refunded_grant, 0, false, TERM_AMOUNT);
 }
 
@@ -687,6 +722,7 @@ fn cancel_grant_emits_grant_cancelled_for_unstarted_grant() {
     let events = f.events();
     assert_sequence(&events, &["grant_cancelled", "grant_lifecycle_complete"]);
     assert_cancelled_event(&events[0], grant_id, &f.sponsor, 3, TERM_AMOUNT * 3);
+    assert_lifecycle_complete_event(&events[1], grant_id, 2, 0, TERM_AMOUNT * 3, 0);
 }
 
 #[test]
@@ -703,6 +739,7 @@ fn cancel_grant_after_partial_settlement_reports_remaining_terms() {
     let events = f.events();
     assert_sequence(&events, &["grant_cancelled", "grant_lifecycle_complete"]);
     assert_cancelled_event(&events[0], grant_id, &f.sponsor, 2, TERM_AMOUNT * 2);
+    assert_lifecycle_complete_event(&events[1], grant_id, 2, TERM_AMOUNT, TERM_AMOUNT * 2, 0);
 }
 
 #[test]

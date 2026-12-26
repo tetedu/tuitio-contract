@@ -2090,6 +2090,8 @@ dependencies = [
  "institution-registry",
  "proptest",
  "soroban-sdk",
+ "soroban-spec",
+ "stellar-xdr",
 ]
 
 [[package]]

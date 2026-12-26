@@ -162,13 +162,21 @@ record kept for existing consumers.
 Requires Rust 1.96 with the `wasm32v1-none` target and Stellar CLI 27.0.0.
 
 ```bash
-cargo test                              # unit + property tests, both contracts
+stellar contract build      # wasm artifacts into target/; the golden spec test reads them
+cargo test                              # unit + property + golden spec tests, both contracts
 ./scripts/build_contracts.sh            # optimized wasm + spec JSON
 python3 scripts/check_wasm_size.py      # enforce config/wasm-budgets.json
 python3 scripts/generate_api_reference.py --check
 python3 scripts/verify_wasm_hashes.py --build-source --fetch-onchain
 SOURCE=my-key ./scripts/deploy_testnet.sh   # deploy + initialize, in order
 ```
+
+The escrow's exported contract spec is pinned by a golden snapshot at
+`contracts/tuition-escrow/spec/tuition_escrow.contractspec.xdr.txt`. An
+intentional public-interface change fails `cargo test` with a readable diff;
+regenerate the snapshot with
+`UPDATE_CONTRACT_SPEC_GOLDEN=1 cargo test -p tuition-escrow --test contract_spec_golden`
+and review the result.
 
 Or use the one-command targets in the `justfile` / `Makefile` (identical
 recipes either way; run `just` or `make` to list them):

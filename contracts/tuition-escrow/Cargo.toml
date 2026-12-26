@@ -16,3 +16,6 @@ soroban-sdk = { workspace = true, features = ["testutils"] }
 institution-registry = { path = "../institution-registry" }
 # Test-only: shrinks a failing action sequence to a minimal reproduction.
 proptest = "=1.11.0"
+# Test-only: reads the exported contract spec out of the built wasm.
+soroban-spec = "=27.0.6"
+stellar-xdr = { version = "=27.0.0", features = ["std", "serde"] }
