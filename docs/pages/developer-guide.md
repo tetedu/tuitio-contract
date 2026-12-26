@@ -126,7 +126,9 @@ verification fails, the existing manifest is left untouched.
 
 The workflow that runs after a merge into `main` uses the same script. Required
 GitHub secrets and recovery steps are documented in
-[CI and testnet deployments](ci-and-deployments.md).
+[CI and testnet deployments](ci-and-deployments.md). Promotion from testnet to
+mainnet is a separate manual process covered by the
+[Testnet-to-mainnet promotion runbook](mainnet-promotion.md).
 
 ### Checking sizes, hashes, and docs
 

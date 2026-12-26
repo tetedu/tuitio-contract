@@ -6,6 +6,7 @@
 * [Error reference](errors.md)
 * [Generated API reference](api-reference.md)
 * [CI and testnet deployments](ci-and-deployments.md)
+* [Testnet-to-mainnet promotion](mainnet-promotion.md)
 * [Performance benchmarks](performance.md)
 * [Sponsor guide](sponsor-guide.md)
 * [Institution guide](institution-guide.md)

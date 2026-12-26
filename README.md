@@ -202,7 +202,10 @@ records the verified addresses in `deployments/testnet-addresses.json`. The
 workflow never targets mainnet.
 
 See [CI and testnet deployments](docs/pages/ci-and-deployments.md) for the
-checks, required GitHub secrets, local commands, and recovery steps.
+checks, required GitHub secrets, local commands, and recovery steps. Promoting a
+tested commit to mainnet is a manual procedure with its own address
+bookkeeping: see the
+[testnet-to-mainnet promotion runbook](docs/pages/mainnet-promotion.md).
 
 ## Repository layout
 
