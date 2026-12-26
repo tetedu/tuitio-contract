@@ -6,7 +6,7 @@ use super::*;
 use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
 use soroban_sdk::{
     testutils::{storage::Persistent as _, Address as _, Events as _, Ledger as _},
-    token, vec, Address, Env, String,
+    token, vec, Address, Env, Event, String,
 };
 
 /// One academic term, priced in USDC's 7 decimals. 50.0000000 USDC.
@@ -1164,7 +1164,7 @@ fn sweep_is_idempotent_once_settled() {
 fn grant_and_term_entries_survive_a_multi_year_grant() {
     let f = setup();
     let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
 
     // Step just past the 90-day entry TTL minus the 30-day threshold, so each
     // read finds the entries near expiry and extends them back to 90 days.

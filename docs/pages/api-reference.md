@@ -284,6 +284,10 @@ register(caller: address, payout: address, name: string, country: string) -> Res
 Submits a self-registration. The record starts in [`InstitutionStatus::Pending`]
 and cannot receive tuition until the admin verifies it.
 
+Re-registration is rejected with [`RegistryError::InstitutionExists`],
+so a `Verified` or `Suspended` record cannot be reset to `Pending` by
+calling this again under the same address.
+
 Authorises: `caller`.
 
 | Parameter | Type | Description |

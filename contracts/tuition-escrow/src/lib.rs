@@ -1312,6 +1312,7 @@ assert_eq!(escrow.next_grant_id(), 0);
                 status: TermStatus::Pending,
                 attested_at: 0,
                 release_after: 0,
+                evidence_hash: None,
             },
         }
     }
