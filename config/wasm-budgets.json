@@ -4,15 +4,15 @@
   "contracts": {
     "institution_registry": {
       "artifact": "institution_registry.wasm",
-      "budget_bytes": 15360,
-      "baseline_bytes": 13917,
-      "notes": "15 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 10% headroom."
+      "budget_bytes": 17408,
+      "baseline_bytes": 15963,
+      "notes": "17 KiB. Baseline re-measured on main with Rust 1.96.0 and Stellar CLI 27.0.0 after the registry gained events, stats and enumeration views; roughly 9% headroom."
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",
-      "budget_bytes": 26624,
-      "baseline_bytes": 23987,
-      "notes": "26 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 11% headroom."
+      "budget_bytes": 30720,
+      "baseline_bytes": 28063,
+      "notes": "30 KiB. Baseline re-measured on main with Rust 1.96.0 and Stellar CLI 27.0.0 after the escrow gained invariant assertions, pruning and benchmark-backed views; roughly 9% headroom."
     }
   }
 }
