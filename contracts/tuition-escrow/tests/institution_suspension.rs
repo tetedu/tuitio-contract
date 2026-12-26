@@ -73,6 +73,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
 
     Fixture {

@@ -74,6 +74,10 @@ fn setup() -> Fixture<'static> {
 
 impl Fixture<'_> {
     fn create(&self) -> u64 {
+        self.create_with_window(None)
+    }
+
+    fn create_with_window(&self, dispute_window: Option<u64>) -> u64 {
         self.escrow.create_grant(
             &self.sponsor,
             &self.beneficiary,
@@ -81,6 +85,7 @@ impl Fixture<'_> {
             &self.token.address,
             &TERM_AMOUNT,
             &TERMS,
+            &dispute_window,
         )
     }
 
@@ -132,6 +137,7 @@ fn escrow_invariant_tracks_each_token_independently() {
         &second_token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
 
     f.attest_and_wait(first_grant, 0);
@@ -171,6 +177,7 @@ fn create_grant_rejects_unverified_institution() {
             &f.token.address,
             &TERM_AMOUNT,
             &TERMS,
+            &None,
         )
         .err()
         .unwrap()
@@ -191,6 +198,7 @@ fn create_grant_rejects_unknown_institution() {
             &f.token.address,
             &TERM_AMOUNT,
             &TERMS,
+            &None,
         )
         .err()
         .unwrap()
@@ -215,6 +223,7 @@ fn create_grant_rejects_bad_economics() {
                 &f.token.address,
                 &amount,
                 &terms,
+                &None,
             )
             .err()
             .unwrap()
@@ -235,6 +244,7 @@ fn create_grant_rejects_overflowing_total() {
             &f.token.address,
             &(i128::MAX / 2),
             &4u32,
+            &None,
         )
         .err()
         .unwrap()
@@ -352,6 +362,7 @@ fn beneficiary_grants_lists_each_students_grants() {
         &f.token.address,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
 
     let mine = f.escrow.beneficiary_grants(&f.beneficiary);
@@ -958,6 +969,202 @@ fn get_terms_reports_unknown_grant() {
     assert_eq!(err, EscrowError::GrantNotFound);
 }
 
+// ----- term counts ----------------------------------------------------------
+
+#[test]
+fn term_counts_on_fresh_grant_are_all_pending() {
+    let f = setup();
+    let grant_id = f.create();
+
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS,
+            attested: 0,
+            disputed: 0,
+            released: 0,
+            refunded: 0,
+        }
+    );
+}
+
+#[test]
+fn term_counts_tracks_every_status_through_lifecycle() {
+    let f = setup();
+    let grant_id = f.create();
+
+    // Term 0: Pending -> Attested -> Released
+    f.escrow.attest_term(&grant_id, &0, &None);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 1,
+            attested: 1,
+            disputed: 0,
+            released: 0,
+            refunded: 0,
+        }
+    );
+    f.advance(WINDOW + 1);
+    f.escrow.release_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 1,
+            attested: 0,
+            disputed: 0,
+            released: 1,
+            refunded: 0,
+        }
+    );
+
+    // Term 1: Attested -> Disputed -> Refunded
+    f.escrow.attest_term(&grant_id, &1, &None);
+    f.escrow.dispute_term(&grant_id, &1);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 2,
+            attested: 0,
+            disputed: 1,
+            released: 1,
+            refunded: 0,
+        }
+    );
+    f.escrow.resolve_dispute(&grant_id, &1, &false);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 2,
+            attested: 0,
+            disputed: 0,
+            released: 1,
+            refunded: 1,
+        }
+    );
+
+    // Term 2: Attested -> Disputed -> Released
+    f.escrow.attest_term(&grant_id, &2, &None);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 3,
+            attested: 1,
+            disputed: 0,
+            released: 1,
+            refunded: 1,
+        }
+    );
+    f.escrow.dispute_term(&grant_id, &2);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 3,
+            attested: 0,
+            disputed: 1,
+            released: 1,
+            refunded: 1,
+        }
+    );
+    f.escrow.resolve_dispute(&grant_id, &2, &true);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 3,
+            attested: 0,
+            disputed: 0,
+            released: 2,
+            refunded: 1,
+        }
+    );
+
+    // Final term 3: Attested -> Released (grant completes)
+    f.attest_and_wait(grant_id, 3);
+    f.escrow.release_term(&grant_id, &3);
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: 0,
+            attested: 0,
+            disputed: 0,
+            released: 3,
+            refunded: 1,
+        }
+    );
+}
+
+#[test]
+fn term_counts_on_cancelled_grant_matches_get_terms() {
+    let f = setup();
+    let grant_id = f.create();
+
+    // Release term 0, refund term 1 via dispute, then cancel the rest.
+    f.attest_and_wait(grant_id, 0);
+    f.escrow.release_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &1, &None);
+    f.escrow.dispute_term(&grant_id, &1);
+    f.escrow.resolve_dispute(&grant_id, &1, &false);
+    f.escrow.cancel_grant(&grant_id);
+
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: TERMS - 2,
+            attested: 0,
+            disputed: 0,
+            released: 1,
+            refunded: 1,
+        }
+    );
+}
+
+#[test]
+fn term_counts_handles_single_term_grant() {
+    let f = setup();
+    let grant_id = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &1u32,
+        &None,
+    );
+
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            pending: 1,
+            ..Default::default()
+        }
+    );
+    f.escrow.attest_term(&grant_id, &0, &None);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            attested: 1,
+            ..Default::default()
+        }
+    );
+    f.advance(WINDOW + 1);
+    f.escrow.release_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.term_counts(&grant_id),
+        TermCounts {
+            released: 1,
+            ..Default::default()
+        }
+    );
+}
+
+#[test]
+fn term_counts_reports_unknown_grant() {
+    let f = setup();
+    let err = f.escrow.try_term_counts(&999).err().unwrap().unwrap();
+    assert_eq!(err, EscrowError::GrantNotFound);
+}
+
 // ----- authorisation --------------------------------------------------------
 
 #[test]
@@ -1095,6 +1302,7 @@ fn sweep_isolates_a_suspended_institution() {
         &f.token.address,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
     f.escrow.attest_term(&healthy, &0, &None);
     f.advance(WINDOW + 1);
@@ -1407,6 +1615,7 @@ fn zero_amount_grant_is_rejected_without_moving_funds() {
             &f.token.address,
             &0,
             &3,
+            &None,
         )
         .err()
         .unwrap()
@@ -1429,6 +1638,7 @@ fn single_term_grant_completes_on_its_only_release() {
         &f.token.address,
         &TERM_AMOUNT,
         &1,
+        &None,
     );
 
     assert_eq!(f.escrow.locked_amount(&grant_id), TERM_AMOUNT);
@@ -1462,6 +1672,7 @@ fn one_stroop_terms_release_exactly_one_stroop_each() {
         &f.token.address,
         &amount,
         &terms,
+        &None,
     );
 
     for term in 0..terms {
@@ -1501,6 +1712,7 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
         &f.token.address,
         &amount,
         &terms,
+        &None,
     );
 
     assert_eq!(f.escrow.locked_amount(&grant_id), total);
@@ -1518,6 +1730,55 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
     }
 
     assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
+}
+
+// ----- multi-token ---------------------------------------------------------
+
+#[test]
+fn multi_token_grant_pays_and_refunds_each_term_in_its_own_token() {
+    let f = setup();
+    let issuer = Address::generate(&f.env);
+    let other_id = f.env.register_stellar_asset_contract_v2(issuer).address();
+    token::StellarAssetClient::new(&f.env, &other_id).mint(&f.sponsor, &SPONSOR_FUNDING);
+    let other = token::TokenClient::new(&f.env, &other_id);
+
+    let grant_id = f.escrow.create_multi_token_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &vec![&f.env, f.token.address.clone(), other_id.clone()],
+        &vec![&f.env, TERM_AMOUNT, 2 * TERM_AMOUNT],
+    );
+    f.attest_and_wait(grant_id, 0);
+    f.escrow.release_term(&grant_id, &0);
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+    assert_eq!(other.balance(&f.school_payout), 0);
+
+    let grant = f.escrow.get_grant(&grant_id);
+    assert_eq!(grant.total_released, TERM_AMOUNT);
+    assert!(f
+        .escrow
+        .beneficiary_grants(&f.beneficiary)
+        .contains(grant_id));
+
+    f.escrow.cancel_grant(&grant_id);
+    assert_eq!(other.balance(&f.sponsor), SPONSOR_FUNDING);
+    assert_eq!(other.balance(&f.escrow.address), 0);
+}
+
+#[test]
+fn multi_token_grant_rejects_mismatched_lists() {
+    let f = setup();
+    assert!(f
+        .escrow
+        .try_create_multi_token_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &vec![&f.env, f.token.address.clone()],
+            &vec![&f.env, TERM_AMOUNT, TERM_AMOUNT],
+        )
+        .is_err());
 }
 
 // ----- partial release -----------------------------------------------------
@@ -1600,6 +1861,471 @@ fn templates_reject_bad_input_and_unknown_ids() {
             &99,
         )
         .is_err());
+}
+
+// ----- per-grant dispute window ---------------------------------------------
+
+#[test]
+fn create_grant_defaults_to_config_dispute_window() {
+    let f = setup();
+    let grant_id = f.create_with_window(None);
+
+    let grant = f.escrow.get_grant(&grant_id);
+    assert_eq!(grant.dispute_window, WINDOW);
+
+    f.escrow.attest_term(&grant_id, &0, &None);
+    let term = f.escrow.get_term(&grant_id, &0);
+    assert_eq!(term.release_after, term.attested_at + WINDOW);
+}
+
+#[test]
+fn create_grant_accepts_shorter_custom_dispute_window() {
+    let f = setup();
+    let custom_window: u64 = 2 * 24 * 60 * 60; // 2 days (< 7-day contract default)
+    let grant_id = f.create_with_window(Some(custom_window));
+
+    assert_eq!(f.escrow.get_grant(&grant_id).dispute_window, custom_window);
+
+    f.escrow.attest_term(&grant_id, &0, &None);
+    let term = f.escrow.get_term(&grant_id, &0);
+    assert_eq!(term.release_after, term.attested_at + custom_window);
+
+    // Still locked just before the custom window closes.
+    f.advance(custom_window - 1);
+    let err = f
+        .escrow
+        .try_release_term(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::DisputeWindowOpen);
+
+    // Once the 2-day window closes, disputes are rejected and release succeeds
+    // even though the contract-wide 7-day default has not elapsed.
+    f.advance(1);
+    let err = f
+        .escrow
+        .try_dispute_term(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::DisputeWindowClosed);
+
+    f.escrow.release_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Released
+    );
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+}
+
+#[test]
+fn create_grant_accepts_longer_custom_dispute_window() {
+    let f = setup();
+    let long_window: u64 = 30 * 24 * 60 * 60; // 30 days (> 7-day contract default)
+    let grant_id = f.create_with_window(Some(long_window));
+
+    assert_eq!(f.escrow.get_grant(&grant_id).dispute_window, long_window);
+    f.escrow.attest_term(&grant_id, &0, &None);
+
+    // Passing the 7-day contract default does NOT open release for a 30-day grant.
+    f.advance(WINDOW + 1);
+    let err = f
+        .escrow
+        .try_release_term(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::DisputeWindowOpen);
+
+    // The sponsor can still dispute after the contract default has passed.
+    f.escrow.dispute_term(&grant_id, &0);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Disputed
+    );
+}
+
+#[test]
+fn create_grant_accepts_boundary_dispute_windows() {
+    let f = setup();
+    let min_id = f.create_with_window(Some(MIN_DISPUTE_WINDOW));
+    let max_id = f.create_with_window(Some(MAX_DISPUTE_WINDOW));
+
+    assert_eq!(
+        f.escrow.get_grant(&min_id).dispute_window,
+        MIN_DISPUTE_WINDOW
+    );
+    assert_eq!(
+        f.escrow.get_grant(&max_id).dispute_window,
+        MAX_DISPUTE_WINDOW
+    );
+}
+
+#[test]
+fn create_grant_rejects_out_of_range_dispute_windows() {
+    let f = setup();
+    let initial_balance = f.token.balance(&f.sponsor);
+
+    for bad_window in [
+        0u64,
+        MIN_DISPUTE_WINDOW - 1,
+        MAX_DISPUTE_WINDOW + 1,
+        u64::MAX,
+    ] {
+        let err = f
+            .escrow
+            .try_create_grant(
+                &f.sponsor,
+                &f.beneficiary,
+                &f.institution,
+                &f.token.address,
+                &TERM_AMOUNT,
+                &TERMS,
+                &Some(bad_window),
+            )
+            .err()
+            .unwrap()
+            .unwrap();
+        assert_eq!(err, EscrowError::InvalidDisputeWindow);
+    }
+
+    // Rejected calls must not pull any funds or allocate grant ids.
+    assert_eq!(f.token.balance(&f.sponsor), initial_balance);
+    assert_eq!(f.token.balance(&f.escrow.address), 0);
+    assert_eq!(f.escrow.next_grant_id(), 0);
+}
+
+#[test]
+fn grants_with_different_windows_settle_independently() {
+    let f = setup();
+    let short_window: u64 = 24 * 60 * 60; // 1 day
+    let long_window: u64 = 30 * 24 * 60 * 60; // 30 days
+
+    let short_grant = f.create_with_window(Some(short_window));
+    let default_grant = f.create_with_window(None);
+    let long_grant = f.create_with_window(Some(long_window));
+
+    f.escrow.attest_term(&short_grant, &0, &None);
+    f.escrow.attest_term(&default_grant, &0, &None);
+    f.escrow.attest_term(&long_grant, &0, &None);
+
+    let batch = vec![&f.env, short_grant, default_grant, long_grant];
+
+    // After 1 day: only the short-window grant is settleable.
+    f.advance(short_window);
+    assert_eq!(f.escrow.settleable(&batch), vec![&f.env, short_grant]);
+    assert_eq!(f.escrow.sweep(&batch), 1);
+    assert_eq!(
+        f.escrow.get_term(&short_grant, &0).status,
+        TermStatus::Released
+    );
+    assert_eq!(
+        f.escrow.get_term(&default_grant, &0).status,
+        TermStatus::Attested
+    );
+    assert_eq!(
+        f.escrow.get_term(&long_grant, &0).status,
+        TermStatus::Attested
+    );
+
+    // After 7 days total: the default-window grant becomes settleable.
+    f.advance(WINDOW - short_window);
+    assert_eq!(f.escrow.settleable(&batch), vec![&f.env, default_grant]);
+    assert_eq!(f.escrow.sweep(&batch), 1);
+    assert_eq!(
+        f.escrow.get_term(&default_grant, &0).status,
+        TermStatus::Released
+    );
+    assert_eq!(
+        f.escrow.get_term(&long_grant, &0).status,
+        TermStatus::Attested
+    );
+
+    // After 30 days total: the long-window grant finally settles.
+    f.advance(long_window - WINDOW);
+    assert_eq!(f.escrow.settleable(&batch), vec![&f.env, long_grant]);
+    assert_eq!(f.escrow.sweep(&batch), 1);
+    assert_eq!(
+        f.escrow.get_term(&long_grant, &0).status,
+        TermStatus::Released
+    );
+}
+
+#[test]
+fn attest_term_rejects_timestamp_overflow() {
+    let f = setup();
+    let grant_id = f.create_with_window(Some(MIN_DISPUTE_WINDOW));
+    f.env
+        .ledger()
+        .with_mut(|l| l.timestamp = u64::MAX - MIN_DISPUTE_WINDOW + 1);
+
+    let err = f
+        .escrow
+        .try_attest_term(&grant_id, &0, &None)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::Overflow);
+}
+
+// ----- per-sponsor grant index ----------------------------------------------
+
+#[test]
+fn grants_by_sponsor_returns_creation_order() {
+    let f = setup();
+    let first = f.create();
+    let second = f.create();
+    let third = f.create();
+
+    let page = f.escrow.grants_by_sponsor(&f.sponsor, &0, &10);
+    assert_eq!(page.len(), 3);
+    assert_eq!(page.get(0).unwrap(), first);
+    assert_eq!(page.get(1).unwrap(), second);
+    assert_eq!(page.get(2).unwrap(), third);
+}
+
+#[test]
+fn grants_by_sponsor_pages_through_index() {
+    let f = setup();
+    let a = f.create();
+    let b = f.create();
+    let c = f.create();
+
+    let first = f.escrow.grants_by_sponsor(&f.sponsor, &0, &2);
+    assert_eq!(first.len(), 2);
+    assert_eq!(first.get(0).unwrap(), a);
+    assert_eq!(first.get(1).unwrap(), b);
+
+    let second = f.escrow.grants_by_sponsor(&f.sponsor, &2, &2);
+    assert_eq!(second.len(), 1, "last page is short");
+    assert_eq!(second.get(0).unwrap(), c);
+}
+
+#[test]
+fn grants_by_sponsor_isolates_different_sponsors() {
+    let f = setup();
+    let other_sponsor = Address::generate(&f.env);
+    token::StellarAssetClient::new(&f.env, &f.token.address).mint(&other_sponsor, &SPONSOR_FUNDING);
+
+    // Interleave grant creations across both sponsors so global grant ids
+    // are non-contiguous within each sponsor's index.
+    let a0 = f.create();
+    let b0 = f.escrow.create_grant(
+        &other_sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &TERMS,
+        &None,
+    );
+    let a1 = f.create();
+    let b1 = f.escrow.create_grant(
+        &other_sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &TERMS,
+        &None,
+    );
+    let a2 = f.create();
+
+    assert_eq!(f.escrow.sponsor_grant_count(&f.sponsor), 3);
+    assert_eq!(f.escrow.sponsor_grant_count(&other_sponsor), 2);
+
+    let a_grants = f.escrow.grants_by_sponsor(&f.sponsor, &0, &10);
+    assert_eq!(a_grants.len(), 3);
+    assert_eq!(a_grants.get(0).unwrap(), a0);
+    assert_eq!(a_grants.get(1).unwrap(), a1);
+    assert_eq!(a_grants.get(2).unwrap(), a2);
+
+    let b_grants = f.escrow.grants_by_sponsor(&other_sponsor, &0, &10);
+    assert_eq!(b_grants.len(), 2);
+    assert_eq!(b_grants.get(0).unwrap(), b0);
+    assert_eq!(b_grants.get(1).unwrap(), b1);
+}
+
+#[test]
+fn grants_by_sponsor_spans_multiple_institutions() {
+    let f = setup();
+    let second_school = Address::generate(&f.env);
+    f.registry.register(
+        &second_school,
+        &Address::generate(&f.env),
+        &String::from_str(&f.env, "Second College"),
+        &String::from_str(&f.env, "KE"),
+    );
+    f.registry.verify(&second_school);
+
+    let g0 = f.create();
+    let g1 = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &second_school,
+        &f.token.address,
+        &TERM_AMOUNT,
+        &TERMS,
+        &None,
+    );
+
+    assert_eq!(f.escrow.sponsor_grant_count(&f.sponsor), 2);
+    let page = f.escrow.grants_by_sponsor(&f.sponsor, &0, &10);
+    assert_eq!(page.len(), 2);
+    assert_eq!(page.get(0).unwrap(), g0);
+    assert_eq!(page.get(1).unwrap(), g1);
+}
+
+#[test]
+fn grants_by_sponsor_past_the_end_is_empty_not_an_error() {
+    let f = setup();
+    f.create();
+    assert_eq!(f.escrow.grants_by_sponsor(&f.sponsor, &1, &10).len(), 0);
+    assert_eq!(f.escrow.grants_by_sponsor(&f.sponsor, &99, &10).len(), 0);
+    assert_eq!(
+        f.escrow.grants_by_sponsor(&f.sponsor, &u32::MAX, &10).len(),
+        0
+    );
+}
+
+#[test]
+fn grants_by_sponsor_unknown_sponsor_is_empty() {
+    let f = setup();
+    f.create();
+    let unknown = Address::generate(&f.env);
+
+    assert_eq!(f.escrow.sponsor_grant_count(&unknown), 0);
+    assert_eq!(f.escrow.grants_by_sponsor(&unknown, &0, &10).len(), 0);
+}
+
+#[test]
+fn grants_by_sponsor_zero_limit_returns_empty() {
+    let f = setup();
+    f.create();
+    assert_eq!(f.escrow.grants_by_sponsor(&f.sponsor, &0, &0).len(), 0);
+}
+
+#[test]
+fn grants_by_sponsor_clamps_oversized_limit() {
+    let f = setup();
+    let total = MAX_PAGE + 2;
+    for _ in 0..total {
+        f.escrow.create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &1,
+            &1,
+            &None,
+        );
+    }
+
+    // Asking for more than MAX_PAGE must not error; it caps the page at MAX_PAGE.
+    let first = f
+        .escrow
+        .grants_by_sponsor(&f.sponsor, &0, &(MAX_PAGE + 5_000));
+    assert_eq!(first.len(), MAX_PAGE);
+    assert_eq!(first.get(0).unwrap(), 0);
+    assert_eq!(first.get(MAX_PAGE - 1).unwrap(), u64::from(MAX_PAGE - 1));
+
+    let rest = f.escrow.grants_by_sponsor(&f.sponsor, &MAX_PAGE, &10);
+    assert_eq!(rest.len(), 2);
+    assert_eq!(rest.get(0).unwrap(), u64::from(MAX_PAGE));
+    assert_eq!(rest.get(1).unwrap(), u64::from(MAX_PAGE + 1));
+}
+
+#[test]
+fn grants_by_sponsor_retains_completed_and_cancelled_grants() {
+    let f = setup();
+    let active = f.create();
+    let completed = f.create();
+    let cancelled = f.create();
+
+    for term in 0..TERMS {
+        f.attest_and_wait(completed, term);
+        f.escrow.release_term(&completed, &term);
+    }
+    f.escrow.cancel_grant(&cancelled);
+
+    assert_eq!(f.escrow.get_grant(&active).status, GrantStatus::Active);
+    assert_eq!(
+        f.escrow.get_grant(&completed).status,
+        GrantStatus::Completed
+    );
+    assert_eq!(
+        f.escrow.get_grant(&cancelled).status,
+        GrantStatus::Cancelled
+    );
+
+    // The index records every grant the sponsor created regardless of status;
+    // callers filter by status if they want only active grants.
+    assert_eq!(f.escrow.sponsor_grant_count(&f.sponsor), 3);
+    let page = f.escrow.grants_by_sponsor(&f.sponsor, &0, &10);
+    assert_eq!(page.len(), 3);
+    assert_eq!(page.get(0).unwrap(), active);
+    assert_eq!(page.get(1).unwrap(), completed);
+    assert_eq!(page.get(2).unwrap(), cancelled);
+}
+
+#[test]
+fn grants_by_sponsor_ignores_failed_grant_creation() {
+    let f = setup();
+    let ghost_school = Address::generate(&f.env);
+
+    assert!(f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &ghost_school,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &TERMS,
+            &None,
+        )
+        .is_err());
+    assert!(f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &0,
+            &TERMS,
+            &None,
+        )
+        .is_err());
+    assert!(f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &0,
+            &None,
+        )
+        .is_err());
+
+    assert_eq!(f.escrow.sponsor_grant_count(&f.sponsor), 0);
+    assert_eq!(f.escrow.grants_by_sponsor(&f.sponsor, &0, &10).len(), 0);
+}
+
+#[test]
+fn grants_by_sponsor_agrees_with_sponsor_grant_count() {
+    let f = setup();
+    for _ in 0..5 {
+        f.create();
+    }
+    assert_eq!(f.escrow.sponsor_grant_count(&f.sponsor), 5);
+    assert_eq!(
+        f.escrow.grants_by_sponsor(&f.sponsor, &0, &MAX_PAGE).len(),
+        f.escrow.sponsor_grant_count(&f.sponsor)
+    );
 }
 
 // ----- upgrades (#11) -------------------------------------------------------

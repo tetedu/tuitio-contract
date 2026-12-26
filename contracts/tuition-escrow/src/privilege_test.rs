@@ -83,6 +83,7 @@ impl Fixture<'_> {
             &self.token.address,
             &TERM_AMOUNT,
             &TERMS,
+            &None,
         )
     }
 
@@ -235,6 +236,7 @@ fn unprivileged_caller_cannot_create_a_grant_from_another_sponsor() {
         &f.token.address,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     ));
 
     assert_eq!(f.token.balance(&f.sponsor), sponsor_before);
@@ -393,6 +395,7 @@ fn escalation_sequence_leaves_roles_and_balances_unchanged() {
         &f.token.address,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     ));
 
     f.authorize_escrow(&attacker, "attest_term", (active, 0u32).into_val(&f.env));

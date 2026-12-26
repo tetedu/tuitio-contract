@@ -117,6 +117,7 @@ fn get_terms_at_high_end_grant_size_stays_within_mainnet_resource_limits() {
         &f.token.address,
         &TERM_AMOUNT,
         &MAX_TERMS,
+        &None,
     );
 
     f.escrow.attest_term(&grant_id, &0, &None);
@@ -160,6 +161,7 @@ fn sweep_at_max_batch_stays_within_mainnet_resource_limits() {
             &f.token.address,
             &TERM_AMOUNT,
             &GRANT_TERMS,
+            &None,
         );
         assert_eq!(grant_id, expected_id);
         f.escrow.attest_term(&grant_id, &0, &None);

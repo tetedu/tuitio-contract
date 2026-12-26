@@ -98,13 +98,17 @@ non-zero. **Auth:** none (deployment-time). The stored `Config` also includes
 `max_batch_size`, initialised to `MAX_SWEEP` (20), which bounds every batched
 entrypoint.
 
-### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32) -> Result<u64, Error>`
+### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32, dispute_window: Option<u64>) -> Result<u64, Error>`
 Creates a grant and pulls `term_amount × terms_total` from the sponsor into
 the contract. `beneficiary` is the student address, recorded for attribution
 and dashboards; it has no authority over grant state and can never receive
-escrowed funds. Rejects unverified institutions, non-positive amounts, zero
-terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`. Returns the
-grant id.
+escrowed funds. `dispute_window` optionally overrides the contract's default
+window for this grant; when `Some(seconds)`, it must be between 1 hour
+(`3_600`s) and 90 days (`7_776_000`s) or the call fails with
+`InvalidDisputeWindow`. When `None`, the contract-wide `dispute_window` from
+`initialize` is used. Also rejects unverified institutions, non-positive
+amounts, zero terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`.
+Returns the grant id.
 
 ### `attest_term(grant_id: u64, term_index: u32, evidence_hash: Option<String>) -> Result<(), Error>`
 The institution attests a completed term. Only the grant's *next* term is
@@ -163,8 +167,18 @@ beneficiary's grant index. Emits `grant_pruned` once per removed grant.
   `total_released`, `total_refunded`, and `total_disputed` amounts
 - `get_term(grant_id, term_index) -> Result<Term, Error>` — unattested terms
   read as `Pending`; attested terms expose the stored `evidence_hash`
+- `term_counts(grant_id) -> Result<TermCounts, Error>` — returns
+  `{pending, attested, disputed, released, refunded}` counts for a grant so a
+  client can render progress without pulling the whole timeline
 - `get_terms(grant_id) -> Result<Vec<Term>, Error>` — full ordered timeline
 - `beneficiary_grants(beneficiary) -> Vec<u64>` — grant ids for one student
+- `grants_by_sponsor(sponsor: Address, start: u32, limit: u32) -> Vec<u64>` —
+  paginated grant ids created by `sponsor` in creation order; `start` is a
+  per-sponsor append-only position, `limit` is clamped to 50, and an unknown
+  sponsor or out-of-range `start` returns an empty vector. Includes active,
+  completed, and cancelled grants
+- `sponsor_grant_count(sponsor: Address) -> u32` — total number of grants ever
+  created by `sponsor`
 - `settleable(grant_ids) -> Result<Vec<u64>, Error>` — prefilter a sweep batch
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
 - `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`

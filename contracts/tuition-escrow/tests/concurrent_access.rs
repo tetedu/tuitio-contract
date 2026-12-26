@@ -68,6 +68,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
     let token = token::TokenClient::new(&env, &token_id);
     let escrow_address = escrow.address.clone();

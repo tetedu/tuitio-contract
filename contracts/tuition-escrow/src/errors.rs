@@ -36,7 +36,7 @@ pub enum EscrowError {
     Overflow = 15,
     /// A term is attested or disputed, so the grant cannot be cancelled yet.
     SettlementInFlight = 16,
-    /// The configured dispute window was zero.
+    /// The configured dispute window was zero or outside the allowed range.
     InvalidDisputeWindow = 17,
     /// A batch operation received more grant ids than it supports.
     BatchTooLarge = 18,

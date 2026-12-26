@@ -135,6 +135,7 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
             &f.token.address,
             &TERM_AMOUNT,
             &TERMS,
+            &None,
         );
         assert_eq!(grant_id, expected_id);
         let (cpu, memory) = invocation_budget(&f.env);

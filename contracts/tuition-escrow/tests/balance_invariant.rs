@@ -129,6 +129,7 @@ fn setup(shapes: [(i128, u32); 3]) -> Fixture {
             &token_id,
             term_amount,
             terms_total,
+            &None,
         );
     }
 

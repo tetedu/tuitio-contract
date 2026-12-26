@@ -85,6 +85,7 @@ fn version_survives_grant_lifecycle() {
         &token_id,
         &term_amount,
         &1,
+        &None,
     );
     escrow.attest_term(&grant_id, &0, &None);
     let now = env.ledger().timestamp();

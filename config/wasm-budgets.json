@@ -10,9 +10,9 @@
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",
-      "budget_bytes": 39936,
-      "baseline_bytes": 36024,
-      "notes": "39 KiB. Raised from 35 KiB in the upgrade-path PR (#11): the same four upgrade entrypoints, the PendingUpgrade type, three events and two errors add 3,134 B over the previous baseline; about 8% headroom. Previous note: baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after the escrow gained partial term release and the version entrypoint: a release_partial entrypoint, the Claimed storage key, the owed() helper that every settlement path now routes through, and the TermPartiallyReleased event. That is 4,454 B over the previous baseline; roughly 9% headroom is kept, matching the registry's."
+      "budget_bytes": 45056,
+      "baseline_bytes": 40072,
+      "notes": "44 KiB. Baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after the escrow gained the per-sponsor grant index: the grants_by_sponsor and sponsor_grant_count views, the SponsorGrantCount and SponsorGrantAt storage keys, and the index write every grant creation now carries. That is 2,761 B over the previous baseline, which left only 888 B of headroom; roughly 11% is restored here."
     }
   }
 }
