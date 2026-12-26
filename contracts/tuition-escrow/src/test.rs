@@ -1357,8 +1357,8 @@ fn sweep_respects_the_configured_batch_limit() {
     let first = f.create();
     let second = f.create();
     let third = f.create();
-    f.escrow.attest_term(&first, &0);
-    f.escrow.attest_term(&second, &0);
+    f.escrow.attest_term(&first, &0, &None);
+    f.escrow.attest_term(&second, &0, &None);
     f.advance(WINDOW + 1);
 
     let allowed = vec![&f.env, first, second];
@@ -1377,8 +1377,8 @@ fn settleable_respects_the_configured_batch_limit() {
     let first = f.create();
     let second = f.create();
     let third = f.create();
-    f.escrow.attest_term(&first, &0);
-    f.escrow.attest_term(&second, &0);
+    f.escrow.attest_term(&first, &0, &None);
+    f.escrow.attest_term(&second, &0, &None);
     f.advance(WINDOW + 1);
 
     let allowed = vec![&f.env, first, second];
@@ -1387,6 +1387,8 @@ fn settleable_respects_the_configured_batch_limit() {
     let too_many = vec![&f.env, first, second, third];
     let err = f.escrow.try_settleable(&too_many).err().unwrap().unwrap();
     assert_eq!(err, EscrowError::BatchTooLarge);
+}
+
 // ----- boundary values ------------------------------------------------------
 
 #[test]
