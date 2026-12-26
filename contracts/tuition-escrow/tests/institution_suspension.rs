@@ -106,7 +106,7 @@ fn mid_grant_suspension_unwinds_attested_term_to_a_sponsor_refund() {
     assert_eq!(f.token.balance(&f.escrow.address), total);
     assert_eq!(f.escrow.locked_amount(&f.grant_id), total);
 
-    f.escrow.attest_term(&f.grant_id, &0);
+    f.escrow.attest_term(&f.grant_id, &0, &None);
     let attested = f.escrow.get_term(&f.grant_id, &0);
     assert_eq!(attested.status, TermStatus::Attested);
     assert_eq!(attested.release_after, attested.attested_at + WINDOW);
@@ -117,7 +117,8 @@ fn mid_grant_suspension_unwinds_attested_term_to_a_sponsor_refund() {
         f.registry.get_institution(&f.institution).status,
         InstitutionStatus::Suspended
     );
-    assert!(!f.registry.is_verified(&f.institution));
+    // Stays true until the appeal window closes; payouts are blocked at once.
+    assert!(f.registry.is_verified(&f.institution));
     assert!(f.registry.try_payout_of(&f.institution).is_err());
 
     // The sponsor can still freeze the attested term inside the window.
@@ -163,7 +164,7 @@ fn suspended_institution_settlement_stalls_until_it_is_verified_again() {
     let f = setup();
     let total = TERM_AMOUNT * i128::from(TERMS);
 
-    f.escrow.attest_term(&f.grant_id, &0);
+    f.escrow.attest_term(&f.grant_id, &0, &None);
     f.registry.suspend(&f.institution);
     advance(&f.env, WINDOW + 1);
 
@@ -205,7 +206,7 @@ fn suspended_institution_settlement_stalls_until_it_is_verified_again() {
     assert_eq!(f.token.balance(&f.escrow.address), TERM_AMOUNT);
 
     // The second term settles normally and the grant completes.
-    f.escrow.attest_term(&f.grant_id, &1);
+    f.escrow.attest_term(&f.grant_id, &1, &None);
     advance(&f.env, WINDOW + 1);
     f.escrow.release_term(&f.grant_id, &1);
     let grant = f.escrow.get_grant(&f.grant_id);

@@ -102,6 +102,9 @@ pub enum DataKey {
     Term(u64, u32),
     /// Grant ids created for a beneficiary, in creation order.
     BeneficiaryGrants(Address),
+    NextTemplateId,
+    /// (term_amount, terms_total) by template id.
+    Template(u64),
 }
 
 /// Maximum accepted length for an evidence hash, in bytes.

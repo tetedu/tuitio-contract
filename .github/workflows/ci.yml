@@ -37,6 +37,17 @@ jobs:
       - name: Format check
         run: cargo fmt --all -- --check
 
+      - name: Check exact dependency pins
+        run: python3 scripts/check_dependency_pins.py
+
+      - name: Ensure test utilities are not in production builds
+        run: |
+          tree="$(cargo tree --workspace --target wasm32v1-none --edges normal,build,features)"
+          if printf '%s\n' "$tree" | grep -Fq 'soroban-sdk feature "testutils"'; then
+            echo "soroban-sdk testutils must remain a dev-dependency" >&2
+            exit 1
+          fi
+
       - name: Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 

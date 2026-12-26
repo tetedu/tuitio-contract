@@ -116,6 +116,42 @@ fn create_grant_pulls_full_commitment_into_escrow() {
 }
 
 #[test]
+fn escrow_invariant_tracks_each_token_independently() {
+    let f = setup();
+    let first_grant = f.create();
+
+    let second_token_admin = Address::generate(&f.env);
+    let second_token_id = f.env.register_stellar_asset_contract_v2(second_token_admin);
+    let second_token_id = second_token_id.address();
+    token::StellarAssetClient::new(&f.env, &second_token_id).mint(&f.sponsor, &SPONSOR_FUNDING);
+    let second_token = token::TokenClient::new(&f.env, &second_token_id);
+    let second_grant = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &second_token_id,
+        &TERM_AMOUNT,
+        &TERMS,
+    );
+
+    f.attest_and_wait(first_grant, 0);
+    f.escrow.release_term(&first_grant, &0);
+
+    assert_eq!(
+        f.token.balance(&f.escrow.address),
+        TERM_AMOUNT * i128::from(TERMS - 1)
+    );
+    assert_eq!(
+        second_token.balance(&f.escrow.address),
+        TERM_AMOUNT * i128::from(TERMS)
+    );
+    assert_eq!(
+        f.escrow.locked_amount(&second_grant),
+        TERM_AMOUNT * i128::from(TERMS)
+    );
+}
+
+#[test]
 fn create_grant_rejects_unverified_institution() {
     let f = setup();
     let unverified = Address::generate(&f.env);
@@ -1316,7 +1352,7 @@ fn single_term_grant_completes_on_its_only_release() {
     assert_eq!(f.escrow.locked_amount(&grant_id), TERM_AMOUNT);
     assert_eq!(f.escrow.get_grant(&grant_id).terms_total, 1);
 
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(WINDOW);
     f.escrow.release_term(&grant_id, &0);
 
@@ -1347,7 +1383,7 @@ fn one_stroop_terms_release_exactly_one_stroop_each() {
     );
 
     for term in 0..terms {
-        f.escrow.attest_term(&grant_id, &term);
+        f.escrow.attest_term(&grant_id, &term, &None);
         f.advance(WINDOW);
         f.escrow.release_term(&grant_id, &term);
         assert_eq!(
@@ -1388,7 +1424,7 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
     assert_eq!(f.escrow.locked_amount(&grant_id), total);
 
     for term in 0..terms {
-        f.escrow.attest_term(&grant_id, &term);
+        f.escrow.attest_term(&grant_id, &term, &None);
         f.advance(WINDOW + 1);
         f.escrow.release_term(&grant_id, &term);
 
@@ -1400,4 +1436,50 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
     }
 
     assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
+}
+
+// ----- templates -----------------------------------------------------------
+
+#[test]
+fn grant_from_template_uses_stored_terms() {
+    let f = setup();
+    let template = f.escrow.create_template(&f.sponsor, &TERM_AMOUNT, &TERMS);
+    let grant_id = f.escrow.create_grant_from_template(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &f.token.address,
+        &template,
+    );
+
+    let grant = f.escrow.get_grant(&grant_id);
+    assert_eq!(grant.term_amount, TERM_AMOUNT);
+    assert_eq!(grant.terms_total, TERMS);
+    assert_eq!(
+        f.token.balance(&f.escrow.address),
+        TERM_AMOUNT * i128::from(TERMS)
+    );
+}
+
+#[test]
+fn templates_reject_bad_input_and_unknown_ids() {
+    let f = setup();
+    assert!(f
+        .escrow
+        .try_create_template(&f.sponsor, &0, &TERMS)
+        .is_err());
+    assert!(f
+        .escrow
+        .try_create_template(&f.sponsor, &TERM_AMOUNT, &0)
+        .is_err());
+    assert!(f
+        .escrow
+        .try_create_grant_from_template(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &99,
+        )
+        .is_err());
 }
