@@ -11,7 +11,8 @@ enums; values below are the on-chain codes.
 
 Errors: `AlreadyInitialized=1, NotInitialized=2, NotAdmin=3,
 InstitutionNotFound=4, InstitutionExists=5, InvalidStatus=6, InvalidMetadata=7,
-NoPendingAdmin=8, NoPendingOperator=9`
+NoPendingAdmin=8, NoPendingOperator=9, NoPendingUpgrade=10,
+UpgradeTimelockActive=11`
 
 ### `initialize(admin: Address) -> Result<(), Error>`
 Sets the registry admin. Callable once. **Auth:** none (deployment-time).
@@ -118,7 +119,8 @@ GrantNotActive=8, TermNotPending=9, TermNotAttested=10, TermNotDisputed=11,
 OutOfOrderTerm=12, DisputeWindowOpen=13, DisputeWindowClosed=14, Overflow=15,
 SettlementInFlight=16, InvalidDisputeWindow=17, BatchTooLarge=18,
 InvalidEvidenceHash=19, TemplateNotFound=20, InvalidBatchSize=21,
-InvalidToken=22, NoPendingAdmin=23`
+InvalidToken=22, NoPendingAdmin=23, NoPendingUpgrade=24,
+UpgradeTimelockActive=25`
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the

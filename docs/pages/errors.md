@@ -36,6 +36,8 @@ than a contract error.
 | 21 | `InvalidBatchSize` | `set_max_batch_size` received zero or a value above `MAX_BATCH_SIZE_CEILING`. | Choose a size between 1 and the ceiling so a batch stays inside the ledger resource budget. |
 | 22 | `InvalidToken` | `create_grant` or `create_multi_token_grant` named a token address that is not a deployed contract answering the SEP-41 interface. No funds moved and no grant was created. | Check the token contract address (for a classic asset, its Stellar Asset Contract) and resubmit. |
 | 23 | `NoPendingAdmin` | `accept_admin` or `cancel_admin_proposal` ran without an outstanding handover. | Check `pending_admin` before calling; propose an admin first. |
+| 24 | `NoPendingUpgrade` | `cancel_upgrade` or `apply_upgrade` ran with no upgrade proposal outstanding. | Check `pending_upgrade` before calling; the admin proposes first. |
+| 25 | `UpgradeTimelockActive` | `apply_upgrade` ran before the proposal's timelock elapsed. | Read `executable_after` from `pending_upgrade` and retry once that ledger time has passed. |
 
 ## `RegistryError` (`institution-registry`)
 
@@ -50,6 +52,8 @@ than a contract error.
 | 7 | `InvalidMetadata` | `name` is empty or over 128 bytes, or `country` is not exactly two bytes. | Fix the metadata and resubmit. |
 | 8 | `NoPendingAdmin` | `accept_admin` or `cancel_admin_proposal` ran without an outstanding handover. | Check `pending_admin` before calling; propose an admin first. |
 | 9 | `NoPendingOperator` | `accept_operator` or `cancel_operator_proposal` ran without an outstanding operator handover for that institution. | Check `pending_operator` before calling; the current operator proposes first. |
+| 10 | `NoPendingUpgrade` | `cancel_upgrade` or `apply_upgrade` ran with no upgrade proposal outstanding. | Check `pending_upgrade` before calling; the admin proposes first. |
+| 11 | `UpgradeTimelockActive` | `apply_upgrade` ran before the proposal's timelock elapsed. | Read `executable_after` from `pending_upgrade` and retry once that ledger time has passed. |
 
 Note: `RegistryError::InvalidStatus` shares numeric code 6 with
 `EscrowError::InvalidAmount`. When an escrow call fails inside a registry
