@@ -118,6 +118,8 @@ pub const CONTRACT_VERSION: &str = "0.1.0";
 #[derive(Clone)]
 pub enum DataKey {
     Config,
+    /// Admin proposed by `propose_admin`, awaiting `accept_admin`.
+    PendingAdmin,
     /// Semver version stored at initialization so it survives upgrades.
     Version,
     /// Next grant id to allocate.

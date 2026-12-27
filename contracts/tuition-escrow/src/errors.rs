@@ -49,8 +49,10 @@ pub enum EscrowError {
     /// The supplied token address is not a deployed contract answering the
     /// SEP-41 token interface, so no grant was created against it.
     InvalidToken = 22,
+    /// No admin handover is pending.
+    NoPendingAdmin = 23,
     /// No upgrade proposal is pending.
-    NoPendingUpgrade = 23,
+    NoPendingUpgrade = 24,
     /// The pending upgrade's timelock has not yet elapsed.
-    UpgradeTimelockActive = 24,
+    UpgradeTimelockActive = 25,
 }

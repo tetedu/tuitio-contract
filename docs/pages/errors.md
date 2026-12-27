@@ -35,6 +35,7 @@ than a contract error.
 | 20 | `TemplateNotFound` | A grant-template id was supplied that no template is stored under. | Create the template first, or read the stored ids before referencing one. |
 | 21 | `InvalidBatchSize` | `set_max_batch_size` received zero or a value above `MAX_BATCH_SIZE_CEILING`. | Choose a size between 1 and the ceiling so a batch stays inside the ledger resource budget. |
 | 22 | `InvalidToken` | `create_grant` or `create_multi_token_grant` named a token address that is not a deployed contract answering the SEP-41 interface. No funds moved and no grant was created. | Check the token contract address (for a classic asset, its Stellar Asset Contract) and resubmit. |
+| 23 | `NoPendingAdmin` | `accept_admin` or `cancel_admin_proposal` ran without an outstanding handover. | Check `pending_admin` before calling; propose an admin first. |
 
 ## `RegistryError` (`institution-registry`)
 

@@ -10,9 +10,9 @@
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",
-      "budget_bytes": 45056,
-      "baseline_bytes": 40072,
-      "notes": "44 KiB. Baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after the escrow gained the per-sponsor grant index: the grants_by_sponsor and sponsor_grant_count views, the SponsorGrantCount and SponsorGrantAt storage keys, and the index write every grant creation now carries. That is 2,761 B over the previous baseline, which left only 888 B of headroom; roughly 11% is restored here."
+      "budget_bytes": 49152,
+      "baseline_bytes": 46467,
+      "notes": "48 KiB. Raised for the upgrade path (#11) on top of the two-step admin handover (#16): the escrow now carries both sets of entrypoints, errors and events. About 5% headroom."
     }
   }
 }
