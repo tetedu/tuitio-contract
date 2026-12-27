@@ -38,10 +38,10 @@ Generated from `institution_registry.wasm`.
 
 | Summary | |
 |---|---|
-| Entrypoints | 22 |
+| Entrypoints | 27 |
 | Types | 5 |
 | Error enums | 1 |
-| Events | 12 |
+| Events | 15 |
 
 <a id="entrypoints-institution-registry"></a>
 ### Entrypoints
@@ -65,7 +65,30 @@ Authorises: the proposed admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+
+<a id="entry-institution-registry-accept-operator"></a>
+#### `institution_registry.accept_operator`
+
+```text
+accept_operator(institution: address) -> Result<(), RegistryError>
+```
+
+Completes an operator handover started by
+[`InstitutionRegistry::propose_operator`]. The payout address is not
+changed: where funds land and who manages the record stay separate.
+
+Authorises: the proposed operator.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-admin"></a>
 #### `institution_registry.admin`
@@ -84,7 +107,7 @@ Current registry administrator.
 
 Result&lt;`address`, [`RegistryError`](#errors-institution-registry-registryerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-apply-upgrade"></a>
 #### `institution_registry.apply_upgrade`
@@ -106,7 +129,7 @@ Authorises: the contract admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-cancel-admin-proposal"></a>
 #### `institution_registry.cancel_admin_proposal`
@@ -127,7 +150,28 @@ Authorises: current registry admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+
+<a id="entry-institution-registry-cancel-operator-proposal"></a>
+#### `institution_registry.cancel_operator_proposal`
+
+```text
+cancel_operator_proposal(institution: address) -> Result<(), RegistryError>
+```
+
+Withdraws an outstanding operator handover.
+
+Authorises: the institution's current operator.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-cancel-upgrade"></a>
 #### `institution_registry.cancel_upgrade`
@@ -148,7 +192,7 @@ Authorises: the contract admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-count"></a>
 #### `institution_registry.count`
@@ -184,7 +228,7 @@ Returns the full institution record.
 
 Result&lt;[`Institution`](#type-institution-registry-institution), [`RegistryError`](#errors-institution-registry-registryerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-initialize"></a>
 #### `institution_registry.initialize`
@@ -203,7 +247,7 @@ Sets the registry administrator. Callable once.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-is-verified"></a>
 #### `institution_registry.is_verified`
@@ -250,6 +294,27 @@ ledger's read budget.
 
 Vec&lt;`address`&gt;
 
+<a id="entry-institution-registry-operator-of"></a>
+#### `institution_registry.operator_of`
+
+```text
+operator_of(institution: address) -> Result<address, RegistryError>
+```
+
+The operator key currently managing the institution's record,
+distinct from its payout address. The escrow authorises term
+attestation against this address.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+
+**Returns**
+
+Result&lt;`address`, [`RegistryError`](#errors-institution-registry-registryerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+
 <a id="entry-institution-registry-payout-of"></a>
 #### `institution_registry.payout_of`
 
@@ -268,7 +333,7 @@ The escrow uses this so a suspended school cannot be paid.
 
 Result&lt;`address`, [`RegistryError`](#errors-institution-registry-registryerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-pending-admin"></a>
 #### `institution_registry.pending_admin`
@@ -283,6 +348,24 @@ or `None` when no handover is in flight.
 | Parameter | Type | Description |
 |---|---|---|
 | — | — | No parameters. |
+
+**Returns**
+
+Option&lt;`address`&gt;
+
+<a id="entry-institution-registry-pending-operator"></a>
+#### `institution_registry.pending_operator`
+
+```text
+pending_operator(institution: address) -> Option<address>
+```
+
+Address with an outstanding invitation to become the institution's
+operator, or `None` when no handover is in flight.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
 
 **Returns**
 
@@ -332,7 +415,43 @@ Authorises: current registry admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+
+<a id="entry-institution-registry-propose-operator"></a>
+#### `institution_registry.propose_operator`
+
+```text
+propose_operator(institution: address, new_operator: address) -> Result<(), RegistryError>
+```
+
+Invites `new_operator` to take over managing this institution's
+record.
+
+The operator is the key that manages the record — payout and contact
+changes here, term attestation in the escrow — and is distinct from
+the payout address, which rotation never touches. It starts as the
+registering address, so existing records keep working unchanged.
+
+The role does not move here. It moves when `new_operator` calls
+[`InstitutionRegistry::accept_operator`], which proves the address is
+controlled by someone who can sign for it. Until then the current
+operator keeps every power it had, so a mistyped address costs a
+second call rather than control of the record. Proposing again
+overwrites any outstanding invitation; proposing the current
+operator is a no-op and emits no event.
+
+Authorises: the institution's current operator.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+| `new_operator` | `address` | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-propose-upgrade"></a>
 #### `institution_registry.propose_upgrade`
@@ -356,7 +475,7 @@ Authorises: the contract admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-register"></a>
 #### `institution_registry.register`
@@ -385,7 +504,7 @@ Authorises: `caller`.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-stats"></a>
 #### `institution_registry.stats`
@@ -429,7 +548,7 @@ Authorises: registry admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-update-contact"></a>
 #### `institution_registry.update_contact`
@@ -444,7 +563,7 @@ Both fields are bounded and stored exactly as supplied — callers should
 pass an already-hashed or encrypted email digest, never plaintext.
 Passing `None` clears the field.
 
-Authorises: the institution's own `admin` address.
+Authorises: the institution's operator (the record's `admin` address).
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -456,7 +575,7 @@ Authorises: the institution's own `admin` address.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-update-payout"></a>
 #### `institution_registry.update_payout`
@@ -472,7 +591,7 @@ payout addresses whenever the address actually changes. Passing the
 current payout address is a no-op and emits no event so indexers and
 auditors only observe real custody changes.
 
-Authorises: the institution's own `admin` address.
+Authorises: the institution's operator (the record's `admin` address).
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -483,7 +602,7 @@ Authorises: the institution's own `admin` address.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-verify"></a>
 #### `institution_registry.verify`
@@ -504,7 +623,7 @@ Authorises: registry admin.
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="entry-institution-registry-version"></a>
 #### `institution_registry.version`
@@ -523,7 +642,7 @@ Semver version of the registry contract stored at initialization.
 
 Result&lt;`string`, [`RegistryError`](#errors-institution-registry-registryerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingUpgrade`](#error-institution-registry-registryerror-9), [10 `UpgradeTimelockActive`](#error-institution-registry-registryerror-10)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
 
 <a id="types-institution-registry"></a>
 ### Types
@@ -535,7 +654,7 @@ A school, university, or training provider eligible to receive tuition.
 
 | Field | Type | Description |
 |---|---|---|
-| `admin` | `address` | Address controlling this record. Authorises payout changes. |
+| `admin` | `address` | Operator key managing this record, distinct from `payout`. Authorises<br>payout and contact changes and, through the escrow, term attestation.<br>Starts as the registering address and rotates through the two-step<br>`propose_operator` / `accept_operator` handover. The field keeps its<br>original name so records stored before operator rotation existed<br>still decode. |
 | `contact_channel` | Option&lt;`string`&gt; | Optional communication channel identifier, such as an email address or<br>messaging handle, used to reach the institution during a dispute. |
 | `contact_hash` | Option&lt;`string`&gt; | Optional encrypted email hash for dispute notifications. |
 | `country` | `string` | ISO 3166-1 alpha-2 country code, for off-chain display and filtering. |
@@ -593,6 +712,7 @@ registry admin can move an institution to `Verified`, and only a
 | `VerifiedCount` | `()` | Current number of institutions in `Verified` status. |
 | `InstitutionAt` | `u32` | Institution address by registration position, so the registry can be<br>walked without loading every record. |
 | `PendingUpgrade` | `()` | Upgrade proposed by the admin and awaiting its timelock. |
+| `PendingOperator` | `address` | Address invited to become an institution's operator, pending its<br>acceptance. Keyed by institution so handovers are independent. |
 
 <a id="errors-institution-registry"></a>
 ### Errors
@@ -610,8 +730,9 @@ registry admin can move an institution to `Verified`, and only a
 | <a id="error-institution-registry-registryerror-6"></a>6 | `InvalidStatus` | The institution is not in a state that allows this transition. |
 | <a id="error-institution-registry-registryerror-7"></a>7 | `InvalidMetadata` | A supplied string field was empty or exceeded its maximum length. |
 | <a id="error-institution-registry-registryerror-8"></a>8 | `NoPendingAdmin` | No administration handover is outstanding. |
-| <a id="error-institution-registry-registryerror-9"></a>9 | `NoPendingUpgrade` | No upgrade proposal is pending. |
-| <a id="error-institution-registry-registryerror-10"></a>10 | `UpgradeTimelockActive` | The pending upgrade's timelock has not yet elapsed. |
+| <a id="error-institution-registry-registryerror-9"></a>9 | `NoPendingOperator` | No operator handover is outstanding for the institution. |
+| <a id="error-institution-registry-registryerror-10"></a>10 | `NoPendingUpgrade` | No upgrade proposal is pending. |
+| <a id="error-institution-registry-registryerror-11"></a>11 | `UpgradeTimelockActive` | The pending upgrade's timelock has not yet elapsed. |
 
 <a id="events-institution-registry"></a>
 ### Events
@@ -704,6 +825,50 @@ Topics: `institution_verified`
 |---|---|---|---|
 | `institution` | `address` | `topic_list` | — |
 | `verified_at` | `u64` | `data` | — |
+
+<a id="event-institution-registry-operatorchanged"></a>
+#### Event `OperatorChanged`
+
+An institution's operator key rotated, after the incoming operator
+accepted. Carries both addresses so indexers and auditors can track who
+manages the record; the payout address is unchanged by this event.
+
+Topics: `operator_changed`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `institution` | `address` | `topic_list` | — |
+| `old_operator` | `address` | `data` | — |
+| `new_operator` | `address` | `data` | — |
+
+<a id="event-institution-registry-operatorproposalcancelled"></a>
+#### Event `OperatorProposalCancelled`
+
+An institution's operator withdrew an outstanding handover before it was
+accepted.
+
+Topics: `operator_proposal_cancelled`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `institution` | `address` | `topic_list` | — |
+| `current_operator` | `address` | `data` | — |
+| `cancelled_operator` | `address` | `data` | — |
+
+<a id="event-institution-registry-operatorproposed"></a>
+#### Event `OperatorProposed`
+
+An institution's operator invited another address to take over managing
+the record. Nothing has changed hands yet — the operator only moves once
+the invited address accepts, and the payout address is never touched.
+
+Topics: `operator_proposed`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `institution` | `address` | `topic_list` | — |
+| `current_operator` | `address` | `data` | — |
+| `pending_operator` | `address` | `data` | — |
 
 <a id="event-institution-registry-payoutupdated"></a>
 #### Event `PayoutUpdated`
@@ -804,7 +969,7 @@ Authorises: the contract admin.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-attest-term"></a>
 #### `tuition_escrow.attest_term`
@@ -820,7 +985,9 @@ Terms must be attested in order, so an institution cannot claim term 5
 while term 2 is unresolved. An optional off-chain proof hash (an IPFS
 CID or SHA-256 digest) can be attached to the attestation for audit.
 
-Authorises: the grant's `institution` address.
+Authorises: the institution's operator key in the registry, which
+starts as the institution address and can rotate without touching
+the payout address.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -832,7 +999,7 @@ Authorises: the grant's `institution` address.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-beneficiary-grants"></a>
 #### `tuition_escrow.beneficiary_grants`
@@ -877,7 +1044,7 @@ Authorises: the grant's `sponsor`.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-cancel-upgrade"></a>
 #### `tuition_escrow.cancel_upgrade`
@@ -898,7 +1065,7 @@ Authorises: the contract admin.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-create-grant"></a>
 #### `tuition_escrow.create_grant`
@@ -912,6 +1079,12 @@ Creates a grant and pulls the full commitment into escrow.
 Transfers `term_amount * terms_total` from `sponsor` to this contract,
 so a grant is fully collateralised from the moment it exists. A sponsor
 cannot promise money it does not have.
+
+`token_id` must be a deployed contract answering the SEP-41 token
+interface; a non-contract or non-token address fails fast with
+[`EscrowError::InvalidToken`] before any funds move or state is
+written. That check proves the address is a token contract, not
+that the token is trustworthy — sponsors still choose the asset.
 
 `dispute_window` optionally overrides the contract-wide default set at
 [`Self::initialize`] for this grant. When `Some(seconds)`, it must fall
@@ -934,7 +1107,7 @@ Authorises: `sponsor`.
 
 Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-create-grant-from-template"></a>
 #### `tuition_escrow.create_grant_from_template`
@@ -959,7 +1132,7 @@ Authorises: `sponsor`.
 
 Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-create-multi-token-grant"></a>
 #### `tuition_escrow.create_multi_token_grant`
@@ -969,7 +1142,10 @@ create_multi_token_grant(sponsor: address, beneficiary: address, institution: ad
 ```
 
 Creates a grant in which term `i` holds `amounts[i]` of `tokens[i]`.
-The grant record shows the first term's token and amount.
+The grant record shows the first term's token and amount. Every token
+is validated as a deployed SEP-41 contract (see
+[`Self::create_grant`]) before any transfer, so one invalid token
+rejects the whole grant with [`EscrowError::InvalidToken`].
 
 Authorises: `sponsor`.
 
@@ -985,7 +1161,7 @@ Authorises: `sponsor`.
 
 Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-create-template"></a>
 #### `tuition_escrow.create_template`
@@ -1008,7 +1184,7 @@ Authorises: `owner`.
 
 Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-dispute-term"></a>
 #### `tuition_escrow.dispute_term`
@@ -1030,7 +1206,7 @@ Authorises: the grant's `sponsor`.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-get-config"></a>
 #### `tuition_escrow.get_config`
@@ -1047,7 +1223,7 @@ get_config() -> Result<Config, EscrowError>
 
 Result&lt;[`Config`](#type-tuition-escrow-config), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-get-grant"></a>
 #### `tuition_escrow.get_grant`
@@ -1064,7 +1240,7 @@ get_grant(grant_id: u64) -> Result<Grant, EscrowError>
 
 Result&lt;[`Grant`](#type-tuition-escrow-grant), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-get-max-batch-size"></a>
 #### `tuition_escrow.get_max_batch_size`
@@ -1083,7 +1259,7 @@ Current configured maximum batch size.
 
 Result&lt;`u32`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-get-term"></a>
 #### `tuition_escrow.get_term`
@@ -1101,7 +1277,7 @@ get_term(grant_id: u64, term_index: u32) -> Result<Term, EscrowError>
 
 Result&lt;[`Term`](#type-tuition-escrow-term), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-get-terms"></a>
 #### `tuition_escrow.get_terms`
@@ -1126,7 +1302,7 @@ The position in the returned vector is the term index.
 
 Result&lt;Vec&lt;[`Term`](#type-tuition-escrow-term)&gt;, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-grants-by-sponsor"></a>
 #### `tuition_escrow.grants_by_sponsor`
@@ -1182,7 +1358,7 @@ removing the sponsor's only check.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-locked-amount"></a>
 #### `tuition_escrow.locked_amount`
@@ -1201,7 +1377,7 @@ Amount still held in escrow for a grant.
 
 Result&lt;`i128`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-next-grant-id"></a>
 #### `tuition_escrow.next_grant_id`
@@ -1257,7 +1433,7 @@ Authorises: the contract admin.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-prune"></a>
 #### `tuition_escrow.prune`
@@ -1281,7 +1457,7 @@ Permissionless and limited to `MAX_PRUNE` ids per call.
 
 Result&lt;`u32`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-release-partial"></a>
 #### `tuition_escrow.release_partial`
@@ -1294,7 +1470,8 @@ Pays part of an attested term once its dispute window has elapsed. The
 rest stays locked and settles through the usual paths, so `amount` must
 be less than what is still owed.
 
-Authorises: the grant's `institution`.
+Authorises: the institution's operator key in the registry. Funds
+still go only to the registered payout address.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1306,7 +1483,7 @@ Authorises: the grant's `institution`.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-release-term"></a>
 #### `tuition_escrow.release_term`
@@ -1333,7 +1510,7 @@ for how that unwinds.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-resolve-dispute"></a>
 #### `tuition_escrow.resolve_dispute`
@@ -1357,7 +1534,7 @@ Authorises: the escrow `admin`.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-set-max-batch-size"></a>
 #### `tuition_escrow.set_max_batch_size`
@@ -1380,7 +1557,7 @@ resource budget.
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-settleable"></a>
 #### `tuition_escrow.settleable`
@@ -1409,7 +1586,7 @@ returns can be handed straight back to `sweep` in one call.
 
 Result&lt;Vec&lt;`u64`&gt;, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-sponsor-grant-count"></a>
 #### `tuition_escrow.sponsor_grant_count`
@@ -1459,7 +1636,7 @@ Returns how many terms were released.
 
 Result&lt;`u32`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-term-counts"></a>
 #### `tuition_escrow.term_counts`
@@ -1488,7 +1665,7 @@ written as `Refunded` and therefore still count as `pending`.
 
 Result&lt;[`TermCounts`](#type-tuition-escrow-termcounts), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="entry-tuition-escrow-version"></a>
 #### `tuition_escrow.version`
@@ -1507,7 +1684,7 @@ Semver version of the escrow contract stored at initialization.
 
 Result&lt;`string`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
-**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-22), [23 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-23)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-23), [24 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-24)
 
 <a id="types-tuition-escrow"></a>
 ### Types
@@ -1666,8 +1843,9 @@ Terms settle strictly in order. A term moves
 | <a id="error-tuition-escrow-escrowerror-19"></a>19 | `InvalidEvidenceHash` | An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`. |
 | <a id="error-tuition-escrow-escrowerror-20"></a>20 | `TemplateNotFound` | No template exists under the supplied id. |
 | <a id="error-tuition-escrow-escrowerror-21"></a>21 | `InvalidBatchSize` | The configured maximum batch size was zero or above the allowed ceiling. |
-| <a id="error-tuition-escrow-escrowerror-22"></a>22 | `NoPendingUpgrade` | No upgrade proposal is pending. |
-| <a id="error-tuition-escrow-escrowerror-23"></a>23 | `UpgradeTimelockActive` | The pending upgrade's timelock has not yet elapsed. |
+| <a id="error-tuition-escrow-escrowerror-22"></a>22 | `InvalidToken` | The supplied token address is not a deployed contract answering the<br>SEP-41 token interface, so no grant was created against it. |
+| <a id="error-tuition-escrow-escrowerror-23"></a>23 | `NoPendingUpgrade` | No upgrade proposal is pending. |
+| <a id="error-tuition-escrow-escrowerror-24"></a>24 | `UpgradeTimelockActive` | The pending upgrade's timelock has not yet elapsed. |
 
 <a id="events-tuition-escrow"></a>
 ### Events

@@ -4,9 +4,9 @@
   "contracts": {
     "institution_registry": {
       "artifact": "institution_registry.wasm",
-      "budget_bytes": 22528,
-      "baseline_bytes": 20774,
-      "notes": "22 KiB. Raised from 19 KiB in the upgrade-path PR (#11): propose_upgrade, cancel_upgrade, apply_upgrade and pending_upgrade, the PendingUpgrade type and three events add 3,228 B over the previous baseline; about 8% headroom. Previous note: baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after the registry gained the version entrypoint and the CONTRACT_VERSION string stored at initialization; roughly 10% headroom."
+      "budget_bytes": 27648,
+      "baseline_bytes": 25478,
+      "notes": "27 KiB. Raised for the upgrade path (#11) on top of operator key rotation: the registry now carries both sets of entrypoints, types and events. About 8% headroom."
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",

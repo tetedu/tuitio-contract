@@ -20,8 +20,10 @@ pub enum RegistryError {
     InvalidMetadata = 7,
     /// No administration handover is outstanding.
     NoPendingAdmin = 8,
+    /// No operator handover is outstanding for the institution.
+    NoPendingOperator = 9,
     /// No upgrade proposal is pending.
-    NoPendingUpgrade = 9,
+    NoPendingUpgrade = 10,
     /// The pending upgrade's timelock has not yet elapsed.
-    UpgradeTimelockActive = 10,
+    UpgradeTimelockActive = 11,
 }

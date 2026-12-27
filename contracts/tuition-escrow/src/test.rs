@@ -2915,3 +2915,125 @@ fn sweep_mixed_batch_settles_exactly_the_due_grants() {
     assert_eq!(f.escrow.get_term(&blocked, &0).status, TermStatus::Attested);
     assert_eq!(f.token.balance(&suspended_payout), 0);
 }
+
+// ----- token validation and operator rotation -------------------------------
+
+#[test]
+fn create_grant_rejects_a_non_contract_token_without_moving_funds() {
+    let f = setup();
+    let not_a_contract = Address::generate(&f.env);
+    let err = f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &not_a_contract,
+            &TERM_AMOUNT,
+            &TERMS,
+            &None,
+        )
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::InvalidToken);
+    assert_eq!(f.escrow.next_grant_id(), 0);
+    assert_eq!(f.token.balance(&f.sponsor), SPONSOR_FUNDING);
+    assert_eq!(f.token.balance(&f.escrow.address), 0);
+}
+
+#[test]
+fn create_grant_rejects_a_contract_that_is_not_a_token() {
+    let f = setup();
+    // The registry is a deployed contract, but it does not answer the
+    // SEP-41 token interface.
+    let err = f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.registry.address,
+            &TERM_AMOUNT,
+            &TERMS,
+            &None,
+        )
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::InvalidToken);
+    assert_eq!(f.escrow.next_grant_id(), 0);
+    assert_eq!(f.token.balance(&f.sponsor), SPONSOR_FUNDING);
+}
+
+#[test]
+fn multi_token_grant_rejects_any_invalid_token_before_transferring() {
+    let f = setup();
+    let not_a_contract = Address::generate(&f.env);
+    let err = f
+        .escrow
+        .try_create_multi_token_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &vec![&f.env, f.token.address.clone(), not_a_contract],
+            &vec![&f.env, TERM_AMOUNT, TERM_AMOUNT],
+        )
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::InvalidToken);
+    assert_eq!(f.escrow.next_grant_id(), 0);
+    // The valid first token was not pulled either.
+    assert_eq!(f.token.balance(&f.sponsor), SPONSOR_FUNDING);
+    assert_eq!(f.token.balance(&f.escrow.address), 0);
+}
+
+#[test]
+fn rotated_operator_attests_and_payout_is_unchanged() {
+    let f = setup();
+    let grant_id = f.create();
+    let new_operator = Address::generate(&f.env);
+    f.registry.propose_operator(&f.institution, &new_operator);
+    f.registry.accept_operator(&f.institution);
+    assert_eq!(f.registry.operator_of(&f.institution), new_operator);
+    assert_eq!(f.registry.payout_of(&f.institution), f.school_payout);
+
+    // The institution address itself no longer attests once the operator
+    // key has rotated away from it.
+    f.sign_only(
+        &f.institution,
+        "attest_term",
+        vec![
+            &f.env,
+            grant_id.into_val(&f.env),
+            0u32.into_val(&f.env),
+            None::<String>.into_val(&f.env),
+        ],
+    );
+    assert!(f.escrow.try_attest_term(&grant_id, &0, &None).is_err());
+    assert_eq!(f.escrow.get_term(&grant_id, &0).status, TermStatus::Pending);
+
+    // The new operator attests; funds still land at the payout address.
+    f.sign_only(
+        &new_operator,
+        "attest_term",
+        vec![
+            &f.env,
+            grant_id.into_val(&f.env),
+            0u32.into_val(&f.env),
+            None::<String>.into_val(&f.env),
+        ],
+    );
+    f.escrow.attest_term(&grant_id, &0, &None);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Attested
+    );
+
+    f.env.mock_all_auths();
+    f.advance(WINDOW + 1);
+    f.escrow.release_term(&grant_id, &0);
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+    assert_eq!(f.token.balance(&new_operator), 0);
+}

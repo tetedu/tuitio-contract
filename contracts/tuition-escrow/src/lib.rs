@@ -156,6 +156,12 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
     /// so a grant is fully collateralised from the moment it exists. A sponsor
     /// cannot promise money it does not have.
     ///
+    /// `token_id` must be a deployed contract answering the SEP-41 token
+    /// interface; a non-contract or non-token address fails fast with
+    /// [`EscrowError::InvalidToken`] before any funds move or state is
+    /// written. That check proves the address is a token contract, not
+    /// that the token is trustworthy — sponsors still choose the asset.
+    ///
     /// `dispute_window` optionally overrides the contract-wide default set at
     /// [`Self::initialize`] for this grant. When `Some(seconds)`, it must fall
     /// within [`MIN_DISPUTE_WINDOW`]..=[`MAX_DISPUTE_WINDOW`] (1 hour to 90
@@ -236,6 +242,8 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             return Err(EscrowError::InstitutionNotVerified);
         }
 
+        Self::validate_token(&env, &token_id)?;
+
         let total = term_amount
             .checked_mul(i128::from(terms_total))
             .ok_or(EscrowError::Overflow)?;
@@ -298,7 +306,9 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
     /// while term 2 is unresolved. An optional off-chain proof hash (an IPFS
     /// CID or SHA-256 digest) can be attached to the attestation for audit.
     ///
-    /// Authorises: the grant's `institution` address.
+    /// Authorises: the institution's operator key in the registry, which
+    /// starts as the institution address and can rotate without touching
+    /// the payout address.
     #[cfg_attr(
         not(target_family = "wasm"),
         doc = r#"
@@ -336,9 +346,11 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
         term_index: u32,
         evidence_hash: Option<String>,
     ) -> Result<(), EscrowError> {
-        Self::config(&env)?;
+        let config = Self::config(&env)?;
         let grant = Self::get_grant_or_err(&env, grant_id)?;
-        grant.institution.require_auth();
+        RegistryClient::new(&env, &config.registry)
+            .operator_of(&grant.institution)
+            .require_auth();
 
         if let Some(hash) = &evidence_hash {
             if hash.is_empty() || hash.len() > MAX_EVIDENCE_HASH_LEN {
@@ -938,7 +950,10 @@ assert_eq!(pruned, 1);
     }
 
     /// Creates a grant in which term `i` holds `amounts[i]` of `tokens[i]`.
-    /// The grant record shows the first term's token and amount.
+    /// The grant record shows the first term's token and amount. Every token
+    /// is validated as a deployed SEP-41 contract (see
+    /// [`Self::create_grant`]) before any transfer, so one invalid token
+    /// rejects the whole grant with [`EscrowError::InvalidToken`].
     ///
     /// Authorises: `sponsor`.
     pub fn create_multi_token_grant(
@@ -959,6 +974,9 @@ assert_eq!(pruned, 1);
         }
         if !RegistryClient::new(&env, &config.registry).is_verified(&institution) {
             return Err(EscrowError::InstitutionNotVerified);
+        }
+        for token_id in tokens.iter() {
+            Self::validate_token(&env, &token_id)?;
         }
 
         let grant_id = Self::next_grant_id(env.clone());
@@ -1026,7 +1044,8 @@ assert_eq!(pruned, 1);
     /// rest stays locked and settles through the usual paths, so `amount` must
     /// be less than what is still owed.
     ///
-    /// Authorises: the grant's `institution`.
+    /// Authorises: the institution's operator key in the registry. Funds
+    /// still go only to the registered payout address.
     pub fn release_partial(
         env: Env,
         grant_id: u64,
@@ -1035,7 +1054,9 @@ assert_eq!(pruned, 1);
     ) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
         let mut grant = Self::get_grant_or_err(&env, grant_id)?;
-        grant.institution.require_auth();
+        RegistryClient::new(&env, &config.registry)
+            .operator_of(&grant.institution)
+            .require_auth();
         Self::require_active(&grant)?;
         Self::require_in_range(&grant, term_index)?;
 
@@ -1670,6 +1691,20 @@ assert_eq!(escrow.next_grant_id(), 0);
     }
 
     // ----- internal ---------------------------------------------------------
+
+    /// Fails fast unless `token_id` is a deployed contract answering the
+    /// SEP-41 metadata interface. Calling `decimals` through the `try_`
+    /// client turns a non-contract address, or a contract that is not a
+    /// token, into a typed error instead of a trap inside `transfer` after
+    /// the sponsor has authorised the grant. Stellar Asset Contracts and
+    /// other SEP-41 tokens answer `decimals`; this proves the address is a
+    /// token contract, not that the token itself is trustworthy.
+    fn validate_token(env: &Env, token_id: &Address) -> Result<(), EscrowError> {
+        match token::TokenClient::new(env, token_id).try_decimals() {
+            Ok(Ok(_)) => Ok(()),
+            _ => Err(EscrowError::InvalidToken),
+        }
+    }
 
     fn config(env: &Env) -> Result<Config, EscrowError> {
         let config: Config = env
