@@ -20,9 +20,6 @@ pub enum RegistryError {
     InvalidMetadata = 7,
     /// No administration handover is outstanding.
     NoPendingAdmin = 8,
-    /// The institution deactivated and its re-registration cooldown has not
-    /// yet elapsed.
-    CooldownActive = 9,
-    /// A cooldown was zero or longer than `MAX_COOLDOWN`.
-    InvalidCooldown = 10,
+    /// No operator handover is outstanding for the institution.
+    NoPendingOperator = 9,
 }

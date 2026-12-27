@@ -94,6 +94,61 @@ fn register_rejects_duplicate_address() {
 }
 
 #[test]
+fn re_register_cannot_reset_a_verified_institution() {
+    let (env, client, _admin) = setup();
+    let (school, payout) = register_school(&env, &client);
+    client.verify(&school);
+    let verified = client.get_institution(&school);
+
+    let err = client
+        .try_register(
+            &school,
+            &Address::generate(&env),
+            &String::from_str(&env, "Attempted Takeover"),
+            &String::from_str(&env, "NG"),
+        )
+        .err()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(err, RegistryError::InstitutionExists);
+    let after = client.get_institution(&school);
+    assert_eq!(after.status, InstitutionStatus::Verified);
+    assert_eq!(after.payout, payout);
+    assert_eq!(after.name, verified.name);
+    assert_eq!(after.registered_at, verified.registered_at);
+    assert_eq!(client.count(), 1);
+}
+
+#[test]
+fn re_register_cannot_reset_a_suspended_institution() {
+    let (env, client, _admin) = setup();
+    let (school, payout) = register_school(&env, &client);
+    client.verify(&school);
+    client.suspend(&school);
+    let suspended = client.get_institution(&school);
+
+    let err = client
+        .try_register(
+            &school,
+            &Address::generate(&env),
+            &String::from_str(&env, "Attempted Takeover"),
+            &String::from_str(&env, "NG"),
+        )
+        .err()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(err, RegistryError::InstitutionExists);
+    let after = client.get_institution(&school);
+    assert_eq!(after.status, InstitutionStatus::Suspended);
+    assert_eq!(after.payout, payout);
+    assert_eq!(after.name, suspended.name);
+    assert_eq!(after.registered_at, suspended.registered_at);
+    assert_eq!(client.count(), 1);
+}
+
+#[test]
 fn register_rejects_bad_metadata() {
     let (env, client, _admin) = setup();
     let school = Address::generate(&env);
@@ -577,6 +632,93 @@ fn count_tracks_registrations() {
     assert_eq!(client.count(), 3);
 }
 
+// ----- headline stats -------------------------------------------------------
+
+#[test]
+fn stats_start_at_zero() {
+    let (_env, client, _admin) = setup();
+    let stats = client.stats();
+    assert_eq!(stats.total_count, 0);
+    assert_eq!(stats.verified_count, 0);
+}
+
+#[test]
+fn stats_count_pending_separately_from_verified() {
+    let (env, client, _admin) = setup();
+    let pending = register_named(&env, &client, "Pending College", "RW");
+    let verified = register_named(&env, &client, "Verified Institute", "NG");
+    client.verify(&verified);
+
+    let stats = client.stats();
+    assert_eq!(stats.total_count, 2);
+    assert_eq!(stats.verified_count, 1);
+    assert!(!client.is_verified(&pending));
+}
+
+#[test]
+fn stats_decrement_when_verified_institution_is_suspended() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    client.verify(&school);
+    assert_eq!(client.stats().verified_count, 1);
+
+    client.suspend(&school);
+    let suspended = client.stats();
+    assert_eq!(suspended.total_count, 1);
+    assert_eq!(suspended.verified_count, 0);
+
+    // Reinstating the same institution increments the counter again without
+    // changing the total.
+    client.verify(&school);
+    let reinstated = client.stats();
+    assert_eq!(reinstated.total_count, 1);
+    assert_eq!(reinstated.verified_count, 1);
+}
+
+#[test]
+fn stats_ignore_rejected_verify_calls() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    client.verify(&school);
+
+    let err = client.try_verify(&school).err().unwrap().unwrap();
+    assert_eq!(err, RegistryError::InvalidStatus);
+    assert_eq!(client.stats().verified_count, 1);
+}
+
+#[test]
+fn stats_agree_with_count_and_verified_flags() {
+    let (env, client, _admin) = setup();
+    let first = register_named(&env, &client, "First", "RW");
+    let second = register_named(&env, &client, "Second", "RW");
+    let third = register_named(&env, &client, "Third", "RW");
+    let fourth = register_named(&env, &client, "Fourth", "RW");
+    client.verify(&first);
+    client.verify(&second);
+    client.verify(&third);
+    client.suspend(&second);
+    client.verify(&second);
+    client.suspend(&first);
+
+    let stats = client.stats();
+    assert_eq!(stats.total_count, client.count());
+    assert_eq!(stats.total_count, 4);
+    assert_eq!(stats.verified_count, 2);
+
+    // Suspension carries a 24-hour appeal window during which is_verified
+    // still reports true, so step past it before comparing the flags with the
+    // counters. verified_count drops at suspension time, which is what makes
+    // the counter and the flag disagree until the window closes.
+    let mut info = env.ledger().get();
+    info.timestamp += 86401;
+    env.ledger().set(info);
+
+    assert!(!client.is_verified(&first));
+    assert!(client.is_verified(&second));
+    assert!(client.is_verified(&third));
+    assert!(!client.is_verified(&fourth));
+}
+
 // ----- paginated listing ----------------------------------------------------
 
 #[test]
@@ -743,7 +885,8 @@ fn full_state_machine_walk_emits_one_event_per_transition() {
         client.get_institution(&school).status,
         InstitutionStatus::Suspended
     );
-    assert!(!client.is_verified(&school));
+    // Stays true until the appeal window closes; payouts are blocked at once.
+    assert!(client.is_verified(&school));
     assert_eq!(
         client.try_payout_of(&school).err().unwrap().unwrap(),
         RegistryError::InvalidStatus
@@ -816,4 +959,256 @@ fn invalid_transitions_leave_state_untouched_and_emit_nothing() {
     assert_eq!(restored.payout, payout);
     assert_eq!(restored.registered_at, pending.registered_at);
     assert_eq!(pending.status, InstitutionStatus::Pending);
+}
+
+// ----- operator rotation -----------------------------------------------------
+
+#[test]
+fn operator_defaults_to_registering_address_distinct_from_payout() {
+    let (env, client, _admin) = setup();
+    let (school, payout) = register_school(&env, &client);
+    assert_eq!(client.operator_of(&school), school);
+    assert_ne!(client.operator_of(&school), payout);
+    assert_eq!(client.pending_operator(&school), None);
+    let _ = env;
+}
+
+#[test]
+fn operator_rotation_moves_management_but_never_the_payout() {
+    let (env, client, _admin) = setup();
+    let (school, payout) = register_school(&env, &client);
+    client.verify(&school);
+    let new_operator = Address::generate(&env);
+
+    client.propose_operator(&school, &new_operator);
+    // Nothing has moved until the incoming operator accepts.
+    assert_eq!(client.operator_of(&school), school);
+    assert_eq!(client.pending_operator(&school), Some(new_operator.clone()));
+
+    client.accept_operator(&school);
+    assert_eq!(client.operator_of(&school), new_operator);
+    assert_eq!(client.pending_operator(&school), None);
+    assert_eq!(client.get_institution(&school).admin, new_operator);
+    // Where funds land is untouched by rotating who manages the record.
+    assert_eq!(client.payout_of(&school), payout);
+}
+
+#[test]
+fn operator_changed_event_pins_the_wire_schema() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    let new_operator = Address::generate(&env);
+    client.propose_operator(&school, &new_operator);
+    client.accept_operator(&school);
+
+    let events = env.events().all().filter_by_contract(&client.address);
+    assert_eq!(events.events().len(), 1);
+    let emitted = &events.events()[0];
+    let expected = events::OperatorChanged {
+        institution: school.clone(),
+        old_operator: school.clone(),
+        new_operator: new_operator.clone(),
+    }
+    .to_xdr(&env, &client.address);
+    assert_eq!(emitted, &expected);
+
+    let xdr::ContractEventBody::V0(body) = &emitted.body;
+    assert_eq!(body.topics.len(), 2);
+    assert_eq!(
+        body.topics[0],
+        xdr::ScVal::Symbol("operator_changed".try_into().unwrap())
+    );
+    assert_eq!(body.topics[1], xdr::ScVal::from_val(&env, &school.to_val()));
+    let xdr::ScVal::Map(Some(entries)) = &body.data else {
+        panic!("expected operator_changed data to be a non-empty ScMap");
+    };
+    assert_eq!(entries.len(), 2);
+    let find_field = |name: &str| -> &xdr::ScVal {
+        let key = xdr::ScVal::Symbol(name.try_into().unwrap());
+        &entries
+            .iter()
+            .find(|entry| entry.key == key)
+            .unwrap_or_else(|| panic!("missing `{name}` field in operator_changed event"))
+            .val
+    };
+    assert_eq!(
+        find_field("old_operator"),
+        &xdr::ScVal::from_val(&env, &school.to_val())
+    );
+    assert_eq!(
+        find_field("new_operator"),
+        &xdr::ScVal::from_val(&env, &new_operator.to_val())
+    );
+}
+
+#[test]
+fn old_operator_loses_management_after_rotation() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let registry_admin = Address::generate(&env);
+    let id = env.register(InstitutionRegistry, ());
+    let client = InstitutionRegistryClient::new(&env, &id);
+    client.initialize(&registry_admin);
+    let (school, payout) = register_school(&env, &client);
+    client.verify(&school);
+    let new_operator = Address::generate(&env);
+    client.propose_operator(&school, &new_operator);
+    client.accept_operator(&school);
+
+    // The previous operator (the institution address itself) can no longer
+    // rotate the payout; only the new operator can.
+    let candidate = Address::generate(&env);
+    env.mock_auths(&[MockAuth {
+        address: &school,
+        invoke: &MockAuthInvoke {
+            contract: &id,
+            fn_name: "update_payout",
+            args: (school.clone(), candidate.clone()).into_val(&env),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(client.try_update_payout(&school, &candidate).is_err());
+    assert_eq!(client.payout_of(&school), payout);
+
+    env.mock_auths(&[MockAuth {
+        address: &new_operator,
+        invoke: &MockAuthInvoke {
+            contract: &id,
+            fn_name: "update_payout",
+            args: (school.clone(), candidate.clone()).into_val(&env),
+            sub_invokes: &[],
+        },
+    }]);
+    client.update_payout(&school, &candidate);
+    assert_eq!(client.payout_of(&school), candidate);
+}
+
+#[test]
+fn only_current_operator_can_propose_or_cancel() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let registry_admin = Address::generate(&env);
+    let id = env.register(InstitutionRegistry, ());
+    let client = InstitutionRegistryClient::new(&env, &id);
+    client.initialize(&registry_admin);
+    let (school, _payout) = register_school(&env, &client);
+    let next = Address::generate(&env);
+    let intruder = Address::generate(&env);
+
+    // Neither an intruder nor the registry admin manages the record.
+    for unauthorized in [&intruder, &registry_admin] {
+        env.mock_auths(&[MockAuth {
+            address: unauthorized,
+            invoke: &MockAuthInvoke {
+                contract: &id,
+                fn_name: "propose_operator",
+                args: (school.clone(), next.clone()).into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        assert!(client.try_propose_operator(&school, &next).is_err());
+        assert_eq!(client.pending_operator(&school), None);
+    }
+
+    env.mock_all_auths();
+    client.propose_operator(&school, &next);
+    env.mock_auths(&[MockAuth {
+        address: &intruder,
+        invoke: &MockAuthInvoke {
+            contract: &id,
+            fn_name: "cancel_operator_proposal",
+            args: (school.clone(),).into_val(&env),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(client.try_cancel_operator_proposal(&school).is_err());
+    assert_eq!(client.pending_operator(&school), Some(next));
+}
+
+#[test]
+fn an_address_that_was_not_proposed_cannot_accept_operator() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let registry_admin = Address::generate(&env);
+    let id = env.register(InstitutionRegistry, ());
+    let client = InstitutionRegistryClient::new(&env, &id);
+    client.initialize(&registry_admin);
+    let (school, payout) = register_school(&env, &client);
+    let next = Address::generate(&env);
+    client.propose_operator(&school, &next);
+
+    let intruder = Address::generate(&env);
+    env.mock_auths(&[MockAuth {
+        address: &intruder,
+        invoke: &MockAuthInvoke {
+            contract: &id,
+            fn_name: "accept_operator",
+            args: (school.clone(),).into_val(&env),
+            sub_invokes: &[],
+        },
+    }]);
+    assert!(client.try_accept_operator(&school).is_err());
+    assert_eq!(client.operator_of(&school), school);
+    assert_eq!(client.pending_operator(&school), Some(next));
+    assert_eq!(client.get_institution(&school).payout, payout);
+}
+
+#[test]
+fn operator_handover_without_a_proposal_is_rejected() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    let err = client.try_accept_operator(&school).err().unwrap().unwrap();
+    assert_eq!(err, RegistryError::NoPendingOperator);
+    let err = client
+        .try_cancel_operator_proposal(&school)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, RegistryError::NoPendingOperator);
+    let _ = env;
+}
+
+#[test]
+fn operator_proposal_can_be_cancelled_and_overwritten() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    let first = Address::generate(&env);
+    let second = Address::generate(&env);
+
+    client.propose_operator(&school, &first);
+    client.cancel_operator_proposal(&school);
+    assert_eq!(client.pending_operator(&school), None);
+    assert_eq!(client.operator_of(&school), school);
+
+    client.propose_operator(&school, &first);
+    client.propose_operator(&school, &second);
+    client.accept_operator(&school);
+    assert_eq!(client.operator_of(&school), second);
+}
+
+#[test]
+fn proposing_the_current_operator_is_a_no_op() {
+    let (env, client, _admin) = setup();
+    let (school, _payout) = register_school(&env, &client);
+    client.propose_operator(&school, &school);
+    assert_eq!(client.pending_operator(&school), None);
+    assert_eq!(client.operator_of(&school), school);
+    assert_eq!(env.events().all().events().len(), 0);
+}
+
+#[test]
+fn operator_views_and_rotation_reject_unknown_institutions() {
+    let (env, client, _admin) = setup();
+    let ghost = Address::generate(&env);
+    let err = client.try_operator_of(&ghost).err().unwrap().unwrap();
+    assert_eq!(err, RegistryError::InstitutionNotFound);
+    let err = client
+        .try_propose_operator(&ghost, &Address::generate(&env))
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, RegistryError::InstitutionNotFound);
+    let err = client.try_accept_operator(&ghost).err().unwrap().unwrap();
+    assert_eq!(err, RegistryError::InstitutionNotFound);
+    assert_eq!(client.pending_operator(&ghost), None);
 }

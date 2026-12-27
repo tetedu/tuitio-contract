@@ -115,6 +115,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
     let window_grant = escrow.create_grant(
         &sponsor,
@@ -123,6 +124,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
     let cancelled_grant = escrow.create_grant(
         &sponsor,
@@ -131,6 +133,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
     let suspended_grant = escrow.create_grant(
         &sponsor,
@@ -139,6 +142,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
 
     let escrow_address = escrow.address.clone();
@@ -181,13 +185,13 @@ fn mixed_sweep_settles_only_due_grants_and_returns_the_exact_count() {
 
     // Attest the due and soon-to-be-suspended grants, then let their window
     // elapse.
-    f.escrow.attest_term(&f.due_grant, &0);
-    f.escrow.attest_term(&f.suspended_grant, &0);
+    f.escrow.attest_term(&f.due_grant, &0, &None);
+    f.escrow.attest_term(&f.suspended_grant, &0, &None);
     advance(&f.env, WINDOW + 1);
 
     // Attest the in-window grant afterwards so it is still inside its window,
     // and suspend the last institution so its payout resolves to an error.
-    f.escrow.attest_term(&f.window_grant, &0);
+    f.escrow.attest_term(&f.window_grant, &0, &None);
     f.registry.suspend(&f.suspended_institution);
     let window_term = f.escrow.get_term(&f.window_grant, &0);
     assert_eq!(window_term.status, TermStatus::Attested);

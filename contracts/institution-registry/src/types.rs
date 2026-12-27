@@ -23,7 +23,12 @@ pub enum InstitutionStatus {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Institution {
-    /// Address controlling this record. Authorises payout changes.
+    /// Operator key managing this record, distinct from `payout`. Authorises
+    /// payout and contact changes and, through the escrow, term attestation.
+    /// Starts as the registering address and rotates through the two-step
+    /// `propose_operator` / `accept_operator` handover. The field keeps its
+    /// original name so records stored before operator rotation existed
+    /// still decode.
     pub admin: Address,
     /// Address that actually receives tuition transfers.
     pub payout: Address,
@@ -41,27 +46,40 @@ pub struct Institution {
     pub contact_channel: Option<String>,
 }
 
+/// Contract version reported by [`crate::InstitutionRegistry::version`].
+pub const CONTRACT_VERSION: &str = "0.1.0";
+
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
     /// Registry administrator address.
     Admin,
+    /// Semver version stored at initialization so it survives upgrades.
+    Version,
     /// Address invited to take over administration, pending its acceptance.
     PendingAdmin,
     /// Institution record, keyed by the institution's controlling address.
     Institution(Address),
     /// Monotonic count of registered institutions.
     Count,
+    /// Current number of institutions in `Verified` status.
+    VerifiedCount,
     /// Institution address by registration position, so the registry can be
     /// walked without loading every record.
     InstitutionAt(u32),
-    /// Seconds a deactivated institution must wait before registering again.
-    /// Absent until the admin sets it; [`DEFAULT_COOLDOWN`] applies until then.
-    Cooldown,
-    /// Earliest ledger timestamp at which a deactivated institution may
-    /// register again. Fixed when it deactivates, so a later change to
-    /// `Cooldown` never shortens or extends a cooldown that is already running.
-    ReregisterAfter(Address),
+    /// Address invited to become an institution's operator, pending its
+    /// acceptance. Keyed by institution so handovers are independent.
+    PendingOperator(Address),
+}
+
+/// Headline counters for the registry, returned by a single view call.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RegistryStats {
+    /// Number of institutions ever registered, matching `count`.
+    pub total_count: u32,
+    /// Number of institutions currently in `Verified` status.
+    pub verified_count: u32,
 }
 
 /// Maximum accepted length for the `name` field, in bytes.

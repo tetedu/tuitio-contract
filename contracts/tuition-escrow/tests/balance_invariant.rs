@@ -129,6 +129,7 @@ fn setup(shapes: [(i128, u32); 3]) -> Fixture {
             &token_id,
             term_amount,
             terms_total,
+            &None,
         );
     }
 
@@ -155,7 +156,7 @@ impl Fixture {
                 let grant_id = self.grants[*index];
                 let grant = self.escrow.get_grant(&grant_id);
                 let term_index = grant.next_term.min(grant.terms_total.saturating_sub(1));
-                let _ = self.escrow.try_attest_term(&grant_id, &term_index);
+                let _ = self.escrow.try_attest_term(&grant_id, &term_index, &None);
             }
             Action::Release(index) => {
                 let grant_id = self.grants[*index];

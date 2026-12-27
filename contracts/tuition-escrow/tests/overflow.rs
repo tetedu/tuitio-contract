@@ -90,6 +90,7 @@ impl Fixture<'_> {
             &self.token_id,
             &term_amount,
             &terms_total,
+            &None,
         )
     }
 }
@@ -116,6 +117,7 @@ fn overflowing_grant_totals_return_overflow_without_moving_funds() {
             &f.token_id,
             &term_amount,
             &terms_total,
+            &None,
         );
 
         assert_eq!(
@@ -140,7 +142,7 @@ fn maximum_single_term_grant_funds_and_releases_without_overflow() {
     assert_eq!(f.escrow.locked_amount(&grant_id), i128::MAX);
 
     f.advance(100);
-    f.escrow.attest_term(&grant_id, &0);
+    f.escrow.attest_term(&grant_id, &0, &None);
     f.advance(WINDOW + 1);
     f.escrow.release_term(&grant_id, &0);
 

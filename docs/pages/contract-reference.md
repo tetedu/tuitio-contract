@@ -14,19 +14,16 @@ For calling these entrypoints from JavaScript or Go, see the
 
 Errors: `AlreadyInitialized=1, NotInitialized=2, NotAdmin=3,
 InstitutionNotFound=4, InstitutionExists=5, InvalidStatus=6, InvalidMetadata=7,
-NoPendingAdmin=8, CooldownActive=9, InvalidCooldown=10`
-
-Statuses: `Pending=0, Verified=1, Suspended=2, Deactivated=3`. Only `Verified`
-is payable.
+NoPendingAdmin=8, NoPendingOperator=9`
 
 ### `initialize(admin: Address) -> Result<(), Error>`
 Sets the registry admin. Callable once. **Auth:** none (deployment-time).
 
 ### `register(caller: Address, payout: Address, name: String, country: String) -> Result<(), Error>`
 Self-register as an institution, starting `Pending`. `name` is 1–128 bytes;
-`country` is exactly 2 bytes (ISO alpha-2). Contact metadata starts empty and
-can be set with `update_contact`. **Auth:** `caller`. Emits
-`institution_registered`.
+`country` is exactly 2 bytes (ISO alpha-2). Re-registering an existing address
+fails with `InstitutionExists`, so a `Verified` or `Suspended` record cannot be
+reset to `Pending`. **Auth:** `caller`. Emits `institution_registered`.
 
 ### `verify(institution: Address) -> Result<(), Error>`
 Promote a `Pending` or `Suspended` institution to `Verified`. A `Deactivated`
@@ -54,8 +51,8 @@ Set the cooldown applied to *future* deactivations. Must be between 1 and
 **Auth:** registry admin. Emits `cooldown_updated`.
 
 ### `update_payout(institution: Address, new_payout: Address) -> Result<(), Error>`
-Rotate the address that receives tuition. **Auth:** the institution's own
-admin address. Emits `payout_updated` (topic `institution`, data fields
+Rotate the address that receives tuition. **Auth:** the institution's
+operator key (the record's `admin` field). Emits `payout_updated` (topic `institution`, data fields
 `old_payout` and `new_payout`) when the payout address changes; passing the
 current payout address is a no-op and emits no event.
 
@@ -63,8 +60,36 @@ current payout address is a no-op and emits no event.
 Set or clear optional dispute contact metadata. `contact_hash` carries an
 encrypted email hash and `contact_channel` a communication identifier; each is
 1–128 bytes when present, and `None` clears it. Stores values as supplied, so
-callers must hash or encrypt before submitting. **Auth:** the institution's own
-admin address. Emits `institution_contact_updated`.
+callers must hash or encrypt before submitting. **Auth:** the institution's
+operator key. Emits `institution_contact_updated`.
+
+### `propose_operator(institution: Address, new_operator: Address) -> Result<(), Error>`
+Invite `new_operator` to take over managing the institution's record. The
+operator is the key that manages the record — payout and contact changes
+here, term attestation in the escrow — and is distinct from the payout
+address, which rotation never touches. It starts as the registering
+address, so existing records keep working unchanged. The role does not
+move here: the current operator keeps every power until the invited
+address accepts, so a mistyped address costs a second call rather than
+control of the record. Proposing again overwrites any outstanding
+invitation; proposing the current operator is a no-op with no event.
+**Auth:** current operator. Emits `operator_proposed`.
+
+### `accept_operator(institution: Address) -> Result<(), Error>`
+Complete an operator handover started by `propose_operator`. Traps with
+`NoPendingOperator` when nothing is outstanding. The payout address is
+unchanged. **Auth:** the proposed operator — this is what proves the
+incoming address is signable. Emits `operator_changed`.
+
+### `cancel_operator_proposal(institution: Address) -> Result<(), Error>`
+Withdraw an outstanding operator handover. Traps with
+`NoPendingOperator` when there is none. **Auth:** current operator.
+Emits `operator_proposal_cancelled`.
+
+### `operator_of(institution: Address) -> Result<Address, Error>` · `pending_operator(institution: Address) -> Option<Address>`
+Reads. `operator_of` is the key currently managing the record, distinct
+from the payout address; it traps with `InstitutionNotFound` for unknown
+institutions. `pending_operator` is `None` when no handover is in flight.
 
 ### `propose_admin(new_admin: Address) -> Result<(), Error>`
 Invite `new_admin` to take over registry administration. The role does not
@@ -116,26 +141,39 @@ TermNotFound=4, InstitutionNotVerified=5, InvalidAmount=6, InvalidTermCount=7,
 GrantNotActive=8, TermNotPending=9, TermNotAttested=10, TermNotDisputed=11,
 OutOfOrderTerm=12, DisputeWindowOpen=13, DisputeWindowClosed=14, Overflow=15,
 SettlementInFlight=16, InvalidDisputeWindow=17, BatchTooLarge=18,
-InvalidEvidenceHash=19`
+InvalidEvidenceHash=19, TemplateNotFound=20, InvalidBatchSize=21,
+InvalidToken=22, NoPendingAdmin=23`
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the
 registry admin by design). `dispute_window` is in seconds and must be
-non-zero. **Auth:** none (deployment-time).
+non-zero. **Auth:** none (deployment-time). The stored `Config` also includes
+`max_batch_size`, initialised to `MAX_SWEEP` (20), which bounds every batched
+entrypoint.
 
-### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32) -> Result<u64, Error>`
+### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32, dispute_window: Option<u64>) -> Result<u64, Error>`
 Creates a grant and pulls `term_amount × terms_total` from the sponsor into
 the contract. `beneficiary` is the student address, recorded for attribution
 and dashboards; it has no authority over grant state and can never receive
-escrowed funds. Rejects unverified institutions, non-positive amounts, zero
-terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`. Returns the
-grant id.
+escrowed funds. `dispute_window` optionally overrides the contract's default
+window for this grant; when `Some(seconds)`, it must be between 1 hour
+(`3_600`s) and 90 days (`7_776_000`s) or the call fails with
+`InvalidDisputeWindow`. When `None`, the contract-wide `dispute_window` from
+`initialize` is used. Also rejects unverified institutions, non-positive
+amounts, zero terms, and overflow. The token must be a deployed contract
+answering the SEP-41 interface: a non-contract or non-token address fails
+fast with `InvalidToken` before any funds move or state is written (the
+same check applies to every token in `create_multi_token_grant`). That
+proves the address is a token contract, not that the token is
+trustworthy. **Auth:** `sponsor`. Emits `grant_created`.
+Returns the grant id.
 
 ### `attest_term(grant_id: u64, term_index: u32, evidence_hash: Option<String>) -> Result<(), Error>`
 The institution attests a completed term. Only the grant's *next* term is
 accepted. Moves no funds; starts the dispute window. `evidence_hash` is an
 optional off-chain proof, such as an IPFS CID or SHA-256 digest, of 1–256
-bytes when present. **Auth:** the grant's institution. Emits `term_attested`.
+bytes when present. **Auth:** the institution's operator key in the
+registry (see `operator_of`). Emits `term_attested`.
 
 ### `release_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Pays an attested term to the institution's registered payout address, once
@@ -146,14 +184,21 @@ suspended or deactivated. **Auth:** none — permissionless. Emits
 `term_released`.
 
 ### `sweep(grant_ids: Vec<u64>) -> Result<u32, Error>`
-Settles every grant in the batch whose current term is due (attested and past
-its dispute window, or scheduled and past its unlock time), returning how many
-were released. Permissionless, like `release_term`. Entries that are not due
-are skipped rather than failing the batch: cancelled grants, terms not yet due,
-unknown ids, and institutions that can no longer be paid — that last case would
-otherwise trap and revert every other settlement in the same transaction. Each
-grant settles at most one term per call. Rejects a batch larger than 20 with
-`BatchTooLarge`.
+Settles every grant in the batch whose current term is attested and past its
+dispute window, returning how many were released. Permissionless, like
+`release_term`. Entries that are not due are skipped rather than failing the
+batch: cancelled grants, unattested or still-disputable terms, unknown ids,
+and institutions suspended after attesting — that last case would otherwise
+trap and revert every other settlement in the same transaction. Rejects a
+batch larger than the configured `max_batch_size` with `BatchTooLarge`. The
+default is 20 and the allowed ceiling is 100; keep batches at or below the
+recommended size of 20 for predictable resource use.
+
+### `settleable(grant_ids: Vec<u64>) -> Result<Vec<u64>, Error>`
+Read-only preview of which grants in a batch `sweep` would settle right now,
+preserving input order and dropping unknown or ineligible ids. Enforces the
+same configurable `max_batch_size` limit as `sweep`; the recommended batch
+size is 20.
 
 ### `dispute_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Freezes an attested term before its window closes. **Auth:** the grant's
@@ -185,11 +230,31 @@ beneficiary's grant index. Emits `grant_pruned` once per removed grant.
   `total_released`, `total_refunded`, and `total_disputed` amounts
 - `get_term(grant_id, term_index) -> Result<Term, Error>` — unattested terms
   read as `Pending`; attested terms expose the stored `evidence_hash`
+- `term_counts(grant_id) -> Result<TermCounts, Error>` — returns
+  `{pending, attested, disputed, released, refunded}` counts for a grant so a
+  client can render progress without pulling the whole timeline
 - `get_terms(grant_id) -> Result<Vec<Term>, Error>` — full ordered timeline
 - `beneficiary_grants(beneficiary) -> Vec<u64>` — grant ids for one student
+- `grants_by_sponsor(sponsor: Address, start: u32, limit: u32) -> Vec<u64>` —
+  paginated grant ids created by `sponsor` in creation order; `start` is a
+  per-sponsor append-only position, `limit` is clamped to 50, and an unknown
+  sponsor or out-of-range `start` returns an empty vector. Includes active,
+  completed, and cancelled grants
+- `sponsor_grant_count(sponsor: Address) -> u32` — total number of grants ever
+  created by `sponsor`
 - `settleable(grant_ids) -> Result<Vec<u64>, Error>` — prefilter a sweep batch
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
 - `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`
+
+### Batch configuration
+- `get_max_batch_size() -> Result<u32, Error>` returns the active limit
+  (default 20).
+- `set_max_batch_size(max_batch_size: u32) -> Result<(), Error>` updates it.
+  **Auth:** escrow admin. Accepts 1..=100 (`MAX_BATCH_SIZE_CEILING`); zero or
+  above the ceiling returns `InvalidBatchSize`.
+- Both batched entrypoints (`sweep` and `settleable`) enforce the limit. The
+  recommended batch size for each is 20; there is no `batch_attest` entrypoint
+  in this contract.
 
 ## Events
 
@@ -199,7 +264,8 @@ Every state change emits a typed event (`registry_initialized`,
 `dispute_resolved`, `term_refunded`, `grant_cancelled`, `grant_completed`,
 `grant_lifecycle_complete`, `grant_pruned`, `institution_verified`,
 `institution_suspended`, `payout_updated`, `institution_contact_updated`,
-`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`).
+`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`,
+`operator_proposed`, `operator_proposal_cancelled`, `operator_changed`).
 `grant_lifecycle_complete` is the single terminal summary event for both
 completion and cancellation, including `total_released`, `total_refunded`,
 and `total_disputed`. The indexer decodes these to build the read model; field

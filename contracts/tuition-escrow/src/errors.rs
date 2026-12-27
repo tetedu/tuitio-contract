@@ -36,10 +36,19 @@ pub enum EscrowError {
     Overflow = 15,
     /// A term is attested or disputed, so the grant cannot be cancelled yet.
     SettlementInFlight = 16,
-    /// The configured dispute window was zero.
+    /// The configured dispute window was zero or outside the allowed range.
     InvalidDisputeWindow = 17,
     /// A batch operation received more grant ids than it supports.
     BatchTooLarge = 18,
     /// An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`.
     InvalidEvidenceHash = 19,
+    /// No template exists under the supplied id.
+    TemplateNotFound = 20,
+    /// The configured maximum batch size was zero or above the allowed ceiling.
+    InvalidBatchSize = 21,
+    /// The supplied token address is not a deployed contract answering the
+    /// SEP-41 token interface, so no grant was created against it.
+    InvalidToken = 22,
+    /// No admin handover is pending.
+    NoPendingAdmin = 23,
 }

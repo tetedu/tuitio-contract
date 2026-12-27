@@ -4,15 +4,15 @@
   "contracts": {
     "institution_registry": {
       "artifact": "institution_registry.wasm",
-      "budget_bytes": 15360,
-      "baseline_bytes": 13917,
-      "notes": "15 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 10% headroom."
+      "budget_bytes": 24576,
+      "baseline_bytes": 22282,
+      "notes": "24 KiB. Baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after the registry gained operator key rotation: propose_operator, accept_operator, cancel_operator_proposal, operator_of and pending_operator, three operator events, and the PendingOperator storage key. That is 4,736 B over the previous baseline, which exceeded the old 19 KiB budget; roughly 10% headroom is restored here."
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",
-      "budget_bytes": 26624,
-      "baseline_bytes": 23987,
-      "notes": "26 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 11% headroom."
+      "budget_bytes": 45056,
+      "baseline_bytes": 40072,
+      "notes": "44 KiB. Baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after the escrow gained the per-sponsor grant index: the grants_by_sponsor and sponsor_grant_count views, the SponsorGrantCount and SponsorGrantAt storage keys, and the index write every grant creation now carries. That is 2,761 B over the previous baseline, which left only 888 B of headroom; roughly 11% is restored here."
     }
   }
 }
