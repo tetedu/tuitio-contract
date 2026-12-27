@@ -4,9 +4,9 @@
   "contracts": {
     "institution_registry": {
       "artifact": "institution_registry.wasm",
-      "budget_bytes": 19456,
-      "baseline_bytes": 17546,
-      "notes": "19 KiB. Baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after the registry gained the version entrypoint and the CONTRACT_VERSION string stored at initialization; roughly 10% headroom."
+      "budget_bytes": 24576,
+      "baseline_bytes": 22282,
+      "notes": "24 KiB. Baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after the registry gained operator key rotation: propose_operator, accept_operator, cancel_operator_proposal, operator_of and pending_operator, three operator events, and the PendingOperator storage key. That is 4,736 B over the previous baseline, which exceeded the old 19 KiB budget; roughly 10% headroom is restored here."
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",

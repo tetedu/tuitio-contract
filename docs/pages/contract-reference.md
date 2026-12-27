@@ -11,7 +11,7 @@ enums; values below are the on-chain codes.
 
 Errors: `AlreadyInitialized=1, NotInitialized=2, NotAdmin=3,
 InstitutionNotFound=4, InstitutionExists=5, InvalidStatus=6, InvalidMetadata=7,
-NoPendingAdmin=8`
+NoPendingAdmin=8, NoPendingOperator=9`
 
 ### `initialize(admin: Address) -> Result<(), Error>`
 Sets the registry admin. Callable once. **Auth:** none (deployment-time).
@@ -32,8 +32,8 @@ new grants naming the institution are rejected. **Auth:** registry admin.
 Emits `institution_suspended`.
 
 ### `update_payout(institution: Address, new_payout: Address) -> Result<(), Error>`
-Rotate the address that receives tuition. **Auth:** the institution's own
-admin address. Emits `payout_updated` (topic `institution`, data fields
+Rotate the address that receives tuition. **Auth:** the institution's
+operator key (the record's `admin` field). Emits `payout_updated` (topic `institution`, data fields
 `old_payout` and `new_payout`) when the payout address changes; passing the
 current payout address is a no-op and emits no event.
 
@@ -41,8 +41,36 @@ current payout address is a no-op and emits no event.
 Set or clear optional dispute contact metadata. `contact_hash` carries an
 encrypted email hash and `contact_channel` a communication identifier; each is
 1–128 bytes when present, and `None` clears it. Stores values as supplied, so
-callers must hash or encrypt before submitting. **Auth:** the institution's own
-admin address. Emits `institution_contact_updated`.
+callers must hash or encrypt before submitting. **Auth:** the institution's
+operator key. Emits `institution_contact_updated`.
+
+### `propose_operator(institution: Address, new_operator: Address) -> Result<(), Error>`
+Invite `new_operator` to take over managing the institution's record. The
+operator is the key that manages the record — payout and contact changes
+here, term attestation in the escrow — and is distinct from the payout
+address, which rotation never touches. It starts as the registering
+address, so existing records keep working unchanged. The role does not
+move here: the current operator keeps every power until the invited
+address accepts, so a mistyped address costs a second call rather than
+control of the record. Proposing again overwrites any outstanding
+invitation; proposing the current operator is a no-op with no event.
+**Auth:** current operator. Emits `operator_proposed`.
+
+### `accept_operator(institution: Address) -> Result<(), Error>`
+Complete an operator handover started by `propose_operator`. Traps with
+`NoPendingOperator` when nothing is outstanding. The payout address is
+unchanged. **Auth:** the proposed operator — this is what proves the
+incoming address is signable. Emits `operator_changed`.
+
+### `cancel_operator_proposal(institution: Address) -> Result<(), Error>`
+Withdraw an outstanding operator handover. Traps with
+`NoPendingOperator` when there is none. **Auth:** current operator.
+Emits `operator_proposal_cancelled`.
+
+### `operator_of(institution: Address) -> Result<Address, Error>` · `pending_operator(institution: Address) -> Option<Address>`
+Reads. `operator_of` is the key currently managing the record, distinct
+from the payout address; it traps with `InstitutionNotFound` for unknown
+institutions. `pending_operator` is `None` when no handover is in flight.
 
 ### `propose_admin(new_admin: Address) -> Result<(), Error>`
 Invite `new_admin` to take over registry administration. The role does not
@@ -89,7 +117,7 @@ TermNotFound=4, InstitutionNotVerified=5, InvalidAmount=6, InvalidTermCount=7,
 GrantNotActive=8, TermNotPending=9, TermNotAttested=10, TermNotDisputed=11,
 OutOfOrderTerm=12, DisputeWindowOpen=13, DisputeWindowClosed=14, Overflow=15,
 SettlementInFlight=16, InvalidDisputeWindow=17, BatchTooLarge=18,
-InvalidEvidenceHash=19, TemplateNotFound=20, InvalidBatchSize=21`
+InvalidEvidenceHash=19, TemplateNotFound=20, InvalidBatchSize=21, InvalidToken=22`
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the
@@ -107,14 +135,20 @@ window for this grant; when `Some(seconds)`, it must be between 1 hour
 (`3_600`s) and 90 days (`7_776_000`s) or the call fails with
 `InvalidDisputeWindow`. When `None`, the contract-wide `dispute_window` from
 `initialize` is used. Also rejects unverified institutions, non-positive
-amounts, zero terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`.
+amounts, zero terms, and overflow. The token must be a deployed contract
+answering the SEP-41 interface: a non-contract or non-token address fails
+fast with `InvalidToken` before any funds move or state is written (the
+same check applies to every token in `create_multi_token_grant`). That
+proves the address is a token contract, not that the token is
+trustworthy. **Auth:** `sponsor`. Emits `grant_created`.
 Returns the grant id.
 
 ### `attest_term(grant_id: u64, term_index: u32, evidence_hash: Option<String>) -> Result<(), Error>`
 The institution attests a completed term. Only the grant's *next* term is
 accepted. Moves no funds; starts the dispute window. `evidence_hash` is an
 optional off-chain proof, such as an IPFS CID or SHA-256 digest, of 1–256
-bytes when present. **Auth:** the grant's institution. Emits `term_attested`.
+bytes when present. **Auth:** the institution's operator key in the
+registry (see `operator_of`). Emits `term_attested`.
 
 ### `release_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Pays an attested term to the institution's registered payout address, once
@@ -200,7 +234,8 @@ Every state change emits a typed event (`registry_initialized`, `escrow_initiali
 `dispute_resolved`, `term_refunded`, `grant_cancelled`, `grant_completed`,
 `grant_lifecycle_complete`, `grant_pruned`, `institution_verified`,
 `institution_suspended`, `payout_updated`, `institution_contact_updated`,
-`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`).
+`admin_proposed`, `admin_proposal_cancelled`, `admin_changed`,
+`operator_proposed`, `operator_proposal_cancelled`, `operator_changed`).
 `grant_lifecycle_complete` is the single terminal summary event for both
 completion and cancellation, including `total_released`, `total_refunded`,
 and `total_disputed`. The indexer decodes these to build the read model; field

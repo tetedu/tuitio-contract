@@ -290,7 +290,7 @@ assert!(!client.is_verified(&school));
     /// current payout address is a no-op and emits no event so indexers and
     /// auditors only observe real custody changes.
     ///
-    /// Authorises: the institution's own `admin` address.
+    /// Authorises: the institution's operator (the record's `admin` address).
     #[cfg_attr(
         not(target_family = "wasm"),
         doc = r#"
@@ -343,7 +343,7 @@ assert_eq!(client.payout_of(&school), new_payout);
     /// pass an already-hashed or encrypted email digest, never plaintext.
     /// Passing `None` clears the field.
     ///
-    /// Authorises: the institution's own `admin` address.
+    /// Authorises: the institution's operator (the record's `admin` address).
     pub fn update_contact(
         env: Env,
         institution: Address,
@@ -375,6 +375,205 @@ assert_eq!(client.payout_of(&school), new_payout);
         }
         .publish(&env);
         Ok(())
+    }
+
+    /// Invites `new_operator` to take over managing this institution's
+    /// record.
+    ///
+    /// The operator is the key that manages the record — payout and contact
+    /// changes here, term attestation in the escrow — and is distinct from
+    /// the payout address, which rotation never touches. It starts as the
+    /// registering address, so existing records keep working unchanged.
+    ///
+    /// The role does not move here. It moves when `new_operator` calls
+    /// [`InstitutionRegistry::accept_operator`], which proves the address is
+    /// controlled by someone who can sign for it. Until then the current
+    /// operator keeps every power it had, so a mistyped address costs a
+    /// second call rather than control of the record. Proposing again
+    /// overwrites any outstanding invitation; proposing the current
+    /// operator is a no-op and emits no event.
+    ///
+    /// Authorises: the institution's current operator.
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = r#"
+# Example
+
+```
+# use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+# use soroban_sdk::{testutils::Address as _, Address, Env, String};
+# let env = Env::default();
+# env.mock_all_auths();
+# let id = env.register(InstitutionRegistry, ());
+# let client = InstitutionRegistryClient::new(&env, &id);
+# let admin = Address::generate(&env);
+# client.initialize(&admin);
+# let school = Address::generate(&env);
+# let payout = Address::generate(&env);
+# client.register(&school, &payout, &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+let next_operator = Address::generate(&env);
+client.propose_operator(&school, &next_operator);
+assert_eq!(client.pending_operator(&school), Some(next_operator));
+assert_eq!(client.operator_of(&school), school); // not moved yet
+```
+"#
+    )]
+    pub fn propose_operator(
+        env: Env,
+        institution: Address,
+        new_operator: Address,
+    ) -> Result<(), RegistryError> {
+        let record = Self::load(&env, &institution)?;
+        record.admin.require_auth();
+        if record.admin == new_operator {
+            return Ok(());
+        }
+        let key = DataKey::PendingOperator(institution.clone());
+        env.storage().persistent().set(&key, &new_operator);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Self::bump_instance(&env);
+
+        events::OperatorProposed {
+            institution,
+            current_operator: record.admin,
+            pending_operator: new_operator,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Withdraws an outstanding operator handover.
+    ///
+    /// Authorises: the institution's current operator.
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = r#"
+# Example
+
+```
+# use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+# use soroban_sdk::{testutils::Address as _, Address, Env, String};
+# let env = Env::default();
+# env.mock_all_auths();
+# let id = env.register(InstitutionRegistry, ());
+# let client = InstitutionRegistryClient::new(&env, &id);
+# let admin = Address::generate(&env);
+# client.initialize(&admin);
+# let school = Address::generate(&env);
+# let payout = Address::generate(&env);
+# client.register(&school, &payout, &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# let next_operator = Address::generate(&env);
+# client.propose_operator(&school, &next_operator);
+client.cancel_operator_proposal(&school);
+assert_eq!(client.pending_operator(&school), None);
+```
+"#
+    )]
+    pub fn cancel_operator_proposal(env: Env, institution: Address) -> Result<(), RegistryError> {
+        let record = Self::load(&env, &institution)?;
+        record.admin.require_auth();
+        let pending = Self::pending_operator_or_err(&env, &institution)?;
+        env.storage()
+            .persistent()
+            .remove(&DataKey::PendingOperator(institution.clone()));
+        Self::bump_instance(&env);
+
+        events::OperatorProposalCancelled {
+            institution,
+            current_operator: record.admin,
+            cancelled_operator: pending,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Completes an operator handover started by
+    /// [`InstitutionRegistry::propose_operator`]. The payout address is not
+    /// changed: where funds land and who manages the record stay separate.
+    ///
+    /// Authorises: the proposed operator.
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = r#"
+# Example
+
+```
+# use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+# use soroban_sdk::{testutils::Address as _, Address, Env, String};
+# let env = Env::default();
+# env.mock_all_auths();
+# let id = env.register(InstitutionRegistry, ());
+# let client = InstitutionRegistryClient::new(&env, &id);
+# let admin = Address::generate(&env);
+# client.initialize(&admin);
+# let school = Address::generate(&env);
+# let payout = Address::generate(&env);
+# client.register(&school, &payout, &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# let next_operator = Address::generate(&env);
+# client.propose_operator(&school, &next_operator);
+client.accept_operator(&school);
+assert_eq!(client.operator_of(&school), next_operator);
+assert_eq!(client.get_institution(&school).payout, payout);
+```
+"#
+    )]
+    pub fn accept_operator(env: Env, institution: Address) -> Result<(), RegistryError> {
+        let mut record = Self::load(&env, &institution)?;
+        let pending = Self::pending_operator_or_err(&env, &institution)?;
+        pending.require_auth();
+
+        let old_operator = record.admin;
+        record.admin = pending.clone();
+        Self::store(&env, &institution, &record);
+        env.storage()
+            .persistent()
+            .remove(&DataKey::PendingOperator(institution.clone()));
+
+        events::OperatorChanged {
+            institution,
+            old_operator,
+            new_operator: pending,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// The operator key currently managing the institution's record,
+    /// distinct from its payout address. The escrow authorises term
+    /// attestation against this address.
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = r#"
+# Example
+
+```
+# use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+# use soroban_sdk::{testutils::Address as _, Address, Env, String};
+# let env = Env::default();
+# env.mock_all_auths();
+# let id = env.register(InstitutionRegistry, ());
+# let client = InstitutionRegistryClient::new(&env, &id);
+# let admin = Address::generate(&env);
+# client.initialize(&admin);
+# let school = Address::generate(&env);
+# let payout = Address::generate(&env);
+# client.register(&school, &payout, &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+assert_eq!(client.operator_of(&school), school);
+```
+"#
+    )]
+    pub fn operator_of(env: Env, institution: Address) -> Result<Address, RegistryError> {
+        Ok(Self::load(&env, &institution)?.admin)
+    }
+
+    /// Address with an outstanding invitation to become the institution's
+    /// operator, or `None` when no handover is in flight.
+    pub fn pending_operator(env: Env, institution: Address) -> Option<Address> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::PendingOperator(institution))
     }
 
     /// Invites `new_admin` to take over registry administration.
@@ -779,6 +978,13 @@ assert_eq!(client.pending_admin(), None);
             .ok_or(RegistryError::NotInitialized)?;
         admin.require_auth();
         Ok(admin)
+    }
+
+    fn pending_operator_or_err(env: &Env, institution: &Address) -> Result<Address, RegistryError> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::PendingOperator(institution.clone()))
+            .ok_or(RegistryError::NoPendingOperator)
     }
 
     fn pending_or_err(env: &Env) -> Result<Address, RegistryError> {

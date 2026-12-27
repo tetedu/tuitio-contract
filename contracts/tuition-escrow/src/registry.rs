@@ -13,4 +13,8 @@ pub trait RegistryInterface {
     /// Payout address of a `Verified` institution. Traps if the institution
     /// is unknown, `Pending`, or `Suspended`.
     fn payout_of(env: Env, institution: Address) -> Address;
+
+    /// Operator key managing the institution's record, distinct from its
+    /// payout address. Traps if the institution is unknown.
+    fn operator_of(env: Env, institution: Address) -> Address;
 }

@@ -46,4 +46,7 @@ pub enum EscrowError {
     TemplateNotFound = 20,
     /// The configured maximum batch size was zero or above the allowed ceiling.
     InvalidBatchSize = 21,
+    /// The supplied token address is not a deployed contract answering the
+    /// SEP-41 token interface, so no grant was created against it.
+    InvalidToken = 22,
 }

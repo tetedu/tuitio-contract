@@ -17,7 +17,12 @@ pub enum InstitutionStatus {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Institution {
-    /// Address controlling this record. Authorises payout changes.
+    /// Operator key managing this record, distinct from `payout`. Authorises
+    /// payout and contact changes and, through the escrow, term attestation.
+    /// Starts as the registering address and rotates through the two-step
+    /// `propose_operator` / `accept_operator` handover. The field keeps its
+    /// original name so records stored before operator rotation existed
+    /// still decode.
     pub admin: Address,
     /// Address that actually receives tuition transfers.
     pub payout: Address,
@@ -56,6 +61,9 @@ pub enum DataKey {
     /// Institution address by registration position, so the registry can be
     /// walked without loading every record.
     InstitutionAt(u32),
+    /// Address invited to become an institution's operator, pending its
+    /// acceptance. Keyed by institution so handovers are independent.
+    PendingOperator(Address),
 }
 
 /// Headline counters for the registry, returned by a single view call.

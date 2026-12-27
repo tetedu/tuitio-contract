@@ -20,4 +20,6 @@ pub enum RegistryError {
     InvalidMetadata = 7,
     /// No administration handover is outstanding.
     NoPendingAdmin = 8,
+    /// No operator handover is outstanding for the institution.
+    NoPendingOperator = 9,
 }

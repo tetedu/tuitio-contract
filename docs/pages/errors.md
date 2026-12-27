@@ -34,6 +34,7 @@ than a contract error.
 | 19 | `InvalidEvidenceHash` | `attest_term` received an `evidence_hash` that was empty or longer than `MAX_EVIDENCE_HASH_LEN`. | Send a non-empty hash within the length limit, or omit it entirely. |
 | 20 | `TemplateNotFound` | A grant-template id was supplied that no template is stored under. | Create the template first, or read the stored ids before referencing one. |
 | 21 | `InvalidBatchSize` | `set_max_batch_size` received zero or a value above `MAX_BATCH_SIZE_CEILING`. | Choose a size between 1 and the ceiling so a batch stays inside the ledger resource budget. |
+| 22 | `InvalidToken` | `create_grant` or `create_multi_token_grant` named a token address that is not a deployed contract answering the SEP-41 interface. No funds moved and no grant was created. | Check the token contract address (for a classic asset, its Stellar Asset Contract) and resubmit. |
 
 ## `RegistryError` (`institution-registry`)
 
@@ -47,6 +48,7 @@ than a contract error.
 | 6 | `InvalidStatus` | The transition is not allowed from the current status, or `payout_of` was called for a non-verified institution. | Refresh `get_institution`; only pending to verified, verified to suspended, and suspended to verified are valid. |
 | 7 | `InvalidMetadata` | `name` is empty or over 128 bytes, or `country` is not exactly two bytes. | Fix the metadata and resubmit. |
 | 8 | `NoPendingAdmin` | `accept_admin` or `cancel_admin_proposal` ran without an outstanding handover. | Check `pending_admin` before calling; propose an admin first. |
+| 9 | `NoPendingOperator` | `accept_operator` or `cancel_operator_proposal` ran without an outstanding operator handover for that institution. | Check `pending_operator` before calling; the current operator proposes first. |
 
 Note: `RegistryError::InvalidStatus` shares numeric code 6 with
 `EscrowError::InvalidAmount`. When an escrow call fails inside a registry
