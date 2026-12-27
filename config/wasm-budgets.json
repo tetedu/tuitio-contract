@@ -4,15 +4,15 @@
   "contracts": {
     "institution_registry": {
       "artifact": "institution_registry.wasm",
-      "budget_bytes": 24576,
-      "baseline_bytes": 21959,
-      "notes": "24 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0 after reputation scoring added seven entry points (set_escrow, escrow, four record_* reporters, reputation) and the reputation_updated event; roughly 11% headroom."
+      "budget_bytes": 19456,
+      "baseline_bytes": 17546,
+      "notes": "19 KiB. Baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after the registry gained the version entrypoint and the CONTRACT_VERSION string stored at initialization; roughly 10% headroom."
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",
-      "budget_bytes": 36864,
-      "baseline_bytes": 33305,
-      "notes": "36 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0 after grant extension, lazy due-term settlement and sweep skip reporting were added; roughly 10% headroom."
+      "budget_bytes": 45056,
+      "baseline_bytes": 40072,
+      "notes": "44 KiB. Baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after the escrow gained the per-sponsor grant index: the grants_by_sponsor and sponsor_grant_count views, the SponsorGrantCount and SponsorGrantAt storage keys, and the index write every grant creation now carries. That is 2,761 B over the previous baseline, which left only 888 B of headroom; roughly 11% is restored here."
     }
   }
 }

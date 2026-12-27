@@ -78,7 +78,10 @@ This proves two separate things:
 
 Limitations:
 
-- Verification covers Stellar testnet only. There is no mainnet manifest.
+- Verification and automated deployment cover Stellar testnet only. There is no
+  automated mainnet workflow or mainnet manifest yet; promotion to mainnet is a
+  separate manual procedure documented in
+  [Testnet-to-mainnet promotion](mainnet-promotion.md).
 - On-chain verification needs access to a Soroban RPC endpoint. If RPC is
   unavailable, the check fails rather than reporting a false success.
 - The recorded source commit must be available in git history. CI checks out
@@ -140,7 +143,9 @@ incomplete or unverified address record.
 
 The workflow never deploys to mainnet. `scripts/deploy_testnet.sh` refuses any
 network other than `testnet`, and the hash verifier also requires a testnet
-manifest.
+manifest. Follow the
+[Testnet-to-mainnet promotion runbook](mainnet-promotion.md) for the manual
+mainnet procedure and address bookkeeping.
 
 ### Required GitHub configuration
 

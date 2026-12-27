@@ -116,6 +116,7 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
         &token_id,
         &(TERM_AMOUNT + amount_shift),
         &2,
+        &None,
     );
     let second = escrow.create_grant(
         &sponsor,
@@ -124,6 +125,7 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
         &token_id,
         &SECOND_TERM_AMOUNT,
         &3,
+        &None,
     );
     let third = escrow.create_grant(
         &sponsor,
@@ -132,6 +134,7 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
         &token_id,
         &SECOND_TERM_AMOUNT,
         &1,
+        &None,
     );
 
     set_time(&env, 1_700_000_300);

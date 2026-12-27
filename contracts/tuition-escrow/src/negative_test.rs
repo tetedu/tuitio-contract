@@ -95,6 +95,7 @@ impl Fixture<'_> {
             &self.token.address,
             &TERM_AMOUNT,
             &TERMS,
+            &None,
         )
     }
 
@@ -147,7 +148,8 @@ fn uninitialized_contract_rejects_every_entry_point() {
             &institution,
             &token_id,
             &TERM_AMOUNT,
-            &TERMS
+            &TERMS,
+            &None,
         ),
         EscrowError::NotInitialized
     );
@@ -210,7 +212,8 @@ fn create_grant_rejects_invalid_economics() {
                 &f.institution,
                 &f.token.address,
                 &amount,
-                &terms
+                &terms,
+                &None,
             ),
             expected
         );
@@ -227,7 +230,8 @@ fn create_grant_rejects_overflowing_total() {
             &f.institution,
             &f.token.address,
             &(i128::MAX / 2),
-            &4u32
+            &4u32,
+            &None,
         ),
         EscrowError::Overflow
     );
@@ -254,7 +258,8 @@ fn create_grant_rejects_unverified_and_unknown_institutions() {
                 &institution,
                 &f.token.address,
                 &TERM_AMOUNT,
-                &TERMS
+                &TERMS,
+                &None,
             ),
             EscrowError::InstitutionNotVerified
         );

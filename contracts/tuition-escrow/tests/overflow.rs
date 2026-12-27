@@ -92,6 +92,7 @@ impl Fixture<'_> {
             &self.token_id,
             &term_amount,
             &terms_total,
+            &None,
         )
     }
 }
@@ -118,6 +119,7 @@ fn overflowing_grant_totals_return_overflow_without_moving_funds() {
             &f.token_id,
             &term_amount,
             &terms_total,
+            &None,
         );
 
         assert_eq!(

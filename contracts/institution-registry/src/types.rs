@@ -35,17 +35,24 @@ pub struct Institution {
     pub contact_channel: Option<String>,
 }
 
+/// Contract version reported by [`crate::InstitutionRegistry::version`].
+pub const CONTRACT_VERSION: &str = "0.1.0";
+
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
     /// Registry administrator address.
     Admin,
+    /// Semver version stored at initialization so it survives upgrades.
+    Version,
     /// Address invited to take over administration, pending its acceptance.
     PendingAdmin,
     /// Institution record, keyed by the institution's controlling address.
     Institution(Address),
     /// Monotonic count of registered institutions.
     Count,
+    /// Current number of institutions in `Verified` status.
+    VerifiedCount,
     /// Institution address by registration position, so the registry can be
     /// walked without loading every record.
     InstitutionAt(u32),
@@ -82,6 +89,16 @@ pub struct InstitutionReputation {
     pub completed_grants: u32,
     /// Ledger timestamp of the last update.
     pub updated_at: u64,
+}
+
+/// Headline counters for the registry, returned by a single view call.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RegistryStats {
+    /// Number of institutions ever registered, matching `count`.
+    pub total_count: u32,
+    /// Number of institutions currently in `Verified` status.
+    pub verified_count: u32,
 }
 
 /// Maximum accepted length for the `name` field, in bytes.
