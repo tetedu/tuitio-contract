@@ -41,10 +41,11 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
                      Disputed ──────────── admin ─────────────┘
 ```
 
-- **Attesting moves no money.** It starts a dispute window (7 days on
-  testnet). This is deliberate: the institution both attests and gets paid,
-  which is a real conflict of interest — the window plus sponsor dispute plus
-  registry suspension are what constrain it.
+- **Attesting moves no money.** It starts a dispute window (7 days by default
+  on testnet, or an optional per-grant override between 1 hour and 90 days).
+  This is deliberate: the institution both attests and gets paid, which is a
+  real conflict of interest — the window plus sponsor dispute plus registry
+  suspension are what constrain it.
 - **Release is permissionless** once the window closes, so nobody can stall an
   owed payment by withholding a signature. `sweep` settles a batch of due
   grants in one transaction; entries that are not due — or whose institution
@@ -170,6 +171,25 @@ python3 scripts/verify_wasm_hashes.py --build-source --fetch-onchain
 SOURCE=my-key ./scripts/deploy_testnet.sh   # deploy + initialize, in order
 ```
 
+Or use the one-command targets in the `justfile` / `Makefile` (identical
+recipes either way; run `just` or `make` to list them):
+
+```bash
+just build        # stellar contract build
+just test         # cargo test
+just fmt          # cargo fmt --all
+just clippy       # cargo clippy --all-targets -- -D warnings
+just check        # fmt-check + clippy + test + build, as CI runs them
+just optimize     # stellar contract build --optimize
+SOURCE=my-key just deploy   # deploy + initialize, in order
+just clean        # cargo clean
+```
+
+`make build`, `make test`, … work the same. Deploy settings come from the
+environment: `SOURCE` (Stellar CLI identity, default `tuitio-deployer`),
+`NETWORK` (default `testnet`), and `DISPUTE_WINDOW` (seconds, default
+`604800`).
+
 The registry deploys **before** the escrow: the escrow stores the registry
 address at initialization and cross-calls it on every grant creation.
 
@@ -183,13 +203,17 @@ records the verified addresses in `deployments/testnet-addresses.json`. The
 workflow never targets mainnet.
 
 See [CI and testnet deployments](docs/pages/ci-and-deployments.md) for the
-checks, required GitHub secrets, local commands, and recovery steps.
+checks, required GitHub secrets, local commands, and recovery steps. Promoting a
+tested commit to mainnet is a manual procedure with its own address
+bookkeeping: see the
+[testnet-to-mainnet promotion runbook](docs/pages/mainnet-promotion.md).
 
 ## Repository layout
 
 ```
 contracts/institution-registry/   verification of tuition payees
 contracts/tuition-escrow/         grant lifecycle and fund custody
+justfile / Makefile               one-command build/test/deploy targets
 config/wasm-budgets.json          committed size budget per contract
 scripts/build_contracts.sh        canonical optimized build + spec JSON
 scripts/check_wasm_size.py        size-budget enforcement

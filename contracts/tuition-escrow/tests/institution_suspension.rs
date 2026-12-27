@@ -75,6 +75,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
 
     Fixture {
@@ -119,9 +120,8 @@ fn mid_grant_suspension_unwinds_attested_term_to_a_sponsor_refund() {
         f.registry.get_institution(&f.institution).status,
         InstitutionStatus::Suspended
     );
-    // Suspension blocks payments only after the 24-hour appeal window.
-    advance(&f.env, 86_401);
-    assert!(!f.registry.is_verified(&f.institution));
+    // Stays true until the appeal window closes; payouts are blocked at once.
+    assert!(f.registry.is_verified(&f.institution));
     assert!(f.registry.try_payout_of(&f.institution).is_err());
 
     // The sponsor can still freeze the attested term inside the window.

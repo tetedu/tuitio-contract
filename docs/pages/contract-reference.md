@@ -20,6 +20,8 @@ Sets the registry admin. Callable once. **Auth:** none (deployment-time).
 Self-register as an institution, starting `Pending` at onboarding stage
 `Application`. `name` is 1–128 bytes; `country` is exactly 2 bytes (ISO
 alpha-2). Contact metadata starts empty and can be set with `update_contact`.
+Re-registering an existing address fails with `InstitutionExists`, so a
+`Verified` or `Suspended` record cannot be reset to `Application`.
 **Auth:** `caller`. Emits `institution_registered`.
 
 ### Onboarding
@@ -121,23 +123,29 @@ TermNotFound=4, InstitutionNotVerified=5, InvalidAmount=6, InvalidTermCount=7,
 GrantNotActive=8, TermNotPending=9, TermNotAttested=10, TermNotDisputed=11,
 OutOfOrderTerm=12, DisputeWindowOpen=13, DisputeWindowClosed=14, Overflow=15,
 SettlementInFlight=16, InvalidDisputeWindow=17, BatchTooLarge=18,
-InvalidEvidenceHash=19, DependencyNotReleased=20, GrantNotArchived=21,
-InvalidDependency=22`
+InvalidEvidenceHash=19, TemplateNotFound=20, InvalidBatchSize=21,
+DependencyNotReleased=22, GrantNotArchived=23, InvalidDependency=24`
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the
 registry admin by design). `dispute_window` is in seconds and must be
-non-zero. **Auth:** none (deployment-time).
+non-zero. **Auth:** none (deployment-time). The stored `Config` also includes
+`max_batch_size`, initialised to `MAX_SWEEP` (15), which bounds every batched
+entrypoint.
 
-### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32) -> Result<u64, Error>`
+### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32, dispute_window: Option<u64>) -> Result<u64, Error>`
 Creates a grant and pulls `term_amount × terms_total` from the sponsor into
 the contract. `beneficiary` is the student address, recorded for attribution
 and dashboards; it has no authority over grant state and can never receive
-escrowed funds. Rejects unverified institutions, non-positive amounts, zero
-terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`. Returns the
-grant id.
+escrowed funds. `dispute_window` optionally overrides the contract's default
+window for this grant; when `Some(seconds)`, it must be between 1 hour
+(`3_600`s) and 90 days (`7_776_000`s) or the call fails with
+`InvalidDisputeWindow`. When `None`, the contract-wide `dispute_window` from
+`initialize` is used. Also rejects unverified institutions, non-positive
+amounts, zero terms, and overflow. **Auth:** `sponsor`. Emits `grant_created`.
+Returns the grant id.
 
-### `create_dependent_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32, depends_on: u64) -> Result<u64, Error>`
+### `create_dependent_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32, dispute_window: Option<u64>, depends_on: u64) -> Result<u64, Error>`
 Same as `create_grant`, plus a milestone link: no term of the new grant may be
 attested until grant `depends_on` has released every one of its terms. A
 predecessor must already exist, cannot be cancelled, and must have a lower id,
@@ -167,9 +175,17 @@ dispute window, returning how many were released. Permissionless, like
 batch: cancelled grants, unattested or still-disputable terms, unknown ids,
 and institutions suspended after attesting — that last case would otherwise
 trap and revert every other settlement in the same transaction. Rejects a
-batch larger than 15 with `BatchTooLarge`: a settling grant emits a release
-event plus the completion summary, and a larger batch of grants that all finish
-in one call would overflow the ledger's 16 KiB contract-event budget.
+batch larger than the configured `max_batch_size` with `BatchTooLarge`. It
+defaults to 15 and the admin may raise it up to a ceiling of 100 through
+`set_max_batch_size`. The default is deliberately small: a settling grant emits
+a release event plus the completion summary, and a larger batch of grants that
+all finish in one call would overflow the ledger's 16 KiB contract-event
+budget.
+
+### `settleable(grant_ids: Vec<u64>) -> Result<Vec<u64>, Error>`
+Read-only preview of which grants in a batch `sweep` would settle right now,
+preserving input order and dropping unknown or ineligible ids. Enforces the
+same configurable `max_batch_size` limit as `sweep`.
 
 ### `dispute_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Freezes an attested term before its window closes. **Auth:** the grant's
@@ -210,6 +226,9 @@ beneficiary's grant index. Emits `grant_pruned` once per removed grant.
   `total_released`, `total_refunded`, and `total_disputed` amounts
 - `get_term(grant_id, term_index) -> Result<Term, Error>` — unattested terms
   read as `Pending`; attested terms expose the stored `evidence_hash`
+- `term_counts(grant_id) -> Result<TermCounts, Error>` — returns
+  `{pending, attested, disputed, released, refunded}` counts for a grant so a
+  client can render progress without pulling the whole timeline
 - `get_terms(grant_id) -> Result<Vec<Term>, Error>` — full ordered timeline
 - `get_archived_grant(grant_id) -> Result<ArchivedGrant, Error>` — the cold
   storage summary; `GrantNotArchived` while the grant is still live
@@ -218,9 +237,28 @@ beneficiary's grant index. Emits `grant_pruned` once per removed grant.
   total_refunded, total_disputed, active_grants, completed_grants,
   cancelled_grants, archived_grants, pending_disputes}`
 - `beneficiary_grants(beneficiary) -> Vec<u64>` — grant ids for one student
+- `grants_by_sponsor(sponsor: Address, start: u32, limit: u32) -> Vec<u64>` —
+  paginated grant ids created by `sponsor` in creation order; `start` is a
+  per-sponsor append-only position, `limit` is clamped to 50, and an unknown
+  sponsor or out-of-range `start` returns an empty vector. Includes active,
+  completed, and cancelled grants
+- `sponsor_grant_count(sponsor: Address) -> u32` — total number of grants ever
+  created by `sponsor`
 - `settleable(grant_ids) -> Result<Vec<u64>, Error>` — prefilter a sweep batch
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
 - `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`
+
+### Batch configuration
+- `get_max_batch_size() -> Result<u32, Error>` returns the active limit
+  (default 15).
+- `set_max_batch_size(max_batch_size: u32) -> Result<(), Error>` updates it.
+  **Auth:** escrow admin. Accepts 1..=100 (`MAX_BATCH_SIZE_CEILING`); zero or
+  above the ceiling returns `InvalidBatchSize`.
+- Both batched entrypoints (`sweep` and `settleable`) enforce the limit. The
+  default of 15 is sized for the contract-event budget, not the CPU budget:
+  raising it is safe for compute but risks an oversized event set when a whole
+  batch completes at once. There is no `batch_attest` entrypoint in this
+  contract.
 
 ## Events
 

@@ -117,6 +117,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
     let window_grant = escrow.create_grant(
         &sponsor,
@@ -125,6 +126,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
     let cancelled_grant = escrow.create_grant(
         &sponsor,
@@ -133,6 +135,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
     let suspended_grant = escrow.create_grant(
         &sponsor,
@@ -141,6 +144,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
 
     let escrow_address = escrow.address.clone();

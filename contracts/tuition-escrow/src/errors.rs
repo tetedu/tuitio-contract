@@ -36,16 +36,20 @@ pub enum EscrowError {
     Overflow = 15,
     /// A term is attested or disputed, so the grant cannot be cancelled yet.
     SettlementInFlight = 16,
-    /// The configured dispute window was zero.
+    /// The configured dispute window was zero or outside the allowed range.
     InvalidDisputeWindow = 17,
     /// A batch operation received more grant ids than it supports.
     BatchTooLarge = 18,
     /// An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`.
     InvalidEvidenceHash = 19,
+    /// No template exists under the supplied id.
+    TemplateNotFound = 20,
+    /// The configured maximum batch size was zero or above the allowed ceiling.
+    InvalidBatchSize = 21,
     /// The grant's predecessor has not finished releasing its terms yet.
-    DependencyNotReleased = 20,
+    DependencyNotReleased = 22,
     /// No archived record exists for the supplied grant id.
-    GrantNotArchived = 21,
+    GrantNotArchived = 23,
     /// A dependency must name an existing grant created earlier.
-    InvalidDependency = 22,
+    InvalidDependency = 24,
 }

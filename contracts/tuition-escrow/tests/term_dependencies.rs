@@ -84,6 +84,7 @@ impl Fixture {
             &self.token.address,
             &TERM_AMOUNT,
             &terms_total,
+            &None,
         )
     }
 
@@ -95,6 +96,7 @@ impl Fixture {
             &self.token.address,
             &TERM_AMOUNT,
             &terms_total,
+            &None,
             &depends_on,
         )
     }
@@ -248,6 +250,7 @@ fn dependent_grant_rejects_a_dependency_that_does_not_resolve() {
             &f.token.address,
             &TERM_AMOUNT,
             &1,
+            &None,
             &0,
         )
         .err()
@@ -264,6 +267,7 @@ fn dependent_grant_rejects_a_dependency_that_does_not_resolve() {
             &f.token.address,
             &TERM_AMOUNT,
             &1,
+            &None,
             &7,
         )
         .err()
@@ -283,6 +287,7 @@ fn dependent_grant_rejects_a_dependency_that_does_not_resolve() {
             &f.token.address,
             &TERM_AMOUNT,
             &1,
+            &None,
             &cancelled,
         )
         .err()
@@ -301,6 +306,7 @@ fn dependent_grant_rejects_a_dependency_that_does_not_resolve() {
             &f.token.address,
             &TERM_AMOUNT,
             &1,
+            &None,
             &cancelled,
         )
         .err()

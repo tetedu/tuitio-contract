@@ -86,6 +86,7 @@ impl Fixture {
             &self.token.address,
             &TERM_AMOUNT,
             &terms_total,
+            &None,
         )
     }
 

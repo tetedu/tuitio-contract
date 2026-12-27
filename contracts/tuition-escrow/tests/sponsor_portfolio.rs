@@ -85,6 +85,7 @@ impl Fixture {
             &self.token.address,
             &TERM_AMOUNT,
             &terms_total,
+            &None,
         )
     }
 
@@ -251,6 +252,7 @@ fn the_running_totals_match_a_full_scan_of_the_grant_book() {
         &f.token.address,
         &TERM_AMOUNT,
         &1,
+        &None,
     );
     assert_eq!(f.portfolio(), f.scanned_portfolio());
 }

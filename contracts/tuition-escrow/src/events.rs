@@ -155,3 +155,15 @@ pub struct EscrowInitialized {
     pub dispute_window: u64,
     pub initialized_at: u64,
 }
+
+/// Part of an attested term was paid; the rest stays locked.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TermPartiallyReleased {
+    #[topic]
+    pub grant_id: u64,
+    #[topic]
+    pub term_index: u32,
+    pub payout: Address,
+    pub amount: i128,
+}
