@@ -789,7 +789,9 @@ fn set_max_batch_size_rejects_values_above_the_ceiling() {
     assert_escrow_error!(
         f.escrow
             .try_set_max_batch_size(&(MAX_BATCH_SIZE_CEILING + 1)),
-        EscrowError::BatchTooLarge
+        // Configuring the limit out of range is InvalidBatchSize;
+        // BatchTooLarge is for a submitted batch exceeding the limit.
+        EscrowError::InvalidBatchSize
     );
 }
 

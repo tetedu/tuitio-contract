@@ -2564,6 +2564,9 @@ fn indexes_track_all_grants_across_sponsors_and_institutions() {
         &String::from_str(&f.env, "Second College"),
         &String::from_str(&f.env, "NG"),
     );
+    f.registry
+        .submit_documentation(&other_school, &String::from_str(&f.env, "sha256:kyb-pack"));
+    f.registry.begin_verification(&other_school);
     f.registry.verify(&other_school);
 
     // A second funded sponsor.
@@ -4883,6 +4886,9 @@ fn clone_grant_copies_term_structure_and_funds_from_the_new_sponsor() {
         &String::from_str(&f.env, "Kigali Arts College"),
         &String::from_str(&f.env, "RW"),
     );
+    f.registry
+        .submit_documentation(&new_institution, &String::from_str(&f.env, "sha256:kyb-pack"));
+    f.registry.begin_verification(&new_institution);
     f.registry.verify(&new_institution);
 
     let clone_id = f
@@ -4964,7 +4970,7 @@ fn batch_limit_never_exceeds_the_hard_ceiling() {
         .err()
         .unwrap()
         .unwrap();
-    assert_eq!(err, EscrowError::BatchTooLarge);
+    assert_eq!(err, EscrowError::InvalidBatchSize);
     // A rejected change leaves the configured limit untouched.
     assert_eq!(f.escrow.get_config().max_batch_size, MAX_SWEEP);
 }

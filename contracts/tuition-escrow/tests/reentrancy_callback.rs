@@ -159,6 +159,8 @@ fn setup() -> Fixture {
         &String::from_str(&env, "Callback Test School"),
         &String::from_str(&env, "RW"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     env.ledger().set_timestamp(1_700_000_000);

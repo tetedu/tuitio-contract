@@ -217,40 +217,16 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
         registry: Address,
         dispute_window: u64,
     ) -> Result<(), EscrowError> {
-        if env.storage().instance().has(&DataKey::Config) {
-            return Err(EscrowError::AlreadyInitialized);
-        }
-        Self::require_not_self(&env, &admin)?;
-        Self::require_not_self(&env, &registry)?;
-        // INVARIANT[INV-ESC-008]: a zero window would let attestation and release
-        // happen atomically, so initialization refuses it outright.
+        // INVARIANT[INV-ESC-008]: a zero window would let attestation and
+        // release happen atomically, so initialization refuses it outright.
         admin.require_auth();
-        if dispute_window == 0 {
-            return Err(EscrowError::InvalidDisputeWindow);
-        }
-        env.storage().instance().set(
-            &DataKey::Config,
-            &Config {
-                admin: admin.clone(),
-                registry: registry.clone(),
-                dispute_window,
-                max_batch_size: MAX_SWEEP,
-            },
-        );
-        env.storage().instance().set(&DataKey::NextGrantId, &0u64);
-        env.storage()
-            .instance()
-            .set(&DataKey::Version, &String::from_str(&env, CONTRACT_VERSION));
-        env.storage().instance().set(
-            &DataKey::GrantRateLimitConfig,
-            &GrantRateLimitConfig {
-                max_grants: DEFAULT_MAX_GRANTS_PER_WINDOW,
-                window_ledgers: DEFAULT_GRANT_RATE_LIMIT_WINDOW_LEDGERS,
-                generation: 0,
-            },
-        );
-        Self::bump_instance(&env);
-        Ok(())
+        // Single-admin setup is the 1-of-1 case of the signer set, so it goes
+        // through the same initialize_state as initialize_multisig. A second
+        // copy of this body used to set Config directly and skipped the genesis
+        // event, the multisig config, the dispute-tier table, the analytics
+        // record and the paused flag.
+        let signers = Vec::from_array(&env, [admin.clone()]);
+        Self::initialize_state(&env, admin, registry, dispute_window, signers, 1)
     }
 
     /// Configures the escrow with an N-of-M signer set. Callable once.
@@ -3815,6 +3791,14 @@ assert_eq!(escrow.next_grant_id(), 0);
         env.storage()
             .instance()
             .set(&DataKey::Version, &String::from_str(env, CONTRACT_VERSION));
+        env.storage().instance().set(
+            &DataKey::GrantRateLimitConfig,
+            &GrantRateLimitConfig {
+                max_grants: DEFAULT_MAX_GRANTS_PER_WINDOW,
+                window_ledgers: DEFAULT_GRANT_RATE_LIMIT_WINDOW_LEDGERS,
+                generation: 0,
+            },
+        );
         Self::put_multisig(
             env,
             &MultiSigConfig {
