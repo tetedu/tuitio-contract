@@ -950,7 +950,6 @@ assert_eq!(released, 1);
             // storage and this loop runs once per grant in the batch.
             let (token_id, amount) = Self::term_owed(&env, grant_id, term_index, &grant);
             let attested_at = term.attested_at;
-            Self::pay(&env, &token_id, &payout, amount);
             term.status = TermStatus::Released;
             Self::put_term(&env, grant_id, term_index, &term);
             if token_id == grant.token {
@@ -969,7 +968,9 @@ assert_eq!(released, 1);
                 });
             }
             Self::advance(&env, grant_id, &mut grant)?;
-            Self::pay(&env, &grant.token, &payout, grant.term_amount);
+            // One payout, after the state is settled. A union merge left a
+            // second pay() here sending grant.term_amount again.
+            Self::pay(&env, &token_id, &payout, amount);
             #[cfg(any(test, debug_assertions))]
             {
                 settled_token = Some(token_id.clone());
@@ -982,6 +983,10 @@ assert_eq!(released, 1);
                 amount,
             }
             .publish(&env);
+            // The count of terms this batch actually settled. Every path that
+            // declines a grant `continue`s above, so reaching here means one
+            // more term was released.
+            released = released.checked_add(1).ok_or(EscrowError::Overflow)?;
         }
 
         // Balance conservation is a property of the whole escrow, not of one
@@ -4833,18 +4838,29 @@ assert_eq!(escrow.next_grant_id(), 0);
         let mut grant = due.grant;
         let mut term = due.term;
 
-        Self::pay(env, &grant.token, &due.payout, grant.term_amount);
+        // One read, reused for the transfer, the running total and the event.
+        // A multi-token grant gives each term its own asset, and the grant's
+        // totals are single-token figures, so they move only when the term pays
+        // in the grant's own token.
+        let (token_id, amount) = Self::term_owed(env, grant_id, due.term_index, &grant);
 
+        // Effects before interaction, matching release_term and sweep.
         term.status = TermStatus::Released;
         Self::put_term(env, grant_id, due.term_index, &term);
-        grant.total_released += grant.term_amount;
+        if token_id == grant.token {
+            grant.total_released = grant
+                .total_released
+                .checked_add(amount)
+                .ok_or(EscrowError::Overflow)?;
+        }
         Self::advance(env, grant_id, &mut grant)?;
+        Self::pay(env, &token_id, &due.payout, amount);
 
         events::TermReleased {
             grant_id,
             term_index: due.term_index,
             payout: due.payout,
-            amount: grant.term_amount,
+            amount,
         }
         .publish(env);
         Ok(())
