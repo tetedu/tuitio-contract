@@ -87,6 +87,11 @@ const MAX_PRUNE: u32 = 20;
 /// objects to see the proposal and cancel their grant first.
 pub const UPGRADE_TIMELOCK_SECS: u64 = 7 * 24 * 60 * 60;
 
+/// Shortest delay an admin emergency recovery must wait before it can be
+/// executed. The effective delay is the longer of this and the grant's
+/// dispute window, so recovery can never outrun a dispute.
+pub const MIN_RECOVERY_DELAY: u64 = 7 * 24 * 60 * 60;
+
 const HOUR_IN_SECONDS: u64 = 60 * 60;
 const DAY_IN_SECONDS: u64 = 24 * HOUR_IN_SECONDS;
 /// Shortest per-grant dispute window allowed (1 hour). Prevents a window so
@@ -329,8 +334,6 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
     ///
     /// Authorises: the grant's `institution` address, or the delegate it
     /// nominated with [`Self::set_attester`] when a delegation is active.
-    pub fn attest_term(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
-    /// Authorises: the grant's `institution` address.
     /// Authorises: the institution's operator key in the registry, which
     /// starts as the institution address and can rotate without touching
     /// the payout address.
@@ -916,8 +919,6 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
         grant.status = GrantStatus::Cancelled;
         Self::put_grant(&env, grant_id, &grant);
 
-        if refund > 0 {
-            Self::pay(&env, &grant.token, &grant.sponsor, refund);
         // One transfer per term, since a multi-token grant gives each term its
         // own token. The current term is Pending here — release_partial needs
         // an attested term — so no term carries a partial claim and each is

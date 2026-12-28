@@ -122,6 +122,8 @@ pub struct AttesterDelegated {
 pub struct AttesterRevoked {
     #[topic]
     pub institution: Address,
+}
+
 /// The grant reached a terminal state, either fully settled or cancelled.
 ///
 /// This is the single summary event an indexer can use to detect a finished

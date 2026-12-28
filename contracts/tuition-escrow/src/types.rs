@@ -132,6 +132,9 @@ pub enum DataKey {
     Term(u64, u32),
     /// Optional third-party attester nominated by an institution.
     Attester(Address),
+    /// Pending admin emergency recovery for a grant, as a unix timestamp
+    /// after which it may be executed.
+    Recovery(u64),
     /// Grant ids created for a beneficiary, in creation order.
     BeneficiaryGrants(Address),
     /// (token, amount) of one term in a multi-token grant.
