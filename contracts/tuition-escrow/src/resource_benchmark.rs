@@ -210,6 +210,7 @@ impl Fixture {
             &self.token.address,
             &TERM_AMOUNT,
             &terms_total,
+            &None,
         )
     }
 }
@@ -244,7 +245,7 @@ fn sweep_at_max_batch_size_stays_within_mainnet_limits() {
     let mut grant_ids = vec![&f.env];
     for _ in 0..MAX_SWEEP {
         let grant_id = f.create(SWEEP_TERMS);
-        f.escrow.attest_term(&grant_id, &0);
+        f.escrow.attest_term(&grant_id, &0, &None);
         grant_ids.push_back(grant_id);
     }
     let now = f.env.ledger().timestamp();

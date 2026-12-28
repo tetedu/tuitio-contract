@@ -45,6 +45,8 @@ fn setup() -> Fixture {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(&env, &escrow_id);
     escrow.initialize(&escrow_admin, &registry_id, &WINDOW);
+    // Reputation reports are only accepted from an escrow the registry knows.
+    registry.set_escrow(&escrow_id);
 
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
@@ -117,6 +119,13 @@ impl Fixture {
                 GrantStatus::Active => totals.active_grants += 1,
                 GrantStatus::Completed => totals.completed_grants += 1,
                 GrantStatus::Cancelled => totals.cancelled_grants += 1,
+                // SponsorPortfolio has no bucket for a recovered grant, and no
+                // entry point can produce one today: the emergency-recovery
+                // path is documented but not implemented. Fail loudly rather
+                // than fold it into another bucket and misreport the totals.
+                GrantStatus::Recovered => {
+                    panic!("escrow produced GrantStatus::Recovered with no portfolio bucket")
+                }
             }
         }
         totals

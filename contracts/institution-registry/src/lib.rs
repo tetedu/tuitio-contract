@@ -35,8 +35,8 @@ mod version_test;
 pub use errors::RegistryError;
 pub use types::{
     DataKey, Institution, InstitutionReputation, InstitutionStatus, OnboardingStage,
-    PendingUpgrade, RegistryStats, CONTRACT_VERSION, COUNTRY_LEN, MAX_CONTACT_LEN, MAX_NAME_LEN,
-    MAX_DOCUMENT_HASH_LEN, MAX_PAGE, MAX_REPUTATION_SCORE,
+    PendingUpgrade, RegistryStats, CONTRACT_VERSION, COUNTRY_LEN, MAX_CONTACT_LEN,
+    MAX_DOCUMENT_HASH_LEN, MAX_NAME_LEN, MAX_PAGE, MAX_REPUTATION_SCORE,
 };
 
 use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, String, Vec};
@@ -72,7 +72,6 @@ const DISPUTE_REFUND_PENALTY: u64 = 150;
 const EXPERIENCE_POINTS: u64 = 200;
 /// Completed grants needed for the full experience component.
 const EXPERIENCE_GRANTS_CAP: u64 = 20;
-
 
 /// Delay between proposing and applying an upgrade: a week for a sponsor who
 /// objects to see the proposal and cancel their grant first.

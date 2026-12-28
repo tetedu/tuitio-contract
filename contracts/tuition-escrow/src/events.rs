@@ -515,3 +515,42 @@ pub struct BatchSizeUpdated {
     pub max_batch_size: u32,
     pub updated_at: u64,
 }
+
+/// The escrow admin proposed an emergency recovery, starting its timelock. No
+/// funds move on this event; it exists so a sponsor can see the proposal in
+/// time to veto it.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryProposed {
+    #[topic]
+    pub grant_id: u64,
+    #[topic]
+    pub recipient: Address,
+    pub amount: i128,
+    pub proposed_at: u64,
+    pub execute_after: u64,
+}
+
+/// A pending recovery was vetoed, by the sponsor or by the admin.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryCancelled {
+    #[topic]
+    pub grant_id: u64,
+    #[topic]
+    pub cancelled_by: Address,
+    pub cancelled_at: u64,
+}
+
+/// A recovery executed: the grant's remaining funds left escrow for the
+/// recipient and the grant is terminal.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryExecuted {
+    #[topic]
+    pub grant_id: u64,
+    #[topic]
+    pub recipient: Address,
+    pub amount: i128,
+    pub executed_at: u64,
+}

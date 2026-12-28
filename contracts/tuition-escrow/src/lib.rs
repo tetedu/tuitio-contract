@@ -92,9 +92,9 @@ use types::TermRecord;
 pub use types::{
     Amendment, Analytics, ArchivedGrant, Config, DataKey, Dispute, DisputeTier, DisputeTierConfig,
     Grant, GrantRateLimitConfig, GrantSettings, GrantStatus, MultiSigConfig, MultiSigProposal,
-    Operation, PendingUpgrade, SkipReason, SponsorGrantRateLimit, SponsorPortfolio, Term,
-    TermCounts, TermStatus, AMENDMENT_TTL, CONTRACT_VERSION, DEFAULT_PROPOSAL_TTL,
-    MAX_EVIDENCE_HASH_LEN, MAX_PAGE, MAX_SIGNERS,
+    Operation, PendingUpgrade, RecoveryProposal, SkipReason, SponsorGrantRateLimit,
+    SponsorPortfolio, Term, TermCounts, TermStatus, AMENDMENT_TTL, CONTRACT_VERSION,
+    DEFAULT_PROPOSAL_TTL, MAX_EVIDENCE_HASH_LEN, MAX_PAGE, MAX_SIGNERS,
 };
 
 use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, String, Vec};
@@ -125,7 +125,7 @@ const DEFAULT_GRANT_RATE_LIMIT_WINDOW_LEDGERS: u32 = DAY_IN_LEDGERS;
 
 /// Most terms one grant may carry, so a schedule cannot grow past what a
 /// single settlement pass can walk.
-const MAX_TERMS: u32 = 120;
+pub const MAX_TERMS: u32 = 120;
 
 /// Bits used per term status in the packed term-state bitmap.
 const TERM_STATUS_BITS: u32 = 3;
@@ -407,6 +407,7 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             token_id,
             term_amount,
             terms_total,
+            dispute_window,
         )
     }
 
@@ -460,33 +461,8 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             previous = unlock;
         }
 
-        let total = term_amount
-            .checked_mul(i128::from(terms_total))
-            .ok_or(EscrowError::Overflow)?;
-
         Self::enter_token_transfer(&env)?;
-        let rate_limit = Self::grant_rate_limit_config(&env)?;
-        let window_index = env.ledger().sequence() / rate_limit.window_ledgers;
-        let rate_key = DataKey::SponsorGrantRateLimit(sponsor.clone());
-        let previous: Option<SponsorGrantRateLimit> = env.storage().persistent().get(&rate_key);
-        let next_count = match previous {
-            Some(previous)
-                if previous.generation == rate_limit.generation
-                    && previous.window_index == window_index =>
-            {
-                if previous.count >= rate_limit.max_grants {
-                    return Err(EscrowError::RateLimitExceeded);
-                }
-                previous.count + 1
-            }
-            _ => 1,
-        };
-
-        let grant_id: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::NextGrantId)
-            .unwrap_or(0);
+        Self::charge_grant_rate_limit(&env, &sponsor)?;
 
         let registry_client = RegistryClient::new(&env, &config.registry);
         if !registry_client.is_verified(&institution) {
@@ -1860,6 +1836,313 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
             // grant made from one takes the contract-wide default.
             None,
         )
+    }
+
+    /// Creates a new grant with the same term structure as an existing one,
+    /// funded by `new_sponsor` and paid to `new_institution`.
+    ///
+    /// Repeat funding is the common case — a sponsor renewing a scholarship for
+    /// the next academic year, or extending the same package to a second
+    /// school — and restating the term structure by hand risks a typo in the
+    /// amount or the term count. The clone copies `beneficiary`, `token`,
+    /// `term_amount` and `terms_total` from the source grant and nothing else:
+    /// it starts at term 0 with a fresh timeline, whatever progress the source
+    /// has made, and the source grant is not touched.
+    ///
+    /// The source grant may be in any status; a completed or cancelled grant is
+    /// still a valid template for the next one. `new_institution` must be
+    /// `Verified` and `new_sponsor` is charged the full commitment, exactly as
+    /// in [`Self::create_grant`].
+    ///
+    /// Returns `GrantNotFound` if `source_id` does not exist.
+    ///
+    /// Authorises: `new_sponsor`. Emits `grant_created`.
+    pub fn clone_grant(
+        env: Env,
+        source_id: u64,
+        new_sponsor: Address,
+        new_institution: Address,
+    ) -> Result<u64, EscrowError> {
+        // INVARIANT[INV-ESC-005]: only the sponsor can commit its own funds.
+        new_sponsor.require_auth();
+        let config = Self::config(&env)?;
+        let source = Self::get_grant_or_err(&env, source_id)?;
+
+        // Carry the source's window only when it was an explicit override. A
+        // source that simply tracks the contract default should keep tracking
+        // it, and re-asserting the default as an override would also fail
+        // validation on a deployment whose default sits outside the per-grant
+        // range.
+        let dispute_window = if source.dispute_window == config.dispute_window {
+            None
+        } else {
+            Some(source.dispute_window)
+        };
+
+        Self::open_grant(
+            &env,
+            &config,
+            new_sponsor,
+            source.beneficiary,
+            new_institution,
+            source.token,
+            source.term_amount,
+            source.terms_total,
+            dispute_window,
+        )
+    }
+
+    // ----- emergency recovery ------------------------------------------
+
+    /// The pending emergency recovery for a grant, if any.
+    pub fn get_recovery(env: Env, grant_id: u64) -> Option<RecoveryProposal> {
+        env.storage().persistent().get(&DataKey::Recovery(grant_id))
+    }
+
+    /// Proposes moving a wedged grant's remaining funds to `recipient`, and
+    /// starts the recovery timelock. Moves no funds.
+    ///
+    /// This is the escrow's last resort, for a grant that external failure has
+    /// wedged so that neither settlement nor sponsor cancellation can proceed —
+    /// a frozen token, or a suspended institution whose dispute window has
+    /// already closed. Without it those funds are stranded for good.
+    ///
+    /// Because it ends with the admin sending a sponsor's money to an address
+    /// the sponsor never chose, it is deliberately slow and vetoable:
+    /// `execute_after` is `max(dispute_window, MIN_RECOVERY_DELAY)` away, and
+    /// until then either the sponsor or the admin can call
+    /// [`Self::cancel_recovery`]. One proposal at a time
+    /// (`RecoveryAlreadyProposed`); cancel before re-targeting.
+    ///
+    /// Only an `Active` grant can be recovered — a completed or cancelled one
+    /// holds nothing.
+    ///
+    /// Emits [`events::RecoveryProposed`].
+    ///
+    /// Authorises: escrow admin.
+    pub fn propose_recovery(
+        env: Env,
+        grant_id: u64,
+        recipient: Address,
+    ) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        // INVARIANT[INV-ESC-005]: only the escrow admin may start a recovery.
+        config.admin.require_auth();
+
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        Self::require_active(&grant)?;
+        if recipient == env.current_contract_address() {
+            return Err(EscrowError::InvalidAddress);
+        }
+        if env.storage().persistent().has(&DataKey::Recovery(grant_id)) {
+            return Err(EscrowError::RecoveryAlreadyProposed);
+        }
+
+        let now = env.ledger().timestamp();
+        let execute_after = now
+            .checked_add(Self::recovery_delay(&config))
+            .ok_or(EscrowError::Overflow)?;
+        let proposal = RecoveryProposal {
+            recipient: recipient.clone(),
+            proposed_at: now,
+            execute_after,
+        };
+        let key = DataKey::Recovery(grant_id);
+        env.storage().persistent().set(&key, &proposal);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Self::bump_instance(&env);
+
+        events::RecoveryProposed {
+            grant_id,
+            recipient,
+            amount: Self::locked_amount(env.clone(), grant_id)?,
+            proposed_at: now,
+            execute_after,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Vetoes a pending recovery. The grant carries on as if it had never been
+    /// proposed, and a later proposal starts a fresh timelock.
+    ///
+    /// `canceller` must be the grant's sponsor or the escrow admin
+    /// (`NotRecoveryCanceller` otherwise) and must authorise the call: the
+    /// sponsor is the party whose funds are at stake, and the admin keeps the
+    /// ability to withdraw its own proposal.
+    ///
+    /// Emits [`events::RecoveryCancelled`].
+    ///
+    /// Authorises: `canceller`, who must be the sponsor or the admin.
+    pub fn cancel_recovery(env: Env, grant_id: u64, canceller: Address) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        if canceller != grant.sponsor && canceller != config.admin {
+            return Err(EscrowError::NotRecoveryCanceller);
+        }
+        canceller.require_auth();
+
+        if !env.storage().persistent().has(&DataKey::Recovery(grant_id)) {
+            return Err(EscrowError::NoPendingRecovery);
+        }
+        Self::clear_recovery(&env, grant_id);
+        Self::bump_instance(&env);
+
+        events::RecoveryCancelled {
+            grant_id,
+            cancelled_by: canceller,
+            cancelled_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Executes a recovery whose timelock has elapsed: sends the grant's
+    /// unreleased terms to the proposal's recipient and closes the grant as
+    /// [`GrantStatus::Recovered`].
+    ///
+    /// Refused before `execute_after` (`RecoveryTimelockActive`) and when no
+    /// proposal is outstanding (`NoPendingRecovery`). The proposal is cleared
+    /// either way, so a recovered grant never retains one.
+    ///
+    /// Emits [`events::RecoveryExecuted`] and
+    /// [`events::GrantLifecycleComplete`].
+    ///
+    /// Authorises: escrow admin.
+    pub fn execute_recovery(env: Env, grant_id: u64) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        // INVARIANT[INV-ESC-005]: only the escrow admin may complete a recovery.
+        config.admin.require_auth();
+
+        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
+        Self::require_active(&grant)?;
+        let proposal: RecoveryProposal = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Recovery(grant_id))
+            .ok_or(EscrowError::NoPendingRecovery)?;
+        if env.ledger().timestamp() < proposal.execute_after {
+            return Err(EscrowError::RecoveryTimelockActive);
+        }
+
+        Self::enter_token_transfer(&env)?;
+        // Effects before interaction: close the grant and drop the proposal
+        // before any transfer, so a reentrant call sees a terminal grant with
+        // nothing left to recover.
+        grant.status = GrantStatus::Recovered;
+        Self::put_grant(&env, grant_id, &grant);
+        Self::clear_recovery(&env, grant_id);
+
+        // One transfer per unreleased term, since a multi-token grant gives
+        // each term its own token. `recovered` is the reported figure and the
+        // grant's totals are single-token, so it counts the grant's own token.
+        let mut recovered: i128 = 0;
+        for term_index in grant.next_term..grant.terms_total {
+            let (token_id, amount) = Self::term_asset(&env, grant_id, term_index, &grant);
+            if amount > 0 {
+                Self::pay(&env, &token_id, &proposal.recipient, amount);
+            }
+            if token_id == grant.token {
+                recovered = recovered.checked_add(amount).ok_or(EscrowError::Overflow)?;
+            }
+        }
+
+        let (total_released, total_refunded) = Self::derived_totals(&env, grant_id, &grant);
+        let total_disputed = grant.total_disputed;
+        Self::change_active_grants(&env, -1)?;
+        Self::update_portfolio(&env, &grant.sponsor, |p| {
+            p.active_grants = p.active_grants.saturating_sub(1);
+            p.recovered_grants += 1;
+        });
+
+        events::RecoveryExecuted {
+            grant_id,
+            recipient: proposal.recipient,
+            amount: recovered,
+            executed_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        events::GrantLifecycleComplete {
+            grant_id,
+            status: GrantStatus::Recovered,
+            total_released,
+            total_refunded,
+            total_disputed,
+        }
+        .publish(&env);
+        Self::exit_token_transfer(&env);
+        Ok(())
+    }
+
+    /// Creates a grant that cannot attest any term until `depends_on` has
+    /// released every term of its own.
+    ///
+    /// A multi-year programme is funded as a sequence of phases, and the
+    /// sponsor's intent is that phase two is not attestable before phase one
+    /// has actually been delivered and paid. Funding is not deferred: the
+    /// dependent grant is collateralised the moment it is created, exactly as
+    /// in [`Self::create_grant`]. Only attestation waits.
+    ///
+    /// `depends_on` must name an existing grant that is still `Active` or has
+    /// `Completed`, and cannot be the id this call is about to allocate
+    /// (`InvalidDependency` otherwise). A `Cancelled` predecessor is refused
+    /// outright because it can never complete, and so is one whose record has
+    /// been pruned — in both cases the dependent grant would be permanently
+    /// unattestable.
+    ///
+    /// A predecessor cancelled *after* this grant exists leaves it locked. The
+    /// sponsor's way out is [`Self::cancel_grant`], which returns the
+    /// remainder.
+    ///
+    /// Authorises: `sponsor`. Emits `grant_created`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_dependent_grant(
+        env: Env,
+        sponsor: Address,
+        beneficiary: Address,
+        institution: Address,
+        token_id: Address,
+        term_amount: i128,
+        terms_total: u32,
+        dispute_window: Option<u64>,
+        depends_on: u64,
+    ) -> Result<u64, EscrowError> {
+        // INVARIANT[INV-ESC-005]: only the sponsor can commit its own funds.
+        sponsor.require_auth();
+        let config = Self::config(&env)?;
+
+        // Reject a self-reference or a forward reference before any funds move:
+        // ids are allocated in order, so anything at or past the next id cannot
+        // name an existing predecessor.
+        if depends_on >= Self::next_grant_id(env.clone()) {
+            return Err(EscrowError::InvalidDependency);
+        }
+        // A predecessor that can never complete would lock the dependent grant
+        // for good, so only a live or finished one is accepted.
+        match Self::grant_status(&env, depends_on) {
+            Some(GrantStatus::Active) | Some(GrantStatus::Completed) => {}
+            _ => return Err(EscrowError::InvalidDependency),
+        }
+
+        let grant_id = Self::open_grant(
+            &env,
+            &config,
+            sponsor,
+            beneficiary,
+            institution,
+            token_id,
+            term_amount,
+            terms_total,
+            dispute_window,
+        )?;
+
+        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
+        grant.depends_on = Some(depends_on);
+        Self::put_grant(&env, grant_id, &grant);
+
+        Ok(grant_id)
     }
 
     /// Changes the per-sponsor grant creation limit.
@@ -4595,7 +4878,7 @@ assert_eq!(escrow.next_grant_id(), 0);
         term.status = TermStatus::Released;
         Self::put_term(env, grant_id, due.term_index, &term);
         grant.total_released += grant.term_amount;
-        Self::advance(env, grant_id, &mut grant);
+        Self::advance(env, grant_id, &mut grant)?;
 
         events::TermReleased {
             grant_id,
@@ -4875,6 +5158,7 @@ assert_eq!(escrow.next_grant_id(), 0);
         token_id: Address,
         term_amount: i128,
         terms_total: u32,
+        dispute_window: Option<u64>,
     ) -> Result<u64, EscrowError> {
         if term_amount <= 0 {
             return Err(EscrowError::InvalidAmount);
@@ -4882,6 +5166,19 @@ assert_eq!(escrow.next_grant_id(), 0);
         if terms_total == 0 {
             return Err(EscrowError::InvalidTermCount);
         }
+        // A per-grant window is the sponsor's protection: it sets how long
+        // they have to contest an attestation before it pays out. Validate it
+        // where the grant is written, so an out-of-range value is refused
+        // rather than silently replaced by the contract-wide default.
+        let grant_dispute_window = match dispute_window {
+            Some(seconds) => {
+                if !(MIN_DISPUTE_WINDOW..=MAX_DISPUTE_WINDOW).contains(&seconds) {
+                    return Err(EscrowError::InvalidDisputeWindow);
+                }
+                seconds
+            }
+            None => config.dispute_window,
+        };
 
         let registry_client = RegistryClient::new(env, &config.registry);
         if !registry_client.is_verified(&institution) {
@@ -4891,6 +5188,8 @@ assert_eq!(escrow.next_grant_id(), 0);
         let total = term_amount
             .checked_mul(i128::from(terms_total))
             .ok_or(EscrowError::Overflow)?;
+
+        Self::charge_grant_rate_limit(env, &sponsor)?;
 
         token::TokenClient::new(env, &token_id).transfer(
             &sponsor,
@@ -4916,7 +5215,7 @@ assert_eq!(escrow.next_grant_id(), 0);
             total_released: 0,
             total_refunded: 0,
             total_disputed: 0,
-            dispute_window: config.dispute_window,
+            dispute_window: grant_dispute_window,
             depends_on: None,
         };
         Self::put_grant(env, grant_id, &grant);
@@ -5192,6 +5491,48 @@ assert_eq!(escrow.next_grant_id(), 0);
             Self::change_active_grants(env, -1)?;
         }
         Self::put_grant(env, grant_id, grant);
+        Ok(())
+    }
+
+    /// Counts one grant against the sponsor's per-window creation limit, or
+    /// fails with `RateLimitExceeded`.
+    ///
+    /// Every creation path goes through here, so the counter cannot be checked
+    /// without also being incremented — reading it without writing it back,
+    /// which is what this replaced, left the limit permanently unreachable.
+    /// The window is derived from the ledger sequence, so it advances without a
+    /// stored timer, and a `generation` bump from `set_grant_rate_limit`
+    /// invalidates counters recorded under the previous policy.
+    fn charge_grant_rate_limit(env: &Env, sponsor: &Address) -> Result<(), EscrowError> {
+        let rate_limit = Self::grant_rate_limit_config(env)?;
+        let window_index = env.ledger().sequence() / rate_limit.window_ledgers;
+        let key = DataKey::SponsorGrantRateLimit(sponsor.clone());
+        let previous: Option<SponsorGrantRateLimit> = env.storage().persistent().get(&key);
+
+        let count = match previous {
+            Some(previous)
+                if previous.generation == rate_limit.generation
+                    && previous.window_index == window_index =>
+            {
+                if previous.count >= rate_limit.max_grants {
+                    return Err(EscrowError::RateLimitExceeded);
+                }
+                previous.count + 1
+            }
+            _ => 1,
+        };
+
+        env.storage().persistent().set(
+            &key,
+            &SponsorGrantRateLimit {
+                window_index,
+                generation: rate_limit.generation,
+                count,
+            },
+        );
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
         Ok(())
     }
 

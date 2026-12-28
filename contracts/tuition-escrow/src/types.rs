@@ -73,9 +73,6 @@ pub struct SponsorGrantRateLimit {
     pub window_index: u32,
     pub generation: u64,
     pub count: u32,
-    /// Largest batch any batch entrypoint accepts. The admin may lower this
-    /// from the default to stay inside a tighter resource budget.
-    pub max_batch_size: u32,
 }
 
 /// A sponsor's commitment to fund one student at one institution.
@@ -159,7 +156,8 @@ pub struct ArchivedGrant {
 /// Kept as a running total rather than recomputed from a list of grant ids so
 /// the sponsor dashboard costs one read no matter how many grants a sponsor
 /// has funded. `active_grants + completed_grants + cancelled_grants +
-/// archived_grants` is the number of grants the sponsor ever created.
+/// recovered_grants + archived_grants` is the number of grants the sponsor
+/// ever created.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SponsorPortfolio {
@@ -174,6 +172,10 @@ pub struct SponsorPortfolio {
     pub active_grants: u32,
     pub completed_grants: u32,
     pub cancelled_grants: u32,
+    /// Grants terminated by an admin emergency recovery. Counted apart from
+    /// `cancelled_grants` because the remainder went to a recovery recipient
+    /// rather than back to the sponsor.
+    pub recovered_grants: u32,
     /// Grants moved to cold storage; counted apart from the live buckets.
     pub archived_grants: u32,
     /// Terms sitting in dispute right now, awaiting admin resolution.
@@ -191,6 +193,7 @@ impl SponsorPortfolio {
             active_grants: 0,
             completed_grants: 0,
             cancelled_grants: 0,
+            recovered_grants: 0,
             archived_grants: 0,
             pending_disputes: 0,
         }
@@ -411,8 +414,8 @@ pub enum DataKey {
     Attester(Address),
     /// Per-term unlock timestamps of a scheduled grant.
     Schedule(u64),
-    /// Pending admin emergency recovery for a grant, as a unix timestamp
-    /// after which it may be executed.
+    /// Pending admin emergency recovery for a grant, holding the recipient
+    /// and the timestamp after which it may be executed.
     Recovery(u64),
     /// Grant ids created for a beneficiary, in creation order.
     BeneficiaryGrants(Address),
@@ -525,3 +528,24 @@ pub const MAX_SIGNERS: u32 = 20;
 pub const DEFAULT_PROPOSAL_TTL: u64 = 7 * 24 * 60 * 60;
 /// Seconds an amendment proposal stays executable.
 pub const AMENDMENT_TTL: u64 = 30 * 24 * 60 * 60;
+
+/// An emergency recovery the escrow admin has proposed but not yet executed.
+///
+/// Recovery is the last resort for a grant that external failure has wedged —
+/// a frozen token, or a suspended institution whose dispute window has already
+/// closed — where neither settlement nor sponsor cancellation can proceed and
+/// the funds would otherwise be stranded. Because it lets the admin move a
+/// sponsor's money to an address the sponsor did not choose, it is deliberately
+/// slow and vetoable: proposing moves nothing, `execute_after` is at least
+/// `MIN_RECOVERY_DELAY` away, and either the sponsor or the admin may cancel it
+/// in the meantime.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryProposal {
+    /// Address the remaining funds would be sent to.
+    pub recipient: Address,
+    /// Ledger timestamp at which the proposal was made.
+    pub proposed_at: u64,
+    /// Earliest ledger timestamp at which `execute_recovery` may run.
+    pub execute_after: u64,
+}

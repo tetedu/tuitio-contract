@@ -712,7 +712,7 @@ fn cancelled_grant_rejects_every_state_transition() {
 fn batch_entry_points_reject_oversized_requests() {
     let f = setup();
     let mut ids = Vec::new(&f.env);
-    for i in 0..=MAX_BATCH_SIZE as u64 {
+    for i in 0..=MAX_SWEEP as u64 {
         ids.push_back(i);
     }
 
@@ -733,6 +733,7 @@ fn create_grant_rejects_more_terms_than_the_cap() {
             &f.token.address,
             &TERM_AMOUNT,
             &(MAX_TERMS + 1),
+            &None,
         ),
         EscrowError::TooManyTerms
     );
@@ -749,6 +750,7 @@ fn create_grant_rejects_the_registry_as_the_token() {
             &f.registry.address,
             &TERM_AMOUNT,
             &TERMS,
+            &None,
         ),
         EscrowError::InvalidToken
     );
@@ -765,6 +767,7 @@ fn create_grant_rejects_the_escrow_itself_as_the_institution() {
             &f.token.address,
             &TERM_AMOUNT,
             &TERMS,
+            &None,
         ),
         EscrowError::InvalidAddress
     );
@@ -783,7 +786,8 @@ fn set_max_batch_size_rejects_zero() {
 fn set_max_batch_size_rejects_values_above_the_ceiling() {
     let f = setup();
     assert_escrow_error!(
-        f.escrow.try_set_max_batch_size(&(MAX_BATCH_SIZE + 1)),
+        f.escrow
+            .try_set_max_batch_size(&(MAX_BATCH_SIZE_CEILING + 1)),
         EscrowError::BatchTooLarge
     );
 }

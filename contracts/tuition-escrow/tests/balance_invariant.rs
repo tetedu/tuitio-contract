@@ -99,8 +99,20 @@ fn setup(shapes: [(i128, u32); 3]) -> Fixture {
     asset.mint(&sponsors[1], &SPONSOR_FUNDING);
     let token = token::TokenClient::new(&env, &token_id);
 
-    register_and_verify(&env, &registry, &institutions[0], &payouts[0], "First School");
-    register_and_verify(&env, &registry, &institutions[1], &payouts[1], "Second School");
+    register_and_verify(
+        &env,
+        &registry,
+        &institutions[0],
+        &payouts[0],
+        "First School",
+    );
+    register_and_verify(
+        &env,
+        &registry,
+        &institutions[1],
+        &payouts[1],
+        "Second School",
+    );
 
     let mut grants = [0u64; 3];
     for (index, (term_amount, terms_total)) in shapes.iter().enumerate() {
@@ -158,13 +170,17 @@ impl Fixture {
                 let grant_id = self.grants[*index];
                 let grant = self.escrow.get_grant(&grant_id);
                 let term_index = grant.next_term.min(grant.terms_total.saturating_sub(1));
-                let _ = self.escrow.try_resolve_dispute(&grant_id, &term_index, &true);
+                let _ = self
+                    .escrow
+                    .try_resolve_dispute(&grant_id, &term_index, &true);
             }
             Action::ResolveRefund(index) => {
                 let grant_id = self.grants[*index];
                 let grant = self.escrow.get_grant(&grant_id);
                 let term_index = grant.next_term.min(grant.terms_total.saturating_sub(1));
-                let _ = self.escrow.try_resolve_dispute(&grant_id, &term_index, &false);
+                let _ = self
+                    .escrow
+                    .try_resolve_dispute(&grant_id, &term_index, &false);
             }
             Action::Cancel(index) => {
                 let _ = self.escrow.try_cancel_grant(&self.grants[*index]);
@@ -209,7 +225,10 @@ impl Fixture {
                     }
                     grant.term_amount * i128::from(unreleased_terms)
                 }
-                GrantStatus::Completed | GrantStatus::Cancelled => 0,
+                // Every terminal status holds nothing: a completed grant paid
+                // out, a cancelled one refunded, and a recovered one had its
+                // remainder swept to the recovery recipient.
+                GrantStatus::Completed | GrantStatus::Cancelled | GrantStatus::Recovered => 0,
             };
 
             let locked = self.escrow.locked_amount(&grant_id);
