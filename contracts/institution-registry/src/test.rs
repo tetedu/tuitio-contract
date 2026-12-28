@@ -673,14 +673,11 @@ fn stats_agree_with_count_and_verified_flags() {
     assert_eq!(stats.total_count, 4);
     assert_eq!(stats.verified_count, 2);
 
-    // Suspension carries a 24-hour appeal window during which is_verified
-    // still reports true, so step past it before comparing the flags with the
-    // counters. verified_count drops at suspension time, which is what makes
-    // the counter and the flag disagree until the window closes.
-    let mut info = env.ledger().get();
-    info.timestamp += 86401;
-    env.ledger().set(info);
-
+    // `verified_count` drops at suspension time and so does `is_verified`, so
+    // the counter and the per-record flag agree from the same ledger. They
+    // used not to: an appeal window in `is_verified` alone kept reporting a
+    // suspended institution as verified for a day after the count had already
+    // dropped.
     assert!(!client.is_verified(&first));
     assert!(client.is_verified(&second));
     assert!(client.is_verified(&third));
@@ -1108,8 +1105,9 @@ fn full_state_machine_walk_emits_one_event_per_transition() {
         client.get_institution(&school).status,
         InstitutionStatus::Suspended
     );
-    // Stays true until the appeal window closes; payouts are blocked at once.
-    assert!(client.is_verified(&school));
+    // Suspension lands in both predicates at once, so the escrow sees one
+    // consistent answer: no new grant, no new attestation, no payout.
+    assert!(!client.is_verified(&school));
     assert_eq!(
         client.try_payout_of(&school).err().unwrap().unwrap(),
         RegistryError::InvalidStatus
