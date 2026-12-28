@@ -80,6 +80,39 @@ pub enum DataKey {
     /// Address invited to become an institution's operator, pending its
     /// acceptance. Keyed by institution so handovers are independent.
     PendingOperator(Address),
+    /// The tuition escrow allowed to report attestation outcomes.
+    Escrow,
+    /// Reputation record, keyed by the institution's controlling address.
+    Reputation(Address),
+}
+
+/// An institution's on-chain track record, with the score derived from it.
+///
+/// The counters are the authoritative history: the escrow reports each
+/// attestation, dispute, dispute outcome and completed grant as it happens, and
+/// the registry recomputes `score` from them on every update. Storing the
+/// inputs alongside the score means a consumer can audit or re-derive it, and a
+/// policy change can be applied by re-reporting rather than by trusting a
+/// caller-supplied number.
+///
+/// A record with `attestations == 0` means "no history", not "bad history".
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstitutionReputation {
+    /// 0–1000, see [`MAX_REPUTATION_SCORE`]. 0 when there is no history yet.
+    pub score: u32,
+    /// Terms attested across every grant naming this institution.
+    pub attestations: u32,
+    /// Attestations that arrived inside the timeliness window.
+    pub timely_attestations: u32,
+    /// Terms a sponsor disputed.
+    pub disputes: u32,
+    /// Disputes the escrow admin resolved against the institution.
+    pub disputes_refunded: u32,
+    /// Grants that settled every term.
+    pub completed_grants: u32,
+    /// Ledger timestamp of the last update.
+    pub updated_at: u64,
 }
 
 /// Headline counters for the registry, returned by a single view call.
@@ -111,3 +144,5 @@ pub struct PendingUpgrade {
     /// Earliest ledger timestamp at which `apply_upgrade` may run.
     pub executable_after: u64,
 }
+/// Highest reputation score the model can produce.
+pub const MAX_REPUTATION_SCORE: u32 = 1000;

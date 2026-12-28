@@ -17,4 +17,17 @@ pub trait RegistryInterface {
     /// Operator key managing the institution's record, distinct from its
     /// payout address. Traps if the institution is unknown.
     fn operator_of(env: Env, institution: Address) -> Address;
+    /// Records one attestation and whether it was timely. Escrow-only: the
+    /// registry rejects any other caller.
+    fn record_attestation(env: Env, institution: Address, timely: bool);
+
+    /// Records that a sponsor disputed a term. Escrow-only.
+    fn record_dispute(env: Env, institution: Address);
+
+    /// Records that a dispute was resolved against the institution. Escrow-only.
+    fn record_dispute_refunded(env: Env, institution: Address);
+
+    /// Records that one of the institution's grants settled every term.
+    /// Escrow-only.
+    fn record_grant_completed(env: Env, institution: Address);
 }

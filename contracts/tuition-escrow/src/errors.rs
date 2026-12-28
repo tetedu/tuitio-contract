@@ -57,6 +57,9 @@ pub enum EscrowError {
     RateLimitExceeded = 31,
     /// `set_grant_rate_limit` was given a zero limit or a zero window.
     InvalidRateLimit = 32,
+    /// The registry will not pay this institution right now, so the term
+    /// cannot settle in a batch or lazy pass.
+    InstitutionUnavailable = 33,
     /// No template exists under the supplied id.
     TemplateNotFound = 20,
     /// The configured maximum batch size was zero or above the allowed ceiling.

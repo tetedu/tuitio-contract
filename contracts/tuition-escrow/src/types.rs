@@ -96,6 +96,9 @@ pub struct Grant {
     pub token: Address,
     /// Amount released per term, in the token's smallest unit.
     pub term_amount: i128,
+    /// Number of funded terms. The sponsor can raise this with `extend_grant`,
+    /// which pulls `term_amount × additional_terms` into escrow, so the grant
+    /// stays fully collateralised.
     pub terms_total: u32,
     /// Index of the next term to settle. Equals `terms_total` when done.
     pub next_term: u32,
@@ -207,6 +210,25 @@ pub struct PendingUpgrade {
     pub wasm_hash: BytesN<32>,
     /// Earliest ledger timestamp at which `apply_upgrade` may run.
     pub executable_after: u64,
+}
+
+/// Why `sweep` declined one grant, reported on the `sweep_skipped` event so a
+/// batch caller can tell a transient refusal from a permanent one.
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SkipReason {
+    /// No grant exists under that id.
+    UnknownGrant,
+    /// The grant is no longer active.
+    GrantNotActive,
+    /// The grant has no term ready to settle.
+    NoDueTerm,
+    /// The current term's dispute window has not closed yet.
+    WindowOpen,
+    /// The registry will not pay the institution right now.
+    InstitutionUnavailable,
+    /// The current term has not been attested.
+    NotAttested,
 }
 
 /// Maximum accepted length for an evidence hash, in bytes.

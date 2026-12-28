@@ -96,6 +96,8 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
     set_time(&env, 1_700_000_000);
     registry.initialize(&registry_admin);
     escrow.initialize(&escrow_admin, &registry_id, &WINDOW);
+    // Reputation reports are only accepted from an escrow the registry knows.
+    registry.set_escrow(&escrow_id);
 
     set_time(&env, 1_700_000_100);
     registry.register(

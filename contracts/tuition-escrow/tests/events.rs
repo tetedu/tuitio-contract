@@ -52,6 +52,8 @@ fn setup() -> Fixture {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(&env, &escrow_id);
     escrow.initialize(&admin, &registry_id, &WINDOW);
+    // Reputation reports are only accepted from an escrow the registry knows.
+    registry.set_escrow(&escrow_id);
 
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
@@ -561,7 +563,7 @@ fn release_of_last_term_emits_completed_before_released() {
 }
 
 #[test]
-fn sweep_emits_released_events_only_for_settled_grants_in_batch_order() {
+fn sweep_emits_released_and_skipped_events_in_batch_order() {
     let f = setup();
     let first = f.create_grant_with_terms(2);
     let skipped = f.create_grant_with_terms(2);
@@ -578,9 +580,13 @@ fn sweep_emits_released_events_only_for_settled_grants_in_batch_order() {
     assert_eq!(released, 2);
 
     let events = f.events();
-    assert_sequence(&events, &["term_released", "term_released"]);
+    // The grant that is not due is reported rather than silently dropped.
+    assert_sequence(
+        &events,
+        &["term_released", "sweep_skipped", "term_released"],
+    );
     assert_released_event(&events[0], first, 0, &f.school_payout, TERM_AMOUNT);
-    assert_released_event(&events[1], third, 0, &f.school_payout, TERM_AMOUNT);
+    assert_released_event(&events[2], third, 0, &f.school_payout, TERM_AMOUNT);
 }
 
 #[test]

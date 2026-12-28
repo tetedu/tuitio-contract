@@ -139,18 +139,25 @@ deploy_contract() {
   printf '%s\n' "$contract_id"
 }
 
-initialize_contract() {
+invoke_contract() {
   local contract_id="$1"
-  shift
+  local function_name="$2"
+  shift 2
   if ! stellar contract invoke \
     --id "$contract_id" \
     --source-account "$SOURCE" \
     --send=yes \
     "${NET_ARGS[@]}" \
-    -- initialize "$@" >/dev/null; then
-    echo "error: initializing $contract_id failed" >&2
+    -- "$function_name" "$@" >/dev/null; then
+    echo "error: $function_name on $contract_id failed" >&2
     exit 1
   fi
+}
+
+initialize_contract() {
+  local contract_id="$1"
+  shift
+  invoke_contract "$contract_id" initialize "$@"
 }
 
 echo "==> [1/2] Deploying institution-registry"
@@ -167,6 +174,9 @@ initialize_contract "$ESCROW_ID" \
   --admin "$ADMIN" \
   --registry "$REGISTRY_ID" \
   --dispute_window "$DISPUTE_WINDOW"
+
+echo "==> Authorizing the escrow to report reputation"
+invoke_contract "$REGISTRY_ID" set_escrow --escrow "$ESCROW_ID"
 
 REGISTRY_SHA="$(sha256sum "$WASM_DIR/institution_registry.wasm" | awk '{print $1}')"
 ESCROW_SHA="$(sha256sum "$WASM_DIR/tuition_escrow.wasm" | awk '{print $1}')"

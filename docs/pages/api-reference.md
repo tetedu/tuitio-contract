@@ -93,6 +93,7 @@ Authorises: the proposed operator.
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-admin"></a>
 #### `institution_registry.admin`
@@ -134,6 +135,7 @@ Authorises: the contract admin.
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-cancel-admin-proposal"></a>
 #### `institution_registry.cancel_admin_proposal`
@@ -197,6 +199,7 @@ Authorises: the contract admin.
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-count"></a>
 #### `institution_registry.count`
@@ -214,6 +217,23 @@ Number of institutions ever registered, verified or not.
 **Returns**
 
 `u32`
+
+<a id="entry-institution-registry-escrow"></a>
+#### `institution_registry.escrow`
+
+```text
+escrow() -> Option<address>
+```
+
+The escrow allowed to report outcomes, or `None` before one is set.
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+Option&lt;`address`&gt;
 
 <a id="entry-institution-registry-get-institution"></a>
 #### `institution_registry.get_institution`
@@ -233,6 +253,7 @@ Returns the full institution record.
 Result&lt;[`Institution`](#type-institution-registry-institution), [`RegistryError`](#errors-institution-registry-registryerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-initialize"></a>
 #### `institution_registry.initialize`
@@ -252,6 +273,7 @@ Sets the registry administrator. Callable once.
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-is-verified"></a>
 #### `institution_registry.is_verified`
@@ -338,6 +360,7 @@ The escrow uses this so a suspended school cannot be paid.
 Result&lt;`address`, [`RegistryError`](#errors-institution-registry-registryerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-pending-admin"></a>
 #### `institution_registry.pending_admin`
@@ -445,11 +468,25 @@ overwrites any outstanding invitation; proposing the current
 operator is a no-op and emits no event.
 
 Authorises: the institution's current operator.
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-record-attestation"></a>
+#### `institution_registry.record_attestation`
+
+```text
+record_attestation(institution: address, timely: bool) -> Result<(), RegistryError>
+```
+
+Records one attested term and whether it arrived inside the timeliness
+window. The escrow decides timeliness from ledger timestamps.
+
+Authorises: the configured escrow.
 
 | Parameter | Type | Description |
 |---|---|---|
 | `institution` | `address` | — |
 | `new_operator` | `address` | — |
+| `timely` | `bool` | — |
 
 **Returns**
 
@@ -474,12 +511,72 @@ Authorises: the contract admin.
 | Parameter | Type | Description |
 |---|---|---|
 | `new_wasm_hash` | `BytesN<32>` | — |
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-record-dispute"></a>
+#### `institution_registry.record_dispute`
+
+```text
+record_dispute(institution: address) -> Result<(), RegistryError>
+```
+
+Records that a sponsor disputed one of the institution's terms.
+
+Authorises: the configured escrow.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
 
 **Returns**
 
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-record-dispute-refunded"></a>
+#### `institution_registry.record_dispute_refunded`
+
+```text
+record_dispute_refunded(institution: address) -> Result<(), RegistryError>
+```
+
+Records that a dispute was resolved against the institution, meaning
+the attestation was rejected and the sponsor refunded.
+
+Authorises: the configured escrow.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-record-grant-completed"></a>
+#### `institution_registry.record_grant_completed`
+
+```text
+record_grant_completed(institution: address) -> Result<(), RegistryError>
+```
+
+Records that one of the institution's grants settled every term.
+
+Authorises: the configured escrow.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-register"></a>
 #### `institution_registry.register`
@@ -509,6 +606,57 @@ Authorises: `caller`.
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-reputation"></a>
+#### `institution_registry.reputation`
+
+```text
+reputation(institution: address) -> Result<InstitutionReputation, RegistryError>
+```
+
+The institution's reputation record, including the score derived from it.
+
+A registered institution with no history returns a zeroed record
+(`score == 0`, `attestations == 0`); consumers should read that as
+"unknown", not "poor". Unknown addresses return `InstitutionNotFound`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `institution` | `address` | — |
+
+**Returns**
+
+Result&lt;[`InstitutionReputation`](#type-institution-registry-institutionreputation), [`RegistryError`](#errors-institution-registry-registryerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
+
+<a id="entry-institution-registry-set-escrow"></a>
+#### `institution_registry.set_escrow`
+
+```text
+set_escrow(escrow: address) -> Result<(), RegistryError>
+```
+
+Names the tuition escrow contract allowed to report attestation
+outcomes.
+
+Reputation is computed only from escrow-observed history, never from a
+caller-supplied score, so the registry must know which escrow to trust.
+Setting it again rotates the reporter, which stops the previous escrow
+from reporting.
+
+Authorises: registry admin.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `escrow` | `address` | — |
+
+**Returns**
+
+Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-stats"></a>
 #### `institution_registry.stats`
@@ -553,6 +701,7 @@ Authorises: registry admin.
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-update-contact"></a>
 #### `institution_registry.update_contact`
@@ -568,6 +717,7 @@ pass an already-hashed or encrypted email digest, never plaintext.
 Passing `None` clears the field.
 
 Authorises: the institution's operator (the record's `admin` address).
+Authorises: the institution's own `admin` address.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -580,6 +730,7 @@ Authorises: the institution's operator (the record's `admin` address).
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-update-contact"></a>
 #### `institution_registry.update_contact`
@@ -635,6 +786,7 @@ Authorises: the institution's own `admin` address.
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-verify"></a>
 #### `institution_registry.verify`
@@ -656,6 +808,7 @@ Authorises: registry admin.
 Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `NoPendingOperator`](#error-institution-registry-registryerror-9), [10 `NoPendingUpgrade`](#error-institution-registry-registryerror-10), [11 `UpgradeTimelockActive`](#error-institution-registry-registryerror-11)
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8), [9 `EscrowNotSet`](#error-institution-registry-registryerror-9)
 
 <a id="entry-institution-registry-version"></a>
 #### `institution_registry.version`
@@ -746,6 +899,8 @@ registry admin can move an institution to `Verified`, and only a
 | `InstitutionAt` | `u32` | Institution address by registration position, so the registry can be<br>walked without loading every record. |
 | `PendingUpgrade` | `()` | Upgrade proposed by the admin and awaiting its timelock. |
 | `PendingOperator` | `address` | Address invited to become an institution's operator, pending its<br>acceptance. Keyed by institution so handovers are independent. |
+| `Escrow` | `()` | The tuition escrow allowed to report attestation outcomes. |
+| `Reputation` | `address` | Reputation record, keyed by the institution's controlling address. |
 
 <a id="errors-institution-registry"></a>
 ### Errors
@@ -766,6 +921,7 @@ registry admin can move an institution to `Verified`, and only a
 | <a id="error-institution-registry-registryerror-9"></a>9 | `NoPendingOperator` | No operator handover is outstanding for the institution. |
 | <a id="error-institution-registry-registryerror-10"></a>10 | `NoPendingUpgrade` | No upgrade proposal is pending. |
 | <a id="error-institution-registry-registryerror-11"></a>11 | `UpgradeTimelockActive` | The pending upgrade's timelock has not yet elapsed. |
+| <a id="error-institution-registry-registryerror-9"></a>9 | `EscrowNotSet` | No escrow has been configured to report attestation outcomes. |
 
 <a id="events-institution-registry"></a>
 ### Events
@@ -964,6 +1120,26 @@ Topics: `upgraded`
 | Parameter | Type | Location | Description |
 |---|---|---|---|
 | `wasm_hash` | `BytesN<32>` | `topic_list` | — |
+<a id="event-institution-registry-reputationupdated"></a>
+#### Event `ReputationUpdated`
+
+An institution's reputation changed, with the counters it was derived from.
+
+The indexer can rebuild the current score from this event alone, and the
+counters let it verify the score rather than trust it.
+
+Topics: `reputation_updated`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `institution` | `address` | `topic_list` | — |
+| `score` | `u32` | `data` | — |
+| `attestations` | `u32` | `data` | — |
+| `timely_attestations` | `u32` | `data` | — |
+| `disputes` | `u32` | `data` | — |
+| `disputes_refunded` | `u32` | `data` | — |
+| `completed_grants` | `u32` | `data` | — |
+| `updated_at` | `u64` | `data` | — |
 
 ---
 
@@ -1642,7 +1818,9 @@ Pays one attested term to the institution's payout address.
 
 Permissionless on purpose: once the dispute window has elapsed without
 objection, the transfer is owed, and no party should be able to stall it
-by withholding a signature.
+by withholding a signature. Shares its eligibility checks and payment
+path with [`Self::sweep`] and with the lazy settlement inside
+[`Self::attest_term`].
 
 Traps if the institution has since been suspended — see the module docs
 for how that unwinds.
@@ -1795,8 +1973,12 @@ Entries that are not due are skipped rather than failing the batch: a
 grant that is cancelled, not yet attested, still inside its window, or
 whose institution has since been suspended simply does not settle. One
 bad entry cannot block the rest, which is the whole point of batching.
+Each skipped id emits `sweep_skipped` with a typed reason, so a keeper
+can see what is left without re-reading every grant.
 
-Returns how many terms were released.
+Failure isolation is bounded by Soroban transaction semantics: a skip
+is decided before any token moves, but if a transfer or storage write
+does trap, the whole transaction reverts. Keepers sh
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1892,7 +2074,7 @@ registered payout address can receive it.
 | `sponsor` | `address` | — |
 | `status` | [`GrantStatus`](#type-tuition-escrow-grantstatus) | — |
 | `term_amount` | `i128` | Amount released per term, in the token's smallest unit. |
-| `terms_total` | `u32` | — |
+| `terms_total` | `u32` | Number of funded terms. The sponsor can raise this with `extend_grant`,<br>which pulls `term_amount × additional_terms` into escrow, so the grant<br>stays fully collateralised. |
 | `token` | `address` | SEP-41 token held in escrow, normally USDC. |
 | `total_disputed` | `i128` | Cumulative amount of terms that entered dispute. |
 | `total_refunded` | `i128` | Cumulative amount returned to the sponsor, including cancellation refunds. |
@@ -1968,6 +2150,23 @@ Lifecycle of a whole grant.
 | 0 | `Active` | Terms remain to be settled. |
 | 1 | `Completed` | Every term was released or refunded. |
 | 2 | `Cancelled` | The sponsor withdrew before all terms settled; remainder refunded. |
+
+<a id="type-tuition-escrow-skipreason"></a>
+#### Enum `SkipReason`
+
+Why a `sweep` entry was left unsettled.
+
+Emitted with [`crate::events::SweepSkipped`] so a keeper can tell a term
+that is simply not due yet from one the contract could not pay.
+
+| Value | Name | Description |
+|---:|---|---|
+| 0 | `UnknownGrant` | No grant exists under that id. |
+| 1 | `GrantNotActive` | The grant is already cancelled or completed. |
+| 2 | `NoDueTerm` | The grant has no unsettled term left to inspect. |
+| 3 | `NotAttested` | The current term is not attested, or is disputed and awaiting the admin. |
+| 4 | `WindowOpen` | The dispute window on the current term is still open. |
+| 5 | `InstitutionUnavailable` | The registry refused a payout address, e.g. the institution was<br>suspended or deregistered after attesting. |
 
 <a id="type-tuition-escrow-termstatus"></a>
 #### Enum `TermStatus`
@@ -2174,6 +2373,21 @@ Topics: `grant_pruned`
 | Parameter | Type | Location | Description |
 |---|---|---|---|
 | `grant_id` | `u64` | `topic_list` | — |
+
+<a id="event-tuition-escrow-sweepskipped"></a>
+#### Event `SweepSkipped`
+
+A `sweep` entry was inspected and deliberately left unsettled.
+
+Emitted once per skipped id, alongside `term_released` for each entry that
+did settle, so a keeper can tell which grants still need attention and why.
+
+Topics: `sweep_skipped`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `grant_id` | `u64` | `topic_list` | — |
+| `reason` | [`SkipReason`](#type-tuition-escrow-skipreason) | `data` | — |
 
 <a id="event-tuition-escrow-termattested"></a>
 #### Event `TermAttested`

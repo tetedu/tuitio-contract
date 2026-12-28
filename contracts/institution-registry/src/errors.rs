@@ -31,4 +31,6 @@ pub enum RegistryError {
     CooldownActive = 12,
     /// `set_cooldown` was given 0 or a value above `MAX_COOLDOWN`.
     InvalidCooldown = 13,
+    /// No escrow has been configured to report attestation outcomes.
+    EscrowNotSet = 14,
 }
