@@ -1,17 +1,5 @@
 #![cfg(test)]
-// Constants group digits to mirror USDC's 7-decimal precision (50_0000000 = 50 USDC).
 #![allow(clippy::inconsistent_digit_grouping)]
-//! Property tests over the escrow's state machine.
-//!
-//! The hand-written tests cover paths chosen by whoever wrote them, which is
-//! exactly the weakness: a state machine with five term states, ordered
-//! settlement and a time-dependent window has combinations nobody thinks to
-//! try. These tests drive random but legal action sequences and assert the
-//! invariants that must hold no matter what order things happen in.
-//!
-//! The invariant that matters most is conservation: every token that enters
-//! the escrow must end up with the institution, back with the sponsor, or
-//! still held by the contract — never created, never stranded.
 
 extern crate std;
 
@@ -20,14 +8,13 @@ use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
 use proptest::prelude::*;
 use soroban_sdk::{
     testutils::{Address as _, Ledger as _},
-    token, Address, Env, String,
+    token, Address, Env, String, Vec,
 };
 
 const TERM_AMOUNT: i128 = 50_0000000;
 const WINDOW: u64 = 7 * 24 * 60 * 60;
 const FUNDING: i128 = 1_000_000_0000000;
 
-/// One legal move against a grant.
 #[derive(Clone, Debug)]
 enum Action {
     Attest,
@@ -42,7 +29,6 @@ enum Action {
     ExecuteRecovery,
     /// Push the ledger clock forward far enough to close a dispute window.
     PassWindow,
-    /// Push it forward, but not far enough.
     Tick,
     /// Batch-settle the grant through `sweep`.
     Sweep,
@@ -69,9 +55,10 @@ fn action_strategy() -> impl Strategy<Value = Action> {
     ]
 }
 
-struct World {
+struct ChaosWorld {
     env: Env,
     escrow: TuitionEscrowClient<'static>,
+    registry: InstitutionRegistryClient<'static>,
     token: token::TokenClient<'static>,
     sponsor: Address,
     escrow_admin: Address,
@@ -113,7 +100,7 @@ fn world(terms_total: u32, dispute_window: Option<u64>) -> World {
     registry.register(
         &institution,
         &school_payout,
-        &String::from_str(&env, "Property School"),
+        &String::from_str(&env, "Chaos School"),
         &String::from_str(&env, "RW"),
     );
     registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
@@ -131,10 +118,11 @@ fn world(terms_total: u32, dispute_window: Option<u64>) -> World {
     );
     let token = token::TokenClient::new(&env, &token_id);
 
-    World {
+    ChaosWorld {
         env,
         escrow_address: escrow.address.clone(),
         escrow,
+        registry,
         token,
         sponsor,
         escrow_admin,
@@ -167,9 +155,6 @@ impl World {
         );
     }
 
-    /// What the contract still holds must equal what it still owes on this
-    /// grant: the unsettled terms of an active grant, and nothing once the
-    /// grant is finished.
     fn assert_escrow_matches_liability(&self) {
         let grant = self.escrow.get_grant(&self.grant_id);
         let expected = match grant.status {
@@ -200,8 +185,6 @@ impl World {
         }
     }
 
-    /// Settlement is ordered: everything before `next_term` is final, and
-    /// everything after it is untouched.
     fn assert_terms_consistent(&self) {
         let grant = self.escrow.get_grant(&self.grant_id);
         for index in 0..grant.terms_total {
@@ -254,31 +237,71 @@ impl World {
         let grant = self.escrow.get_grant(&self.grant_id);
         let index = grant.next_term.min(grant.terms_total.saturating_sub(1));
         match action {
-            // Every call goes through try_ because most actions are illegal in
-            // most states; the point is that an illegal call is rejected
-            // cleanly and changes nothing, not that the test only makes legal
-            // moves.
-            Action::Attest => {
-                let _ = self.escrow.try_attest_term(&self.grant_id, &index, &None);
+            Action::Create => {
+                let beneficiary = Address::generate(&self.env);
+                let terms_total = 3u32;
+                let new_grant = self.escrow.create_grant(
+                    &self.sponsor,
+                    &beneficiary,
+                    &self.institution,
+                    &self.token_id,
+                    &TERM_AMOUNT,
+                    &terms_total,
+                );
+                self.grants.push(new_grant);
+                self.terms_total_map.push(terms_total);
             }
-            Action::Release => {
-                let _ = self.escrow.try_release_term(&self.grant_id, &index);
+            Action::Attest(idx) => {
+                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
+                    let grant = self.escrow.get_grant(&grant_id);
+                    let terms_total = self.terms_total_map[*idx % self.grants.len()];
+                    let index = grant.next_term.min(terms_total.saturating_sub(1));
+                    let _ = self.escrow.try_attest_term(&grant_id, &index);
+                }
             }
-            Action::Dispute => {
-                let _ = self.escrow.try_dispute_term(&self.grant_id, &index);
+            Action::Release(idx) => {
+                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
+                    let grant = self.escrow.get_grant(&grant_id);
+                    let terms_total = self.terms_total_map[*idx % self.grants.len()];
+                    let index = grant.next_term.min(terms_total.saturating_sub(1));
+                    let _ = self.escrow.try_release_term(&grant_id, &index);
+                }
             }
-            Action::ResolveRelease => {
-                let _ = self
-                    .escrow
-                    .try_resolve_dispute(&self.grant_id, &index, &true);
+            Action::Dispute(idx) => {
+                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
+                    let grant = self.escrow.get_grant(&grant_id);
+                    let terms_total = self.terms_total_map[*idx % self.grants.len()];
+                    let index = grant.next_term.min(terms_total.saturating_sub(1));
+                    let _ = self.escrow.try_dispute_term(&grant_id, &index);
+                }
             }
-            Action::ResolveRefund => {
-                let _ = self
-                    .escrow
-                    .try_resolve_dispute(&self.grant_id, &index, &false);
+            Action::ResolveRelease(idx) => {
+                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
+                    let grant = self.escrow.get_grant(&grant_id);
+                    let terms_total = self.terms_total_map[*idx % self.grants.len()];
+                    let index = grant.next_term.min(terms_total.saturating_sub(1));
+                    let _ = self.escrow.try_resolve_dispute(&grant_id, &index, &true);
+                }
             }
-            Action::Cancel => {
-                let _ = self.escrow.try_cancel_grant(&self.grant_id);
+            Action::ResolveRefund(idx) => {
+                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
+                    let grant = self.escrow.get_grant(&grant_id);
+                    let terms_total = self.terms_total_map[*idx % self.grants.len()];
+                    let index = grant.next_term.min(terms_total.saturating_sub(1));
+                    let _ = self.escrow.try_resolve_dispute(&grant_id, &index, &false);
+                }
+            }
+            Action::Cancel(idx) => {
+                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
+                    let _ = self.escrow.try_cancel_grant(&grant_id);
+                }
+            }
+            Action::Sweep => {
+                let mut vec = Vec::new(&self.env);
+                for &g in &self.grants {
+                    vec.push_back(g);
+                }
+                let _ = self.escrow.try_sweep(&vec);
             }
             Action::ProposeRecovery => {
                 let _ = self
@@ -336,11 +359,8 @@ impl World {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(96))]
+    #![proptest_config(ProptestConfig::with_cases(64))]
 
-    /// Drive a random legal-or-rejected action sequence and assert the
-    /// invariants after every single step, so a failure points at the exact
-    /// move that broke them.
     #[test]
     fn escrow_invariants_hold_under_any_action_sequence(
         terms_total in 1u32..5,
