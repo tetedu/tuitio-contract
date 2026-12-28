@@ -21,6 +21,14 @@ acknowledgement within 72 hours and a status update within 7 days.
 Out of scope: issues in dependencies themselves (report upstream), and
 compromises of keys held by deployers or users.
 
+## Audit preparation
+
+The [`audit/`](audit/) folder is written for auditors and security reviewers.
+It covers the scope and trust boundaries of every entrypoint, the invariants
+the contracts claim, and known limitations and areas of concern. Please read
+[`audit/known-limitations.md`](audit/known-limitations.md) before reporting,
+in case the issue is already listed there.
+
 ## Disclosure
 
 Once a fix ships we will credit the reporter unless they prefer to remain

@@ -28,7 +28,10 @@ Two contracts, one dependency:
    blocks new grants and makes `payout_of` trap, so a suspended school cannot
    be paid. Administration itself hands over in two steps — `propose_admin`
    then `accept_admin` from the incoming address — so a mistyped address
-   cannot strand the power to verify and suspend.
+   cannot strand the power to verify and suspend. An institution can
+   `deactivate` itself. It then cannot be paid, and it can only register
+   again, as a fresh `Pending` record, after a cooldown (30 days by default),
+   so deactivating and re-registering cannot be used to shed its history.
 2. **`tuition-escrow`** — holds funds and settles terms. Creating a grant
    transfers the **full commitment** (`term_amount × terms_total`) into the
    contract. The lifecycle per term:
@@ -61,6 +64,16 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
   external failure such as a frozen token. Proposing emits `recovery_proposed`
   and moves no funds; during the delay (at least 7 days) the sponsor can
   object and cancel via `cancel_recovery`.
+
+- **Scheduled grants** (`create_scheduled_grant`) suit stipend-style
+  disbursement with no milestone to verify. Each term unlocks at a fixed
+  ledger timestamp instead of by attestation, then releases through the same
+  permissionless `release_term` / `sweep` path, in order, to the same verified
+  payout address.
+
+Integrating from JavaScript or Go? See the
+[integration guide](docs/pages/integration-guide.md). Auditing? Start with
+[`audit/`](audit/).
 
 ## Term lifecycle sequence
 

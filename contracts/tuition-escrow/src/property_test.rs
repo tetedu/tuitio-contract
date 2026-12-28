@@ -44,6 +44,8 @@ enum Action {
     PassWindow,
     /// Push it forward, but not far enough.
     Tick,
+    /// Batch-settle the grant through `sweep`.
+    Sweep,
 }
 
 fn action_strategy() -> impl Strategy<Value = Action> {
@@ -63,6 +65,7 @@ fn action_strategy() -> impl Strategy<Value = Action> {
         4 => recovery.boxed(),
         3 => Just(Action::PassWindow).boxed(),
         2 => Just(Action::Tick).boxed(),
+        2 => Just(Action::Sweep).boxed(),
     ]
 }
 
@@ -301,6 +304,29 @@ impl World {
                 let now = self.env.ledger().timestamp();
                 self.env.ledger().with_mut(|l| l.timestamp = now + 60);
             }
+            Action::Sweep => {
+                let ids = soroban_sdk::vec![&self.env, self.grant_id];
+                let _ = self.escrow.try_sweep(&ids);
+            }
+        }
+    }
+
+    /// A scheduled term is never released before its unlock time: every
+    /// released term's `release_after` (its unlock time) is already behind the
+    /// ledger clock.
+    fn assert_no_early_release(&self) {
+        let now = self.env.ledger().timestamp();
+        for index in 0..self.terms_total {
+            let term = self.escrow.get_term(&self.grant_id, &index);
+            if term.status == TermStatus::Released {
+                assert!(
+                    term.release_after <= now,
+                    "term {} released at {} before its unlock at {}",
+                    index,
+                    now,
+                    term.release_after
+                );
+            }
         }
     }
 }
@@ -331,6 +357,32 @@ proptest! {
             w.assert_escrow_matches_liability();
             w.assert_terms_consistent();
             w.assert_term_counts_match_timeline();
+        }
+    }
+
+    /// The same invariants for a grant released on a schedule, where attest
+    /// and dispute are always rejected and time alone unlocks each term.
+    #[test]
+    fn scheduled_grant_invariants_hold_under_any_action_sequence(
+        terms_total in 1u32..5,
+        actions in proptest::collection::vec(action_strategy(), 1..24),
+    ) {
+        let w = scheduled_world(terms_total);
+        w.assert_conservation();
+        w.assert_escrow_matches_liability();
+
+        for action in &actions {
+            w.apply(action);
+            w.assert_conservation();
+            w.assert_escrow_matches_liability();
+            w.assert_terms_consistent();
+            w.assert_no_early_release();
+            // Nothing in a scheduled grant ever becomes attested or disputed.
+            let grant = w.escrow.get_grant(&w.grant_id);
+            if grant.next_term < terms_total {
+                let current = w.escrow.get_term(&w.grant_id, &grant.next_term);
+                prop_assert_eq!(current.status, TermStatus::Pending);
+            }
         }
     }
 

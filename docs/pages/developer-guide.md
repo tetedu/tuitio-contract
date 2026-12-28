@@ -113,6 +113,9 @@ stellar contract invoke --id CDPGTHO2O7LTURTJF7L7ZZZTZCXPNABAPGVRDMBYIJ737R6O3DO
 From TypeScript, the frontend uses the stellar-sdk contract `Client` with
 Freighter signing — see
 [lib/contracts.ts](https://github.com/tetedu/tuitio-frontend/blob/main/lib/contracts.ts).
+The [integration guide](integration-guide.md) has complete JavaScript and Go
+walkthroughs: create and fund, attest, sweep, plus simulation and error
+handling.
 
 ## Contract specs for client codegen
 

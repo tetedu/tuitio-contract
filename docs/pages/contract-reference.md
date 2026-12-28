@@ -7,6 +7,9 @@
 Both contracts are deployed on Stellar testnet. Errors are `contracterror`
 enums; values below are the on-chain codes.
 
+For calling these entrypoints from JavaScript or Go, see the
+[integration guide](integration-guide.md).
+
 ## institution-registry
 
 Errors: `AlreadyInitialized=1, NotInitialized=2, NotAdmin=3,
@@ -24,13 +27,29 @@ fails with `InstitutionExists`, so a `Verified` or `Suspended` record cannot be
 reset to `Pending`. **Auth:** `caller`. Emits `institution_registered`.
 
 ### `verify(institution: Address) -> Result<(), Error>`
-Promote a `Pending` or `Suspended` institution to `Verified`. **Auth:** registry
-admin. Emits `institution_verified`.
+Promote a `Pending` or `Suspended` institution to `Verified`. A `Deactivated`
+institution is refused with `InvalidStatus`, so the admin cannot bypass its
+cooldown. **Auth:** registry admin. Emits `institution_verified`.
 
 ### `suspend(institution: Address) -> Result<(), Error>`
 Move a `Verified` institution to `Suspended`. Existing grants are untouched;
 new grants naming the institution are rejected. **Auth:** registry admin.
 Emits `institution_suspended`.
+
+### `deactivate(institution: Address) -> Result<u64, Error>`
+The institution withdraws its own registration. Allowed from `Pending` or
+`Verified`. Refused with `InvalidStatus` from `Suspended`, so a suspension cannot
+be shed by re-registering, and from `Deactivated`, so a running cooldown cannot
+be restarted. Like suspension, it makes `is_verified` false and `payout_of`
+trap. The re-registration time is fixed at this point as `now + cooldown()`,
+and is returned. **Auth:** the institution's own admin address. Emits
+`institution_deactivated`.
+
+### `set_cooldown(seconds: u64) -> Result<(), Error>`
+Set the cooldown applied to *future* deactivations. Must be between 1 and
+31,536,000 (365 days), `InvalidCooldown` otherwise. Defaults to 2,592,000
+(30 days) until set. Cooldowns already running keep their end time.
+**Auth:** registry admin. Emits `cooldown_updated`.
 
 ### `update_payout(institution: Address, new_payout: Address) -> Result<(), Error>`
 Rotate the address that receives tuition. **Auth:** the institution's
@@ -111,6 +130,11 @@ caller's decision.
 ### `count() -> u32` · `admin() -> Result<Address, Error>` · `pending_admin() -> Option<Address>`
 Reads. `pending_admin` is `None` when no handover is in flight.
 
+### `cooldown() -> u64` · `reregister_after(institution: Address) -> Option<u64>`
+Reads. The configured cooldown in seconds, and the earliest timestamp at which
+a deactivated institution may register again (`None` when it is not
+deactivated).
+
 ## tuition-escrow
 
 Errors: `AlreadyInitialized=1, NotInitialized=2, GrantNotFound=3,
@@ -174,8 +198,11 @@ registry (see `operator_of`). Emits `term_attested`.
 
 ### `release_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Pays an attested term to the institution's registered payout address, once
-the dispute window has elapsed. Traps if the institution has been suspended
-since attestation. **Auth:** none — permissionless. Emits `term_released`.
+the dispute window has elapsed. For a scheduled grant, it pays the grant's next
+term once its unlock time has arrived: `TermLocked` before then,
+`OutOfOrderTerm` for any other index. Traps if the institution has been
+suspended or deactivated. **Auth:** none — permissionless. Emits
+`term_released`.
 
 ### `sweep(grant_ids: Vec<u64>) -> Result<u32, Error>`
 Settles every grant in the batch whose current term is attested and past its
@@ -213,7 +240,8 @@ grant's sponsor. Emits `grant_cancelled` and `grant_lifecycle_complete`.
 Permissionlessly removes the persistent grant records for completed or
 cancelled grants, returning the number removed. Active grants and unknown ids
 are skipped. Accepts at most 20 ids per call; larger batches return
-`BatchTooLarge`. Per-term records expire through their existing storage TTL.
+`BatchTooLarge`. Per-term records and release schedules expire through their
+existing storage TTL.
 Pruned grant and term views are no longer available, so indexers should retain
 the emitted event history. Pruning also removes the grant id from its
 beneficiary's grant index. Emits `grant_pruned` once per removed grant.
@@ -330,8 +358,9 @@ Read-only entrypoints require no signer.
 
 ## Events
 
-Every state change emits a typed event (`registry_initialized`, `escrow_initialized`, `institution_registered`,
-`grant_created`, `term_attested`, `term_released`, `term_disputed`,
+Every state change emits a typed event (`registry_initialized`,
+`escrow_initialized`, `institution_registered`, `grant_created`,
+`grant_scheduled`, `term_attested`, `term_released`, `term_disputed`,
 `dispute_resolved`, `term_refunded`, `grant_cancelled`, `grant_completed`,
 `grant_pruned`,
 `institution_verified`, `institution_suspended`, `payout_updated`,

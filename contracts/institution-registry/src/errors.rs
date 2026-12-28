@@ -26,4 +26,9 @@ pub enum RegistryError {
     NoPendingUpgrade = 10,
     /// The pending upgrade's timelock has not yet elapsed.
     UpgradeTimelockActive = 11,
+    /// A deactivated institution tried to register again before its cooldown
+    /// had elapsed.
+    CooldownActive = 12,
+    /// `set_cooldown` was given 0 or a value above `MAX_COOLDOWN`.
+    InvalidCooldown = 13,
 }

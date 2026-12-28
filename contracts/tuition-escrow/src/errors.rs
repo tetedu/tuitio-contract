@@ -44,6 +44,14 @@ pub enum EscrowError {
     NoAttester = 19,
     /// An evidence hash was empty or exceeded `MAX_EVIDENCE_HASH_LEN`.
     InvalidEvidenceHash = 26,
+    /// A term operation that needs attestation was called on a scheduled
+    /// grant, whose terms unlock by the clock instead.
+    ScheduledGrant = 27,
+    /// A grant schedule was empty, not strictly ascending, or shorter than its
+    /// term count.
+    InvalidSchedule = 28,
+    /// A scheduled term was released before its unlock timestamp.
+    TermLocked = 29,
     /// No template exists under the supplied id.
     TemplateNotFound = 20,
     /// The configured maximum batch size was zero or above the allowed ceiling.

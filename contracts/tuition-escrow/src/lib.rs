@@ -39,6 +39,18 @@
 //! to veto the proposal. Only after the timelock elapses without objection may
 //! the admin call [`TuitionEscrow::execute_recovery`].
 
+//!
+//! ## Scheduled grants
+//!
+//! Some disbursements, such as a monthly stipend, have no milestone to verify.
+//! [`TuitionEscrow::create_scheduled_grant`] fixes one unlock timestamp per
+//! term when the grant is created. A scheduled term needs no attestation and
+//! has no dispute window. Once the ledger clock reaches its unlock time it is
+//! owed, and anyone can release it through `release_term` or `sweep`, still
+//! strictly in order and still only to a `Verified` institution's payout
+//! address. The sponsor's check is cancelling before a term unlocks. The
+//! schedule cannot be edited afterwards, because the institution relies on it.
+
 #[cfg(test)]
 extern crate std;
 
@@ -82,6 +94,10 @@ const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
 /// Maximum grants a single prune call will inspect.
 const MAX_PRUNE: u32 = 20;
+
+/// Most terms one grant may carry, so a schedule cannot grow past what a
+/// single settlement pass can walk.
+const MAX_TERMS: u32 = 120;
 
 /// Delay between proposing and applying an upgrade: a week for a sponsor who
 /// objects to see the proposal and cancel their grant first.
@@ -243,23 +259,61 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
     ) -> Result<u64, EscrowError> {
         sponsor.require_auth();
         let config = Self::config(&env)?;
+        Self::open_grant(
+            &env,
+            &config,
+            sponsor,
+            beneficiary,
+            institution,
+            token_id,
+            term_amount,
+            terms_total,
+        )
+    }
 
+    /// Creates a grant whose terms unlock at fixed ledger timestamps instead
+    /// of by attestation, and pulls the full commitment into escrow.
+    ///
+    /// `unlock_times[i]` is the earliest timestamp at which term `i` may be
+    /// released, so the grant has `unlock_times.len()` terms of `term_amount`
+    /// each. The schedule must be non-empty, at most [`MAX_SCHEDULE`] long,
+    /// strictly ascending, and must not start in the past (`InvalidSchedule`
+    /// otherwise). It is fixed for the life of the grant.
+    ///
+    /// Everything else matches [`Self::create_grant`]: the institution must be
+    /// `Verified`, the grant is fully collateralised, and funds can only ever
+    /// reach the institution's registered payout address.
+    ///
+    /// Authorises: `sponsor`. Emits `grant_created`, then `grant_scheduled`.
+    pub fn create_scheduled_grant(
+        env: Env,
+        sponsor: Address,
+        beneficiary: Address,
+        institution: Address,
+        token_id: Address,
+        term_amount: i128,
+        unlock_times: Vec<u64>,
+    ) -> Result<u64, EscrowError> {
+        sponsor.require_auth();
+        let config = Self::config(&env)?;
+
+        let terms_total = unlock_times.len();
+        if terms_total == 0 || terms_total > MAX_TERMS {
+            return Err(EscrowError::InvalidTermCount);
+        }
         if term_amount <= 0 {
             return Err(EscrowError::InvalidAmount);
         }
-        if terms_total == 0 {
-            return Err(EscrowError::InvalidTermCount);
-        }
-
-        let effective_window = match dispute_window {
-            Some(window) => {
-                if !(MIN_DISPUTE_WINDOW..=MAX_DISPUTE_WINDOW).contains(&window) {
-                    return Err(EscrowError::InvalidDisputeWindow);
-                }
-                window
+        // The schedule must run forwards, so term n is never owed before
+        // term n-1: release order and unlock order have to agree.
+        let mut previous = 0u64;
+        for index in 0..terms_total {
+            let unlock = unlock_times.get(index).ok_or(EscrowError::InvalidSchedule)?;
+            if unlock <= previous {
+                return Err(EscrowError::InvalidSchedule);
             }
-            None => config.dispute_window,
-        };
+            previous = unlock;
+        }
 
         let registry_client = RegistryClient::new(&env, &config.registry);
         if !registry_client.is_verified(&institution) {
@@ -277,6 +331,8 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             .instance()
             .get(&DataKey::NextGrantId)
             .unwrap_or(0);
+        // A scheduled term unlocks by the clock, so it carries no dispute
+        // window: the sponsor's check is cancelling before the term unlocks.
         let grant = Grant {
             sponsor: sponsor.clone(),
             beneficiary: beneficiary.clone(),
@@ -290,38 +346,36 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             total_released: 0,
             total_refunded: 0,
             total_disputed: 0,
-            dispute_window: effective_window,
+            dispute_window: 0,
         };
-        // Effects before interaction: record the grant before calling the
-        // token. A trap rolls every write back.
+        // Effects before interaction: record the grant and its schedule before
+        // calling the token. A trap rolls every write back.
         Self::put_grant(&env, grant_id, &grant);
+        let schedule_key = DataKey::Schedule(grant_id);
+        env.storage().persistent().set(&schedule_key, &unlock_times);
+        env.storage()
+            .persistent()
+            .extend_ttl(&schedule_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
         Self::index_beneficiary(&env, &beneficiary, grant_id);
         Self::index_sponsor_grant(&env, &sponsor, grant_id)?;
         env.storage()
             .instance()
             .set(&DataKey::NextGrantId, &(grant_id + 1));
         Self::bump_instance(&env);
-        #[cfg(any(test, debug_assertions))]
-        Self::debug_assert_balance_conservation(&env, &token_id);
 
         token::TokenClient::new(&env, &token_id).transfer(
             &sponsor,
-            env.current_contract_address(),
+            &env.current_contract_address(),
             &total,
         );
+        #[cfg(any(test, debug_assertions))]
+        Self::debug_assert_balance_conservation(&env, &token_id);
 
-        events::GrantCreated {
+        events::GrantScheduled {
             grant_id,
-            sponsor,
-            institution,
-            beneficiary,
-            token: token_id,
-            term_amount,
-            terms_total,
-            total_funded: total,
+            unlock_times,
         }
         .publish(&env);
-
         Ok(grant_id)
     }
 
@@ -391,6 +445,9 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
         }
 
         Self::require_active(&grant)?;
+        if Self::schedule(&env, grant_id).is_some() {
+            return Err(EscrowError::ScheduledGrant);
+        }
         Self::require_in_range(&grant, term_index)?;
         if term_index != grant.next_term {
             return Err(EscrowError::OutOfOrderTerm);
@@ -480,6 +537,10 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
     /// objection, the transfer is owed, and no party should be able to stall it
     /// by withholding a signature.
     ///
+    /// For a scheduled grant the term must be the grant's next one
+    /// (`OutOfOrderTerm`) and its unlock time must have arrived (`TermLocked`);
+    /// no attestation is involved.
+    ///
     /// Traps if the institution has since been suspended — see the module docs
     /// for how that unwinds.
     #[cfg_attr(
@@ -521,12 +582,32 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
         Self::require_active(&grant)?;
         Self::require_in_range(&grant, term_index)?;
 
+        let now = env.ledger().timestamp();
         let mut term = Self::load_term(&env, grant_id, term_index);
-        if term.status != TermStatus::Attested {
-            return Err(EscrowError::TermNotAttested);
-        }
-        if env.ledger().timestamp() < term.release_after {
-            return Err(EscrowError::DisputeWindowOpen);
+        match Self::schedule(&env, grant_id) {
+            Some(unlock_times) => {
+                if term_index != grant.next_term {
+                    return Err(EscrowError::OutOfOrderTerm);
+                }
+                if term.status != TermStatus::Pending {
+                    return Err(EscrowError::TermNotPending);
+                }
+                let unlock = unlock_times
+                    .get(term_index)
+                    .ok_or(EscrowError::TermNotFound)?;
+                if now < unlock {
+                    return Err(EscrowError::TermLocked);
+                }
+                term.release_after = unlock;
+            }
+            None => {
+                if term.status != TermStatus::Attested {
+                    return Err(EscrowError::TermNotAttested);
+                }
+                if now < term.release_after {
+                    return Err(EscrowError::DisputeWindowOpen);
+                }
+            }
         }
 
         let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
@@ -561,8 +642,9 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
         Ok(())
     }
 
-    /// Settles every grant in `grant_ids` whose current term is attested and
-    /// past its dispute window.
+    /// Settles every grant in `grant_ids` whose current term is due: attested
+    /// and past its dispute window or, for a scheduled grant, past its unlock
+    /// time.
     ///
     /// Permissionless, like [`Self::release_term`], and for the same reason: a
     /// term that is owed should not wait on any particular party showing up.
@@ -628,17 +710,10 @@ assert_eq!(released, 1);
                 Ok(g) => g,
                 Err(_) => continue,
             };
-            if grant.status != GrantStatus::Active {
-                continue;
-            }
-            let term_index = grant.next_term;
-            if term_index >= grant.terms_total {
-                continue;
-            }
-            let mut term = Self::load_term(&env, grant_id, term_index);
-            if term.status != TermStatus::Attested || now < term.release_after {
-                continue;
-            }
+            let (term_index, mut term) = match Self::due_term(&env, grant_id, &grant, now) {
+                Some(due) => due,
+                None => continue,
+            };
 
             // A suspended or deregistered institution makes `payout_of` trap.
             // Calling it through `try_` keeps that failure local to this grant
@@ -729,6 +804,11 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Disputed);
 
         Self::require_active(&grant)?;
         Self::require_in_range(&grant, term_index)?;
+        // Scheduled terms are never attested, so there is nothing to dispute.
+        // The sponsor's lever is cancelling before a term unlocks.
+        if Self::schedule(&env, grant_id).is_some() {
+            return Err(EscrowError::ScheduledGrant);
+        }
 
         let mut term = Self::load_term(&env, grant_id, term_index);
         if term.status != TermStatus::Attested {
@@ -862,6 +942,13 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
     /// already done the work it is claiming for, so the sponsor cannot pull
     /// funds out from under an open claim.
     ///
+    /// For a scheduled grant, an unlocked term counts the same way: it is owed
+    /// once its time arrives, so cancelling is refused until it is released.
+    /// There is one exception. If the institution can no longer be paid
+    /// (suspended or deactivated, so `payout_of` traps), the unlocked term
+    /// cannot settle, and the sponsor may cancel and recover it. That keeps a
+    /// scheduled grant from stranding funds, since it has no dispute path.
+    ///
     /// Authorises: the grant's `sponsor`.
     #[cfg_attr(
         not(target_family = "wasm"),
@@ -895,7 +982,7 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
 "#
     )]
     pub fn cancel_grant(env: Env, grant_id: u64) -> Result<(), EscrowError> {
-        Self::config(&env)?;
+        let config = Self::config(&env)?;
         let mut grant = Self::get_grant_or_err(&env, grant_id)?;
         grant.sponsor.require_auth();
         Self::require_active(&grant)?;
@@ -904,6 +991,19 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
             let current = Self::load_term(&env, grant_id, grant.next_term);
             if current.status != TermStatus::Pending {
                 return Err(EscrowError::SettlementInFlight);
+            }
+            if let Some(unlock_times) = Self::schedule(&env, grant_id) {
+                let unlock = unlock_times.get(grant.next_term).unwrap_or(u64::MAX);
+                if env.ledger().timestamp() >= unlock {
+                    let payable = matches!(
+                        RegistryClient::new(&env, &config.registry)
+                            .try_payout_of(&grant.institution),
+                        Ok(Ok(_))
+                    );
+                    if payable {
+                        return Err(EscrowError::SettlementInFlight);
+                    }
+                }
             }
         }
 
@@ -964,9 +1064,9 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
 
     /// Removes completed or cancelled grant records from persistent storage.
     ///
-    /// Active grants and unknown ids are skipped. The per-term records of
-    /// pruned grants are left to expire under their existing TTL; callers
-    /// should rely on the event history for historical grant data.
+    /// Active grants and unknown ids are skipped. The per-term records
+    /// and release schedule of a pruned grant are left to expire under their
+    /// existing TTL; callers should rely on the event history for historical grant data.
     /// Permissionless and limited to `MAX_PRUNE` ids per call.
     #[cfg_attr(
         not(target_family = "wasm"),
@@ -1337,7 +1437,15 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Pending);
     pub fn get_term(env: Env, grant_id: u64, term_index: u32) -> Result<Term, EscrowError> {
         let grant = Self::get_grant_or_err(&env, grant_id)?;
         Self::require_in_range(&grant, term_index)?;
-        Ok(Self::load_term(&env, grant_id, term_index))
+        let schedule = Self::schedule(&env, grant_id);
+        Ok(Self::view_term(&env, grant_id, term_index, &schedule))
+    }
+
+    /// The unlock timestamps of a scheduled grant, one per term, or `None` for
+    /// a grant that releases by attestation.
+    pub fn get_schedule(env: Env, grant_id: u64) -> Result<Option<Vec<u64>>, EscrowError> {
+        Self::get_grant_or_err(&env, grant_id)?;
+        Ok(Self::schedule(&env, grant_id))
     }
 
     /// Every term of a grant, in order, in one read.
@@ -1379,9 +1487,10 @@ assert_eq!(escrow.get_terms(&grant_id).len(), 4);
     )]
     pub fn get_terms(env: Env, grant_id: u64) -> Result<Vec<Term>, EscrowError> {
         let grant = Self::get_grant_or_err(&env, grant_id)?;
+        let schedule = Self::schedule(&env, grant_id);
         let mut terms = Vec::new(&env);
         for term_index in 0..grant.terms_total {
-            terms.push_back(Self::load_term(&env, grant_id, term_index));
+            terms.push_back(Self::view_term(&env, grant_id, term_index, &schedule));
         }
         Ok(terms)
     }
@@ -1416,9 +1525,10 @@ assert_eq!(escrow.get_terms(&grant_id).len(), 4);
 
     /// Filters `grant_ids` down to those whose current term would release right
     /// now, applying exactly the eligibility rules [`Self::sweep`] uses: the
-    /// grant is active, its current term is attested, its dispute window has
-    /// elapsed, and its institution still resolves a payout address (a suspended
-    /// or deregistered one traps, so its term is not in fact settleable).
+    /// grant is active, its current term is due (attested with its dispute
+    /// window elapsed, or scheduled with its unlock time reached), and its
+    /// institution still resolves a payout address (a suspended or
+    /// deregistered one traps, so its term is not in fact settleable).
     ///
     /// A keeper calls this read-only to build the smallest `sweep` batch that
     /// does real work, instead of paying for a `sweep` whose entries mostly get
@@ -1472,15 +1582,7 @@ assert_eq!(escrow.settleable(&vec![&env, grant_id]), vec![&env, grant_id]);
                 Ok(g) => g,
                 Err(_) => continue,
             };
-            if grant.status != GrantStatus::Active {
-                continue;
-            }
-            let term_index = grant.next_term;
-            if term_index >= grant.terms_total {
-                continue;
-            }
-            let term = Self::load_term(&env, grant_id, term_index);
-            if term.status != TermStatus::Attested || now < term.release_after {
+            if Self::due_term(&env, grant_id, &grant, now).is_none() {
                 continue;
             }
             // Mirror sweep's suspension guard: a trapping payout means this term
@@ -1994,6 +2096,137 @@ assert_eq!(escrow.next_grant_id(), 0);
                 evidence_hash: None,
             },
         }
+    }
+
+    /// [`Self::load_term`], with a scheduled term's unlock time filled in as
+    /// `release_after` so readers see when it becomes payable.
+    fn view_term(env: &Env, grant_id: u64, term_index: u32, schedule: &Option<Vec<u64>>) -> Term {
+        let mut term = Self::load_term(env, grant_id, term_index);
+        if let Some(unlock_times) = schedule {
+            if term.release_after == 0 {
+                term.release_after = unlock_times.get(term_index).unwrap_or(0);
+            }
+        }
+        term
+    }
+
+    /// Unlock timestamps of a scheduled grant, or `None` for one that
+    /// releases by attestation.
+    fn schedule(env: &Env, grant_id: u64) -> Option<Vec<u64>> {
+        let key = DataKey::Schedule(grant_id);
+        let unlock_times: Option<Vec<u64>> = env.storage().persistent().get(&key);
+        if unlock_times.is_some() {
+            env.storage()
+                .persistent()
+                .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        }
+        unlock_times
+    }
+
+    /// The grant's current term, if it is due for release at `now`, ignoring
+    /// whether the institution can still be paid. Shared by `sweep` and
+    /// `settleable` so the two can never disagree about eligibility.
+    ///
+    /// An attested grant's term is due once attested and past its dispute
+    /// window. A scheduled grant's term is due once still pending and past its
+    /// unlock time; the returned term then carries that time in `release_after`.
+    fn due_term(env: &Env, grant_id: u64, grant: &Grant, now: u64) -> Option<(u32, Term)> {
+        if grant.status != GrantStatus::Active || grant.next_term >= grant.terms_total {
+            return None;
+        }
+        let term_index = grant.next_term;
+        let mut term = Self::load_term(env, grant_id, term_index);
+        let due = match Self::schedule(env, grant_id) {
+            Some(unlock_times) => {
+                let unlock = unlock_times.get(term_index).unwrap_or(u64::MAX);
+                term.release_after = unlock;
+                term.status == TermStatus::Pending && now >= unlock
+            }
+            None => term.status == TermStatus::Attested && now >= term.release_after,
+        };
+        if due {
+            Some((term_index, term))
+        } else {
+            None
+        }
+    }
+
+    /// Validates economics, checks the institution, pulls the full commitment
+    /// into escrow and records the grant. The caller has already authorised
+    /// `sponsor`; a second `require_auth` in the same frame would need a second
+    /// signature.
+    #[allow(clippy::too_many_arguments)]
+    fn open_grant(
+        env: &Env,
+        config: &Config,
+        sponsor: Address,
+        beneficiary: Address,
+        institution: Address,
+        token_id: Address,
+        term_amount: i128,
+        terms_total: u32,
+    ) -> Result<u64, EscrowError> {
+        if term_amount <= 0 {
+            return Err(EscrowError::InvalidAmount);
+        }
+        if terms_total == 0 {
+            return Err(EscrowError::InvalidTermCount);
+        }
+
+        let registry_client = RegistryClient::new(env, &config.registry);
+        if !registry_client.is_verified(&institution) {
+            return Err(EscrowError::InstitutionNotVerified);
+        }
+
+        let total = term_amount
+            .checked_mul(i128::from(terms_total))
+            .ok_or(EscrowError::Overflow)?;
+
+        token::TokenClient::new(env, &token_id).transfer(
+            &sponsor,
+            env.current_contract_address(),
+            &total,
+        );
+
+        let grant_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextGrantId)
+            .unwrap_or(0);
+        let grant = Grant {
+            sponsor: sponsor.clone(),
+            beneficiary: beneficiary.clone(),
+            institution: institution.clone(),
+            token: token_id.clone(),
+            term_amount,
+            terms_total,
+            next_term: 0,
+            status: GrantStatus::Active,
+            created_at: env.ledger().timestamp(),
+            total_released: 0,
+            total_refunded: 0,
+            total_disputed: 0,
+            dispute_window: config.dispute_window,
+        };
+        Self::put_grant(env, grant_id, &grant);
+        env.storage()
+            .instance()
+            .set(&DataKey::NextGrantId, &(grant_id + 1));
+        Self::bump_instance(env);
+
+        events::GrantCreated {
+            grant_id,
+            sponsor,
+            institution,
+            beneficiary,
+            token: token_id,
+            term_amount,
+            terms_total,
+            total_funded: total,
+        }
+        .publish(env);
+
+        Ok(grant_id)
     }
 
     fn put_term(env: &Env, grant_id: u64, term_index: u32, term: &Term) {

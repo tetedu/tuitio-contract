@@ -4,7 +4,7 @@
 //! downstream consumers and requires an indexer migration.
 
 use crate::types::GrantStatus;
-use soroban_sdk::{contractevent, Address, BytesN, String};
+use soroban_sdk::{contractevent, Address, BytesN, String, Vec};
 
 /// A sponsor created and fully funded a grant.
 #[contractevent]
@@ -21,6 +21,18 @@ pub struct GrantCreated {
     pub term_amount: i128,
     pub terms_total: u32,
     pub total_funded: i128,
+}
+
+/// The grant just created releases on a timetable rather than by
+/// attestation. Published right after `GrantCreated` in the same transaction,
+/// so `GrantCreated` stays unchanged for consumers that do not need schedules.
+/// `unlock_times[i]` is the ledger timestamp from which term `i` may release.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GrantScheduled {
+    #[topic]
+    pub grant_id: u64,
+    pub unlock_times: Vec<u64>,
 }
 
 /// An institution attested that a term was completed. Starts the dispute window.

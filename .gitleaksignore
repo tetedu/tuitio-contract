@@ -1,0 +1,3 @@
+# False positive: the public testnet contract address of native XLM, in an example
+# API response (also in deployments/testnet.json). Not a credential.
+83b962ff000e68eecde07a556e85a2d9a5598c4e:docs/pages/developer-guide.md:generic-api-key:79

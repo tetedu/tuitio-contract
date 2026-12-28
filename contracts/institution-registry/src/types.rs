@@ -5,12 +5,18 @@ use soroban_sdk::{contracttype, Address, BytesN, String};
 /// `Pending` institutions cannot receive tuition disbursements. Only the
 /// registry admin can move an institution to `Verified`, and only a
 /// `Verified` institution passes `is_verified`.
+///
+/// `Deactivated` is the institution's own choice, not the admin's. For payment
+/// purposes it acts like `Suspended`, but only the institution can enter it,
+/// the admin cannot lift it, and the address can only come back by
+/// registering again after its cooldown has run out.
 #[contracttype]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum InstitutionStatus {
     Pending = 0,
     Verified = 1,
     Suspended = 2,
+    Deactivated = 3,
 }
 
 /// A school, university, or training provider eligible to receive tuition.
@@ -56,6 +62,10 @@ pub enum DataKey {
     Institution(Address),
     /// Monotonic count of registered institutions.
     Count,
+    /// Cooldown, in seconds, applied to a deactivation.
+    Cooldown,
+    /// Timestamp from which a deactivated institution may register again.
+    ReregisterAfter(Address),
     /// Current number of institutions in `Verified` status.
     VerifiedCount,
     /// Institution address by registration position, so the registry can be
