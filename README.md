@@ -69,6 +69,12 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
   reported history: timeliness of attestations, dispute rate, and completed
   grants, scored 0–1000 by `reputation()` on the registry. The registry trusts
   one escrow address, set by its admin, so no caller can submit a score.
+  before paying for a `sweep`. Each batch entrypoint accepts at most the
+  configured `max_batch_size` entries (20 by default, and the hard ceiling);
+  the admin can lower it with `set_max_batch_size`.
+- **Renewals clone a grant.** `clone_grant` opens a new grant with the same
+  term amount, term count, token and beneficiary as an existing one, funded
+  fresh from the new sponsor. Only the sponsor and institution change.
 - **Cancellation** refunds every unsettled term, and is refused while a term
   is attested or disputed — the sponsor cannot pull funds out from under an
   open claim.

@@ -508,3 +508,10 @@ pub struct AmendmentSuperseded {
     pub superseded_by: u64,
     pub superseded_at: u64,
 }
+/// The admin changed the largest batch a batch entrypoint will accept.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BatchSizeUpdated {
+    pub max_batch_size: u32,
+    pub updated_at: u64,
+}

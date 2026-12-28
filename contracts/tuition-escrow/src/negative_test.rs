@@ -712,10 +712,101 @@ fn cancelled_grant_rejects_every_state_transition() {
 fn batch_entry_points_reject_oversized_requests() {
     let f = setup();
     let mut ids = Vec::new(&f.env);
-    for i in 0..=MAX_SWEEP as u64 {
+    for i in 0..=MAX_BATCH_SIZE as u64 {
         ids.push_back(i);
     }
 
     assert_escrow_error!(f.escrow.try_sweep(&ids), EscrowError::BatchTooLarge);
     assert_escrow_error!(f.escrow.try_settleable(&ids), EscrowError::BatchTooLarge);
+}
+
+// ----- input sanitization ---------------------------------------------------
+
+#[test]
+fn create_grant_rejects_more_terms_than_the_cap() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &(MAX_TERMS + 1),
+        ),
+        EscrowError::TooManyTerms
+    );
+}
+
+#[test]
+fn create_grant_rejects_the_registry_as_the_token() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.registry.address,
+            &TERM_AMOUNT,
+            &TERMS,
+        ),
+        EscrowError::InvalidToken
+    );
+}
+
+#[test]
+fn create_grant_rejects_the_escrow_itself_as_the_institution() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.escrow.address,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &TERMS,
+        ),
+        EscrowError::InvalidAddress
+    );
+}
+
+#[test]
+fn set_max_batch_size_rejects_zero() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_set_max_batch_size(&0),
+        EscrowError::InvalidBatchSize
+    );
+}
+
+#[test]
+fn set_max_batch_size_rejects_values_above_the_ceiling() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_set_max_batch_size(&(MAX_BATCH_SIZE + 1)),
+        EscrowError::BatchTooLarge
+    );
+}
+
+// ----- clone grant ----------------------------------------------------------
+
+#[test]
+fn clone_grant_rejects_an_unknown_source() {
+    let f = setup();
+    assert_escrow_error!(
+        f.escrow.try_clone_grant(&999, &f.sponsor, &f.institution,),
+        EscrowError::GrantNotFound
+    );
+}
+
+#[test]
+fn clone_grant_rejects_an_unverified_institution() {
+    let f = setup();
+    let source_id = f.create();
+    let unverified = Address::generate(&f.env);
+    assert_escrow_error!(
+        f.escrow
+            .try_clone_grant(&source_id, &f.sponsor, &unverified,),
+        EscrowError::InstitutionNotVerified
+    );
 }

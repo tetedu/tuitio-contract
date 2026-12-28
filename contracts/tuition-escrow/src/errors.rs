@@ -155,4 +155,8 @@ pub enum EscrowError {
     InvalidDependency = 72,
     /// A token callback re-entered a transfer entrypoint.
     Reentrancy = 73,
+    /// `terms_total` exceeded `MAX_TERMS`.
+    TooManyTerms = 74,
+    /// An address argument is unusable, such as the escrow contract itself.
+    InvalidAddress = 75,
 }

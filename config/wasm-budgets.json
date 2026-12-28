@@ -25,6 +25,15 @@
       "budget_bytes": 57344,
       "baseline_bytes": 51192,
       "notes": "56 KiB. Measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 12% headroom. Term dependencies, archival and the sponsor portfolio add four entry points (create_dependent_grant, archive, get_archived_grant, get_sponsor_portfolio) plus bookkeeping on every grant mutation, on top of the per-sponsor grant index, multi-token grants, partial release and templates."
+      "budget_bytes": 17408,
+      "baseline_bytes": 15963,
+      "notes": "17 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0 after the suspension appeal window landed; roughly 9% headroom."
+    },
+    "tuition_escrow": {
+      "artifact": "tuition_escrow.wasm",
+      "budget_bytes": 34816,
+      "baseline_bytes": 32695,
+      "notes": "34 KiB. Baseline measured with Rust 1.96.0 and Stellar CLI 27.0.0 after grant cloning, configurable batch limits and the lazy total views landed; roughly 6% headroom."
     }
   }
 }
