@@ -20,6 +20,7 @@ fn deployed_escrow(env: &Env) -> (TuitionEscrowClient<'static>, Address) {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(env, &escrow_id);
     escrow.initialize(&Address::generate(env), &registry_id, &WINDOW);
+    registry.set_escrow(&escrow_id);
     (escrow, registry_id)
 }
 

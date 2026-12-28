@@ -5221,6 +5221,14 @@ assert_eq!(escrow.next_grant_id(), 0);
             return Err(EscrowError::InvalidToken);
         }
         if !Self::is_token_allowed(env.clone(), token_id.clone()) {
+            // A token the admin never allowed and an address that is not a
+            // token at all are different mistakes, and the sponsor can only fix
+            // the second one. Prove the address answers the token interface
+            // before blaming the allowlist, so a typo or a plain account
+            // address reports `InvalidToken` rather than looking like a policy
+            // decision the admin could reverse. Nothing has moved at this point
+            // and the call is a read, so the worst case is a wasted query.
+            Self::validate_token(env, &token_id)?;
             return Err(EscrowError::TokenNotAllowed);
         }
         if term_amount <= 0 {

@@ -2298,6 +2298,7 @@ fn release_commits_state_before_calling_the_token() {
     let f = setup();
     let token_id = f.env.register(ReentrantToken, ());
     let token = ReentrantTokenClient::new(&f.env, &token_id);
+    f.escrow.allow_token(&token_id);
     let grant_id = f.escrow.create_grant(
         &f.sponsor,
         &f.beneficiary,
@@ -3302,80 +3303,28 @@ fn removing_a_token_blocks_new_grants_but_not_existing_ones() {
     assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
 }
 
+/// `allow_token` is admin-only: with no signatures mocked the host rejects the
+/// call before it can widen the allowlist.
 #[test]
 #[should_panic]
 fn allow_token_requires_the_admin_signature() {
     let f = setup();
-    let payout_before = f.token.balance(&f.school_payout);
-    let grant_id = f.escrow.create_grant(
-        &f.sponsor,
-        &f.beneficiary,
-        &f.institution,
-        &f.token.address,
-        &TERM_AMOUNT,
-        &1,
-        &None,
-    );
-
-    assert_eq!(f.escrow.locked_amount(&grant_id), TERM_AMOUNT);
-    assert_eq!(f.escrow.get_grant(&grant_id).terms_total, 1);
-
-    f.escrow.attest_term(&grant_id, &0, &None);
-    f.advance(WINDOW);
-    f.escrow.release_term(&grant_id, &0);
-
-    let grant = f.escrow.get_grant(&grant_id);
-    assert_eq!(grant.status, GrantStatus::Completed);
-    assert_eq!(grant.next_term, 1);
-    assert_eq!(
-        f.token.balance(&f.school_payout),
-        payout_before + TERM_AMOUNT
-    );
-    assert_eq!(f.token.balance(&f.escrow.address), 0);
-    assert_eq!(f.escrow.locked_amount(&grant_id), 0);
     let new_token = Address::generate(&f.env);
+
     f.env.set_auths(&[]);
     f.escrow.allow_token(&new_token);
 }
 
+/// `remove_token` is admin-only too, so a caller who is not the admin cannot
+/// narrow the allowlist and block the sponsors who rely on a token.
 #[test]
 #[should_panic]
 fn remove_token_requires_the_admin_signature() {
     let f = setup();
-    let amount = 1i128;
-    let terms = 3u32;
-    let payout_before = f.token.balance(&f.school_payout);
-    let grant_id = f.escrow.create_grant(
-        &f.sponsor,
-        &f.beneficiary,
-        &f.institution,
-        &f.token.address,
-        &amount,
-        &terms,
-        &None,
-    );
+    assert!(f.escrow.is_token_allowed(&f.token.address));
 
-    for term in 0..terms {
-        f.escrow.attest_term(&grant_id, &term, &None);
-        f.advance(WINDOW);
-        f.escrow.release_term(&grant_id, &term);
-        assert_eq!(
-            f.escrow.get_term(&grant_id, &term).status,
-            TermStatus::Released
-        );
-        assert_eq!(
-            f.token.balance(&f.school_payout),
-            payout_before + i128::from(term + 1)
-        );
-    }
-
-    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
-    assert_eq!(
-        f.token.balance(&f.school_payout),
-        payout_before + i128::from(terms)
-    );
-    assert_eq!(f.token.balance(&f.escrow.address), 0);
-    assert_eq!(f.escrow.locked_amount(&grant_id), 0);
+    f.env.set_auths(&[]);
+    f.escrow.remove_token(&f.token.address);
 }
 
 // ----- packed term states and reentrancy ------------------------------------
