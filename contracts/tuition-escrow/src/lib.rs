@@ -88,6 +88,7 @@ mod version_test;
 
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
+use types::TermRecord;
 pub use types::{
     Amendment, Analytics, ArchivedGrant, Config, DataKey, Dispute, DisputeTier, DisputeTierConfig,
     Grant, GrantRateLimitConfig, GrantSettings, GrantStatus, MultiSigConfig, MultiSigProposal,
@@ -125,6 +126,12 @@ const DEFAULT_GRANT_RATE_LIMIT_WINDOW_LEDGERS: u32 = DAY_IN_LEDGERS;
 /// Most terms one grant may carry, so a schedule cannot grow past what a
 /// single settlement pass can walk.
 const MAX_TERMS: u32 = 120;
+
+/// Bits used per term status in the packed term-state bitmap.
+const TERM_STATUS_BITS: u32 = 3;
+/// Three-bit term statuses packed into one `u32` bitmap word.
+const TERMS_PER_STATE_WORD: u32 = 32 / TERM_STATUS_BITS;
+const TERM_STATUS_MASK: u32 = 0b111;
 
 /// How soon after the previous term settled an attestation still counts as
 /// timely, for the registry's reputation score.
@@ -455,6 +462,7 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             .checked_mul(i128::from(terms_total))
             .ok_or(EscrowError::Overflow)?;
 
+        Self::enter_token_transfer(&env)?;
         let rate_limit = Self::grant_rate_limit_config(&env)?;
         let window_index = env.ledger().sequence() / rate_limit.window_ledgers;
         let rate_key = DataKey::SponsorGrantRateLimit(sponsor.clone());
@@ -732,11 +740,13 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
             .persistent()
             .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
 
+        Self::enter_token_transfer(&env)?;
         events::AttesterDelegated {
             institution,
             attester,
         }
         .publish(&env);
+        Self::exit_token_transfer(&env);
         Ok(())
     }
 
@@ -961,6 +971,7 @@ assert_eq!(released, 1);
         #[cfg(any(test, debug_assertions))]
         let mut settled_token: Option<Address> = None;
 
+        Self::enter_token_transfer(&env)?;
         for grant_id in grant_ids.iter() {
             let mut grant = match Self::get_grant_or_err(&env, grant_id) {
                 Ok(g) => g,
@@ -1034,6 +1045,7 @@ assert_eq!(released, 1);
             Self::debug_assert_balance_conservation(&env, &token);
         }
 
+        Self::exit_token_transfer(&env);
         Ok(released)
     }
 
@@ -1182,6 +1194,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
             return Err(EscrowError::TermNotDisputed);
         }
 
+        Self::enter_token_transfer(&env)?;
         // Read once: the outcome moves the same amount, in the term's own
         // token, whichever way it goes.
         let (token_id, amount) = Self::term_owed(&env, grant_id, term_index, &grant);
@@ -1224,6 +1237,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
             }
             .publish(&env);
         }
+        Self::exit_token_transfer(&env);
         Self::settle_dispute(&env, grant_id, term_index, release, None, None)
     }
 
@@ -1309,6 +1323,7 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
             .checked_sub(grant.next_term)
             .ok_or(EscrowError::Overflow)?;
 
+        Self::enter_token_transfer(&env)?;
         // Effects before interaction: close the grant before refunding, so a
         // reentrant cancel or sweep sees it as already cancelled.
         grant.status = GrantStatus::Cancelled;
@@ -1361,6 +1376,7 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
             total_disputed,
         }
         .publish(&env);
+        Self::exit_token_transfer(&env);
         Ok(())
     }
 
@@ -4758,11 +4774,81 @@ assert_eq!(escrow.next_grant_id(), 0);
     }
 
     fn put_term(env: &Env, grant_id: u64, term_index: u32, term: &Term) {
-        let key = DataKey::Term(grant_id, term_index);
-        env.storage().persistent().set(&key, term);
+        if term.status == TermStatus::Pending {
+            return;
+        }
+
+        let state_key = DataKey::TermStates(grant_id);
+        let mut states: Vec<u32> = env
+            .storage()
+            .persistent()
+            .get(&state_key)
+            .unwrap_or_else(|| Vec::new(env));
+        let word_index = term_index / TERMS_PER_STATE_WORD;
+        while states.len() <= word_index {
+            states.push_back(0);
+        }
+        let shift = (term_index % TERMS_PER_STATE_WORD) * TERM_STATUS_BITS;
+        let word = states.get(word_index).unwrap_or(0);
+        let updated =
+            (word & !(TERM_STATUS_MASK << shift)) | (Self::status_bits(term.status) << shift);
+        states.set(word_index, updated);
+        env.storage().persistent().set(&state_key, &states);
         env.storage()
             .persistent()
-            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+            .extend_ttl(&state_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+
+        let record_key = DataKey::TermRecords(grant_id);
+        let mut records: Vec<TermRecord> = env
+            .storage()
+            .persistent()
+            .get(&record_key)
+            .unwrap_or_else(|| Vec::new(env));
+        while records.len() <= term_index {
+            records.push_back(TermRecord {
+                attested_at: 0,
+                release_after: 0,
+                evidence_hash: None,
+            });
+        }
+        records.set(
+            term_index,
+            TermRecord {
+                attested_at: term.attested_at,
+                release_after: term.release_after,
+                evidence_hash: term.evidence_hash.clone(),
+            },
+        );
+        env.storage().persistent().set(&record_key, &records);
+        env.storage()
+            .persistent()
+            .extend_ttl(&record_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+    }
+
+    fn status_bits(status: TermStatus) -> u32 {
+        match status {
+            TermStatus::Pending => 0,
+            TermStatus::Attested => 1,
+            TermStatus::Disputed => 2,
+            TermStatus::Released => 3,
+            TermStatus::Refunded => 4,
+        }
+    }
+
+    fn enter_token_transfer(env: &Env) -> Result<(), EscrowError> {
+        // Temporary storage is visible across nested call frames; instance
+        // storage is cached per frame and may not be visible on re-entry.
+        let key = DataKey::ReentrancyGuard;
+        if env.storage().temporary().has(&key) {
+            return Err(EscrowError::Reentrancy);
+        }
+        env.storage().temporary().set(&key, &true);
+        Self::bump_instance(env);
+        Ok(())
+    }
+
+    fn exit_token_transfer(env: &Env) {
+        env.storage().temporary().remove(&DataKey::ReentrancyGuard);
     }
 
     fn index_beneficiary(env: &Env, beneficiary: &Address, grant_id: u64) {

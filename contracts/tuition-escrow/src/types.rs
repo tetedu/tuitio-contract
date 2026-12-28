@@ -389,6 +389,12 @@ pub enum DataKey {
     Grant(u64),
     /// Term record by (grant id, term index).
     Term(u64, u32),
+    /// Packed 3-bit [`TermStatus`] values for every term of a grant.
+    TermStates(u64),
+    /// Attested-term metadata for a grant, indexed by term index.
+    TermRecords(u64),
+    /// Set while a token-transfer entrypoint is executing.
+    ReentrancyGuard,
     /// Optional third-party attester nominated by an institution.
     Attester(Address),
     /// Per-term unlock timestamps of a scheduled grant.
@@ -475,6 +481,19 @@ pub enum SkipReason {
     InstitutionUnavailable,
     /// The current term has not been attested.
     NotAttested,
+}
+
+/// Metadata for a term that has left `Pending`.
+///
+/// Statuses live in the packed bitmap under [`DataKey::TermStates`]. This
+/// record holds only the timestamps and optional proof hash, so a grant needs
+/// one metadata entry instead of one full record per term.
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct TermRecord {
+    pub attested_at: u64,
+    pub release_after: u64,
+    pub evidence_hash: Option<String>,
 }
 
 /// Maximum accepted length for an evidence hash, in bytes.

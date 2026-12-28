@@ -153,4 +153,6 @@ pub enum EscrowError {
     GrantNotArchived = 71,
     /// A dependency must name an existing grant created earlier.
     InvalidDependency = 72,
+    /// A token callback re-entered a transfer entrypoint.
+    Reentrancy = 73,
 }
