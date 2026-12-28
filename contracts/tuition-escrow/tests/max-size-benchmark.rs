@@ -158,6 +158,10 @@ fn get_terms_at_high_end_grant_size_stays_within_mainnet_resource_limits() {
 fn sweep_at_max_batch_stays_within_mainnet_resource_limits() {
     let f = setup();
     let max_batch = f.escrow.get_max_batch_size() as usize;
+    // A full batch is more grants than the default rate limit allows one
+    // sponsor per window; the batch's resource cost is what this measures.
+    f.escrow
+        .set_grant_rate_limit(&(max_batch as u32 + 1), &17_280);
     let mut grant_ids: std::vec::Vec<u64> = std::vec::Vec::with_capacity(max_batch);
 
     for expected_id in 0..max_batch as u64 {

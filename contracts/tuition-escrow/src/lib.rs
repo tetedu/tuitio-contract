@@ -584,6 +584,12 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
         evidence_hash: Option<String>,
     ) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
+        // The circuit breaker has to stop attestation, not just the calls that
+        // obviously move money: an attestation starts a dispute window that
+        // ends in a payout, and this call settles a previous due term on its
+        // way through. `release_term`, `sweep` and `cancel_grant` all check
+        // this; a merge left the one claim-making path without it.
+        Self::require_not_paused(&env)?;
         let grant = Self::get_grant_or_err(&env, grant_id)?;
         // INVARIANT[INV-ESC-005]: the grant's institution attests, nobody else.
         //
@@ -1116,6 +1122,28 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Disputed);
 
         term.status = TermStatus::Disputed;
         Self::put_term(&env, grant_id, term_index, &term);
+        // Opening the dispute record is what starts the tiered resolution
+        // clock. Without it `escalate_to_mediator`, `escalate_to_admin` and
+        // every `resolve_tier*` entry point read a record that was never
+        // written and fail with `DisputeNotFound`, which left the whole tier
+        // system unreachable from the only call that can open a dispute.
+        let now = env.ledger().timestamp();
+        let tiers = Self::tier_config(&env)?;
+        Self::put_dispute(
+            &env,
+            grant_id,
+            term_index,
+            &Dispute {
+                tier: DisputeTier::Tier1,
+                opened_at: now,
+                deadline: now
+                    .checked_add(tiers.tier1_timeout)
+                    .ok_or(EscrowError::Overflow)?,
+                mediator: None,
+                escalated_at: 0,
+                resolved: false,
+            },
+        );
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &grant.token);
         let disputed = Self::first_token_owed(&env, grant_id, term_index, &grant);
@@ -1192,6 +1220,17 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
         // copy of it and then call it as well, so the term was already Released
         // or Refunded by the time settle_dispute re-checked it and every
         // resolution failed with TermNotDisputed.
+        //
+        // Once a dispute has escalated, the tier that holds it is the only one
+        // that may settle it: a mediator's dispute belongs to `resolve_tier2`
+        // and the authority's to `resolve_tier3`. Letting the admin's legacy
+        // path settle it anyway would hand one signer the outcome the
+        // escalation was meant to take away from them.
+        if let Ok(dispute) = Self::get_dispute_or_err(&env, grant_id, term_index) {
+            if !dispute.resolved && dispute.tier != DisputeTier::Tier1 {
+                return Err(EscrowError::InvalidDisputeTier);
+            }
+        }
         Self::settle_dispute(&env, grant_id, term_index, release, None, None)
     }
 
@@ -1529,6 +1568,12 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
                 continue;
             }
 
+            // The settlement totals are derived from the term records rather
+            // than stored on the grant, so they have to be read before those
+            // records are deleted. Taking them from the raw grant instead left
+            // an archived cancellation reporting nothing refunded.
+            let (total_released, total_refunded) = Self::derived_totals(&env, grant_id, &grant);
+
             // Two packed entries per grant, not one per term.
             env.storage()
                 .persistent()
@@ -1548,8 +1593,8 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
                     term_amount: grant.term_amount,
                     terms_total: grant.terms_total,
                     status: grant.status,
-                    total_released: grant.total_released,
-                    total_refunded: grant.total_refunded,
+                    total_released,
+                    total_refunded,
                     total_disputed: grant.total_disputed,
                     archived_at: now,
                 },

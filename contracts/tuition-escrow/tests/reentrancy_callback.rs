@@ -49,6 +49,12 @@ impl CallbackToken {
         env.storage().persistent().set(&key, &(current + amount));
     }
 
+    /// The escrow proves an address answers the token interface before it
+    /// moves funds into it, so the mock has to answer this too.
+    pub fn decimals(_env: Env) -> u32 {
+        7
+    }
+
     pub fn balance(env: Env, id: Address) -> i128 {
         env.storage()
             .persistent()

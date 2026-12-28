@@ -97,11 +97,15 @@ impl Fixture<'_> {
                 .storage()
                 .persistent()
                 .get_ttl(&DataKey::Grant(grant_id));
+            // Term state is packed per grant now: a status bitmap and a
+            // metadata vector, rather than one entry per term. The metadata
+            // entry is the one that carries this term's timestamps, and a read
+            // of either extends both.
             let term = self
                 .env
                 .storage()
                 .persistent()
-                .get_ttl(&DataKey::Term(grant_id, 0));
+                .get_ttl(&DataKey::TermRecords(grant_id));
             let instance = self.env.storage().instance().get_ttl();
             (grant, term, instance)
         })

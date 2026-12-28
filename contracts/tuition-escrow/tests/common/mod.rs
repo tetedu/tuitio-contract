@@ -69,10 +69,16 @@ fn build(env: Env, signers: Vec<Address>, threshold: u32) -> Fixture<'static> {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(&env, &escrow_id);
     escrow.initialize_multisig(&registry_id, &WINDOW, &signers, &threshold);
+    // The registry only accepts reputation updates from the escrow it was
+    // told about, and the escrow only funds grants in a token the admin
+    // allowed. A fixture that skips either one fails at the first attestation
+    // or the first grant.
+    registry.set_escrow(&escrow_id);
 
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
     token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &FUNDING);
+    escrow.allow_token(&token_id);
 
     registry.register(
         &institution,
@@ -80,6 +86,9 @@ fn build(env: Env, signers: Vec<Address>, threshold: u32) -> Fixture<'static> {
         &String::from_str(&env, "Tier Test College"),
         &String::from_str(&env, "RW"),
     );
+    // Verification is the last step of a staged onboarding, not a single call.
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     Fixture {
