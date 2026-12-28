@@ -51,6 +51,7 @@ fn setup() -> Fixture<'static> {
 
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
+    escrow.allow_token(&token_id);
 
     registry.register(
         &institution,

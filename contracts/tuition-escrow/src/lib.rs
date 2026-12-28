@@ -847,8 +847,6 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
         let (token_id, amount) = Self::term_owed(&env, grant_id, term_index, &grant);
         let attested_at = term.attested_at;
         let now = env.ledger().timestamp();
-        Self::pay(&env, &token_id, &payout, amount);
-
         term.status = TermStatus::Released;
         Self::put_term(&env, grant_id, term_index, &term);
         if token_id == grant.token {
@@ -859,7 +857,10 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
             });
         }
         Self::advance(&env, grant_id, &mut grant)?;
-        Self::pay(&env, &grant.token, &payout, grant.term_amount);
+        // One payout, after the state is settled, as the comment above
+        // requires. A union merge left a second pay() here that sent
+        // grant.term_amount again, so every release paid the institution twice.
+        Self::pay(&env, &token_id, &payout, amount);
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &token_id);
 
@@ -5149,6 +5150,15 @@ assert_eq!(escrow.next_grant_id(), 0);
     /// `sponsor`; a second `require_auth` in the same frame would need a second
     /// signature.
     #[allow(clippy::too_many_arguments)]
+    /// Shared creation path for every attestation-released grant:
+    /// `create_grant`, `create_grant_from_template`, `clone_grant` and
+    /// `create_dependent_grant`.
+    ///
+    /// Validation, then state, then the transfer (effects before interaction),
+    /// all inside the reentrancy guard — the same order as
+    /// `create_scheduled_grant`, which is the sibling path for schedule-
+    /// released grants.
+    #[allow(clippy::too_many_arguments)]
     fn open_grant(
         env: &Env,
         config: &Config,
@@ -5160,16 +5170,33 @@ assert_eq!(escrow.next_grant_id(), 0);
         terms_total: u32,
         dispute_window: Option<u64>,
     ) -> Result<u64, EscrowError> {
+        Self::require_not_paused(env)?;
+
+        // An address that would make the contract call itself, or the registry
+        // standing in for a token, is rejected before anything else happens.
+        Self::require_not_self(env, &sponsor)?;
+        Self::require_not_self(env, &beneficiary)?;
+        Self::require_not_self(env, &institution)?;
+        Self::require_not_self(env, &token_id)?;
+        if token_id == config.registry {
+            return Err(EscrowError::InvalidToken);
+        }
+        if !Self::is_token_allowed(env.clone(), token_id.clone()) {
+            return Err(EscrowError::TokenNotAllowed);
+        }
         if term_amount <= 0 {
             return Err(EscrowError::InvalidAmount);
         }
         if terms_total == 0 {
             return Err(EscrowError::InvalidTermCount);
         }
-        // A per-grant window is the sponsor's protection: it sets how long
-        // they have to contest an attestation before it pays out. Validate it
-        // where the grant is written, so an out-of-range value is refused
-        // rather than silently replaced by the contract-wide default.
+        if terms_total > MAX_TERMS {
+            return Err(EscrowError::TooManyTerms);
+        }
+        // A per-grant window is the sponsor's protection: it sets how long they
+        // have to contest an attestation before it pays out. Validate it where
+        // the grant is written, so an out-of-range value is refused rather than
+        // silently replaced by the contract-wide default.
         let grant_dispute_window = match dispute_window {
             Some(seconds) => {
                 if !(MIN_DISPUTE_WINDOW..=MAX_DISPUTE_WINDOW).contains(&seconds) {
@@ -5180,23 +5207,25 @@ assert_eq!(escrow.next_grant_id(), 0);
             None => config.dispute_window,
         };
 
+        Self::enter_token_transfer(env)?;
+        Self::charge_grant_rate_limit(env, &sponsor)?;
+
         let registry_client = RegistryClient::new(env, &config.registry);
         if !registry_client.is_verified(&institution) {
             return Err(EscrowError::InstitutionNotVerified);
         }
+        // Proves the address is a token contract before any funds move.
+        Self::validate_token(env, &token_id)?;
 
+        // INVARIANT[INV-ESC-010]: the commitment is computed with checked
+        // arithmetic and rejected on overflow before any transfer happens.
         let total = term_amount
             .checked_mul(i128::from(terms_total))
             .ok_or(EscrowError::Overflow)?;
 
-        Self::charge_grant_rate_limit(env, &sponsor)?;
-
-        token::TokenClient::new(env, &token_id).transfer(
-            &sponsor,
-            env.current_contract_address(),
-            &total,
-        );
-
+        // INVARIANT[INV-ESC-001]: the full commitment enters the contract in
+        // the same call that creates the grant, so no active grant is
+        // underfunded.
         let grant_id: u64 = env
             .storage()
             .instance()
@@ -5218,11 +5247,37 @@ assert_eq!(escrow.next_grant_id(), 0);
             dispute_window: grant_dispute_window,
             depends_on: None,
         };
+
+        // Effects before interaction: record the grant and every index before
+        // calling the token. A trap rolls each write back.
         Self::put_grant(env, grant_id, &grant);
+        Self::index_beneficiary(env, &beneficiary, grant_id);
+        Self::index_sponsor_grant(env, &sponsor, grant_id)?;
+        Self::append_index(
+            env,
+            &DataKey::InstitutionGrants(institution.clone()),
+            grant_id,
+        );
         env.storage()
             .instance()
+            // INVARIANT[INV-ESC-009]: the id came from a counter that only ever
+            // increases, so ids are unique and never reused.
             .set(&DataKey::NextGrantId, &(grant_id + 1));
+        Self::add_locked(env, total)?;
+        Self::change_active_grants(env, 1)?;
+        Self::update_portfolio(env, &sponsor, |p| {
+            p.total_funded += total;
+            p.active_grants += 1;
+        });
         Self::bump_instance(env);
+
+        token::TokenClient::new(env, &token_id).transfer(
+            &sponsor,
+            &env.current_contract_address(),
+            &total,
+        );
+        #[cfg(any(test, debug_assertions))]
+        Self::debug_assert_balance_conservation(env, &token_id);
 
         events::GrantCreated {
             grant_id,
@@ -5235,60 +5290,25 @@ assert_eq!(escrow.next_grant_id(), 0);
             total_funded: total,
         }
         .publish(env);
+        Self::exit_token_transfer(env);
 
         Ok(grant_id)
     }
 
+    /// Writes one term record.
+    ///
+    /// Terms are stored one entry per term, which is what `load_term` reads
+    /// and what the prune path removes. A packed-bitmap writer landed here
+    /// without its matching reader, so every write went to
+    /// `DataKey::TermStates`/`TermRecords` while every read came from
+    /// `DataKey::Term` — leaving every term reading as Pending however it had
+    /// actually settled.
     fn put_term(env: &Env, grant_id: u64, term_index: u32, term: &Term) {
-        if term.status == TermStatus::Pending {
-            return;
-        }
-
-        let state_key = DataKey::TermStates(grant_id);
-        let mut states: Vec<u32> = env
-            .storage()
-            .persistent()
-            .get(&state_key)
-            .unwrap_or_else(|| Vec::new(env));
-        let word_index = term_index / TERMS_PER_STATE_WORD;
-        while states.len() <= word_index {
-            states.push_back(0);
-        }
-        let shift = (term_index % TERMS_PER_STATE_WORD) * TERM_STATUS_BITS;
-        let word = states.get(word_index).unwrap_or(0);
-        let updated =
-            (word & !(TERM_STATUS_MASK << shift)) | (Self::status_bits(term.status) << shift);
-        states.set(word_index, updated);
-        env.storage().persistent().set(&state_key, &states);
+        let key = DataKey::Term(grant_id, term_index);
+        env.storage().persistent().set(&key, term);
         env.storage()
             .persistent()
-            .extend_ttl(&state_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-
-        let record_key = DataKey::TermRecords(grant_id);
-        let mut records: Vec<TermRecord> = env
-            .storage()
-            .persistent()
-            .get(&record_key)
-            .unwrap_or_else(|| Vec::new(env));
-        while records.len() <= term_index {
-            records.push_back(TermRecord {
-                attested_at: 0,
-                release_after: 0,
-                evidence_hash: None,
-            });
-        }
-        records.set(
-            term_index,
-            TermRecord {
-                attested_at: term.attested_at,
-                release_after: term.release_after,
-                evidence_hash: term.evidence_hash.clone(),
-            },
-        );
-        env.storage().persistent().set(&record_key, &records);
-        env.storage()
-            .persistent()
-            .extend_ttl(&record_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
     }
 
     fn status_bits(status: TermStatus) -> u32 {

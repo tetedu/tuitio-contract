@@ -150,6 +150,7 @@ fn setup() -> Fixture {
 
     let token_id = env.register(CallbackToken, ());
     let token = CallbackTokenClient::new(&env, &token_id);
+    escrow.allow_token(&token_id);
     token.mint(&sponsor, &FUNDING);
 
     registry.register(

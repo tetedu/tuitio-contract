@@ -97,6 +97,7 @@ fn setup(shapes: [(i128, u32); 3]) -> Fixture {
     let asset = token::StellarAssetClient::new(&env, &token_id);
     asset.mint(&sponsors[0], &SPONSOR_FUNDING);
     asset.mint(&sponsors[1], &SPONSOR_FUNDING);
+    escrow.allow_token(&token_id);
     let token = token::TokenClient::new(&env, &token_id);
 
     register_and_verify(
