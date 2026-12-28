@@ -66,6 +66,8 @@ mod privilege_test;
 #[cfg(test)]
 mod property_test;
 #[cfg(test)]
+mod resource_benchmark;
+#[cfg(test)]
 mod test;
 #[cfg(test)]
 mod version_test;

@@ -6,8 +6,6 @@ use super::*;
 use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
 use soroban_sdk::{
     contract, contractimpl, symbol_short,
-    testutils::{Address as _, Events as _, Ledger as _},
-    token, vec, Address, Env, Event, String,
     testutils::{
         storage::Persistent as _, Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke,
     },
@@ -1978,6 +1976,8 @@ fn revoking_without_a_delegate_is_reported() {
         .unwrap()
         .unwrap();
     assert_eq!(err, EscrowError::NoAttester);
+}
+
 #[test]
 fn batch_configuration_defaults_and_updates() {
     let f = setup();
@@ -2112,6 +2112,31 @@ fn release_commits_state_before_calling_the_token() {
     let f = setup();
     let token_id = f.env.register(ReentrantToken, ());
     let token = ReentrantTokenClient::new(&f.env, &token_id);
+    let grant_id = f.escrow.create_grant(
+        &f.sponsor,
+        &f.beneficiary,
+        &f.institution,
+        &token_id,
+        &TERM_AMOUNT,
+        &TERMS,
+        &None,
+    );
+    token.arm(&f.escrow.address, &grant_id);
+
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.advance(WINDOW + 1);
+    f.escrow.release_term(&grant_id, &0);
+
+    assert_eq!(token.transfers(), 1, "release must pay exactly once");
+    assert!(!token.reentered(), "reentrant release must be rejected");
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Released
+    );
+}
+
+#[test]
+#[should_panic]
 fn set_max_batch_size_requires_admin_signature() {
     let f = setup();
     f.env.set_auths(&[]);
@@ -3140,22 +3165,6 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
         &f.sponsor,
         &f.beneficiary,
         &f.institution,
-        &token_id,
-        &TERM_AMOUNT,
-        &TERMS,
-    );
-    token.arm(&f.escrow.address, &grant_id);
-
-    f.escrow.attest_term(&grant_id, &0);
-    f.advance(WINDOW + 1);
-    f.escrow.release_term(&grant_id, &0);
-
-    assert_eq!(token.transfers(), 1, "release must pay exactly once");
-    assert!(!token.reentered(), "reentrant release must be rejected");
-    assert_eq!(
-        f.escrow.get_term(&grant_id, &0).status,
-        TermStatus::Released
-    );
         &f.token.address,
         &amount,
         &terms,
