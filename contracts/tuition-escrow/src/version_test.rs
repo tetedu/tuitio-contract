@@ -10,6 +10,9 @@ use soroban_sdk::{
 const WINDOW: u64 = 7 * 24 * 60 * 60;
 
 fn deployed_escrow(env: &Env) -> (TuitionEscrowClient<'static>, Address) {
+    // `initialize` now requires the incoming admin's signature, so that a third
+    // party cannot install itself as admin on a freshly deployed contract.
+    env.mock_all_auths();
     let registry_id = env.register(InstitutionRegistry, ());
     let registry = InstitutionRegistryClient::new(env, &registry_id);
     registry.initialize(&Address::generate(env));

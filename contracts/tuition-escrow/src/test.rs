@@ -567,6 +567,135 @@ fn dispute_is_rejected_after_window_closes() {
     assert_eq!(err, EscrowError::DisputeWindowClosed);
 }
 
+// ----- dispute-window boundaries --------------------------------------------
+// `release_term` is inclusive of `release_after` (blocked while
+// `timestamp < release_after`), while `dispute_term` is exclusive at that
+// second (blocked once `timestamp >= release_after`). These tests pin both
+// sides at the exact boundary second.
+
+fn set_time_to(f: &Fixture, timestamp: u64) {
+    f.env.ledger().with_mut(|l| l.timestamp = timestamp);
+}
+
+#[test]
+fn release_is_rejected_one_second_before_release_after() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    let release_after = f.escrow.get_term(&grant_id, &0).release_after;
+
+    set_time_to(&f, release_after - 1);
+
+    let err = f
+        .escrow
+        .try_release_term(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::DisputeWindowOpen);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Attested
+    );
+    assert_eq!(f.token.balance(&f.school_payout), 0);
+}
+
+#[test]
+fn release_is_allowed_at_exact_release_after() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    let release_after = f.escrow.get_term(&grant_id, &0).release_after;
+
+    set_time_to(&f, release_after);
+
+    f.escrow.release_term(&grant_id, &0);
+
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Released
+    );
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+    assert_eq!(f.escrow.get_grant(&grant_id).next_term, 1);
+}
+
+#[test]
+fn dispute_is_allowed_one_second_before_release_after() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    let release_after = f.escrow.get_term(&grant_id, &0).release_after;
+
+    set_time_to(&f, release_after - 1);
+
+    f.escrow.dispute_term(&grant_id, &0);
+
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Disputed
+    );
+}
+
+#[test]
+fn dispute_is_rejected_at_exact_release_after() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    let release_after = f.escrow.get_term(&grant_id, &0).release_after;
+
+    set_time_to(&f, release_after);
+
+    let err = f
+        .escrow
+        .try_dispute_term(&grant_id, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::DisputeWindowClosed);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Attested
+    );
+}
+
+/// At the exact `release_after` second, release is allowed while dispute is
+/// rejected. Two grants attested at the same timestamp make both outcomes
+/// visible at the same instant.
+#[test]
+fn exact_release_after_second_allows_release_but_not_dispute() {
+    let f = setup();
+    let releasable = f.create();
+    let disputable = f.create();
+    f.escrow.attest_term(&releasable, &0, &None);
+    f.escrow.attest_term(&disputable, &0, &None);
+    let release_after = f.escrow.get_term(&releasable, &0).release_after;
+    assert_eq!(
+        f.escrow.get_term(&disputable, &0).release_after,
+        release_after
+    );
+
+    set_time_to(&f, release_after);
+
+    f.escrow.release_term(&releasable, &0);
+    let err = f
+        .escrow
+        .try_dispute_term(&disputable, &0)
+        .err()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(err, EscrowError::DisputeWindowClosed);
+    assert_eq!(
+        f.escrow.get_term(&releasable, &0).status,
+        TermStatus::Released
+    );
+    assert_eq!(
+        f.escrow.get_term(&disputable, &0).status,
+        TermStatus::Attested
+    );
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
+}
+
 #[test]
 fn dispute_requires_an_attested_term() {
     let f = setup();
@@ -1186,6 +1315,27 @@ fn term_counts_reports_unknown_grant() {
 
 // ----- authorisation --------------------------------------------------------
 
+/// Replaces the blanket auth mock with one authorization entry for `signer`
+/// covering `fn_name` with `args`. Used to prove a call accepts only its
+/// required principal and rejects a valid signer for a different role.
+fn authorize_only(
+    env: &Env,
+    signer: &Address,
+    contract: &Address,
+    fn_name: &str,
+    args: soroban_sdk::Vec<soroban_sdk::Val>,
+) {
+    env.mock_auths(&[MockAuth {
+        address: signer,
+        invoke: &MockAuthInvoke {
+            contract,
+            fn_name,
+            args,
+            sub_invokes: &[],
+        },
+    }]);
+}
+
 #[test]
 #[should_panic]
 fn attest_requires_the_institution_signature() {
@@ -1214,6 +1364,170 @@ fn resolve_dispute_requires_the_admin_signature() {
     f.escrow.dispute_term(&grant_id, &0);
     f.env.set_auths(&[]);
     f.escrow.resolve_dispute(&grant_id, &0, &true);
+}
+
+#[test]
+fn initialize_rejects_a_wrong_signer() {
+    let env = Env::default();
+    let admin = Address::generate(&env);
+    let registry = Address::generate(&env);
+    let intruder = Address::generate(&env);
+    let escrow = TuitionEscrowClient::new(&env, &env.register(TuitionEscrow, ()));
+
+    authorize_only(
+        &env,
+        &intruder,
+        &escrow.address,
+        "initialize",
+        (&admin, &registry, WINDOW).into_val(&env),
+    );
+
+    assert!(escrow.try_initialize(&admin, &registry, &WINDOW).is_err());
+    assert_eq!(
+        escrow.try_get_config().err().unwrap().unwrap(),
+        EscrowError::NotInitialized
+    );
+}
+
+#[test]
+fn create_grant_rejects_a_wrong_signer() {
+    let f = setup();
+    // The beneficiary signs, not the sponsor whose funds would be pulled.
+    authorize_only(
+        &f.env,
+        &f.beneficiary,
+        &f.escrow.address,
+        "create_grant",
+        (
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            TERM_AMOUNT,
+            TERMS,
+        )
+            .into_val(&f.env),
+    );
+
+    assert!(f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &TERMS,
+            &None,
+        )
+        .is_err());
+    assert_eq!(f.escrow.next_grant_id(), 0);
+    assert_eq!(f.token.balance(&f.sponsor), SPONSOR_FUNDING);
+    assert_eq!(f.token.balance(&f.escrow.address), 0);
+}
+
+#[test]
+fn attest_term_rejects_a_wrong_signer() {
+    let f = setup();
+    let grant_id = f.create();
+    // The sponsor signs, not the institution whose term is attested.
+    authorize_only(
+        &f.env,
+        &f.sponsor,
+        &f.escrow.address,
+        "attest_term",
+        (grant_id, 0u32).into_val(&f.env),
+    );
+
+    assert!(f.escrow.try_attest_term(&grant_id, &0, &None).is_err());
+    let term = f.escrow.get_term(&grant_id, &0);
+    assert_eq!(term.status, TermStatus::Pending);
+    assert_eq!(term.attested_at, 0);
+    assert_eq!(f.escrow.get_grant(&grant_id).next_term, 0);
+}
+
+#[test]
+fn dispute_term_rejects_a_wrong_signer() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    // The institution signs, not the sponsor whose term claim is disputed.
+    authorize_only(
+        &f.env,
+        &f.institution,
+        &f.escrow.address,
+        "dispute_term",
+        (grant_id, 0u32).into_val(&f.env),
+    );
+
+    assert!(f.escrow.try_dispute_term(&grant_id, &0).is_err());
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Attested
+    );
+}
+
+#[test]
+fn resolve_dispute_rejects_a_wrong_signer() {
+    let f = setup();
+    let grant_id = f.create();
+    f.escrow.attest_term(&grant_id, &0, &None);
+    f.escrow.dispute_term(&grant_id, &0);
+    let escrow_balance = f.token.balance(&f.escrow.address);
+    // The sponsor signs, not the escrow admin.
+    authorize_only(
+        &f.env,
+        &f.sponsor,
+        &f.escrow.address,
+        "resolve_dispute",
+        (grant_id, 0u32, true).into_val(&f.env),
+    );
+
+    assert!(f.escrow.try_resolve_dispute(&grant_id, &0, &true).is_err());
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Disputed
+    );
+    assert_eq!(f.escrow.get_grant(&grant_id).next_term, 0);
+    assert_eq!(f.token.balance(&f.escrow.address), escrow_balance);
+}
+
+#[test]
+fn cancel_grant_rejects_a_wrong_signer() {
+    let f = setup();
+    let grant_id = f.create();
+    let escrow_balance = f.token.balance(&f.escrow.address);
+    // The institution signs, not the sponsor whose refund is claimed.
+    authorize_only(
+        &f.env,
+        &f.institution,
+        &f.escrow.address,
+        "cancel_grant",
+        (grant_id,).into_val(&f.env),
+    );
+
+    assert!(f.escrow.try_cancel_grant(&grant_id).is_err());
+    assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Active);
+    assert_eq!(f.token.balance(&f.escrow.address), escrow_balance);
+}
+
+#[test]
+fn release_term_and_sweep_need_no_signer() {
+    let f = setup();
+    let a = f.create();
+    let b = f.create();
+    f.escrow.attest_term(&a, &0, &None);
+    f.escrow.attest_term(&b, &0, &None);
+    f.advance(WINDOW + 1);
+
+    // Drop every mock auth: settlement is permissionless by design.
+    f.env.set_auths(&[]);
+
+    f.escrow.release_term(&a, &0);
+    assert_eq!(f.escrow.sweep(&vec![&f.env, b]), 1);
+    assert_eq!(f.escrow.get_term(&a, &0).status, TermStatus::Released);
+    assert_eq!(f.escrow.get_term(&b, &0).status, TermStatus::Released);
+    assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT * 2);
 }
 
 #[test]
@@ -3186,29 +3500,7 @@ fn dispute_rejects_a_wrong_signer() {
         TermStatus::Attested
     );
 }
-#[test]
-fn resolve_dispute_rejects_a_wrong_signer() {
-    let f = setup();
-    let grant_id = f.create();
-    f.escrow.attest_term(&grant_id, &0, &None);
-    f.escrow.dispute_term(&grant_id, &0);
-    let wrong = Address::generate(&f.env);
 
-    f.sign_only(
-        &wrong,
-        "resolve_dispute",
-        (grant_id, 0u32, true).into_val(&f.env),
-    );
-
-    assert!(
-        f.escrow.try_resolve_dispute(&grant_id, &0, &true).is_err(),
-        "a signature from a third party must not resolve a dispute"
-    );
-    assert_eq!(
-        f.escrow.get_term(&grant_id, &0).status,
-        TermStatus::Disputed
-    );
-}
 #[test]
 fn cancel_rejects_a_wrong_signer() {
     let f = setup();
