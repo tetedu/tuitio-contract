@@ -2755,13 +2755,26 @@ fn suspending_an_institution_affects_all_its_active_grants() {
     let cancel_events = f.env.events().all().filter_by_contract(&f.escrow.address);
     assert_eq!(
         cancel_events,
-        [crate::events::GrantCancelled {
-            grant_id: fresh,
-            sponsor: f.sponsor.clone(),
-            terms_refunded: TERMS,
-            amount_refunded: TERM_AMOUNT * i128::from(TERMS),
-        }
-        .to_xdr(&f.env, &f.escrow.address)]
+        [
+            crate::events::GrantCancelled {
+                grant_id: fresh,
+                sponsor: f.sponsor.clone(),
+                terms_refunded: TERMS,
+                amount_refunded: TERM_AMOUNT * i128::from(TERMS),
+            }
+            .to_xdr(&f.env, &f.escrow.address),
+            // Cancellation also publishes the summary an indexer reads to see
+            // a grant finish, as `cancelling_a_grant_emits_the_lifecycle_
+            // summary_event` pins.
+            crate::events::GrantLifecycleComplete {
+                grant_id: fresh,
+                status: GrantStatus::Cancelled,
+                total_released: 0,
+                total_refunded: TERM_AMOUNT * i128::from(TERMS),
+                total_disputed: 0,
+            }
+            .to_xdr(&f.env, &f.escrow.address),
+        ]
     );
 
     // Released funds are untouched, and the released term stays Released.

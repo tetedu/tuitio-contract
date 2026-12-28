@@ -58,7 +58,6 @@ fn action_strategy() -> impl Strategy<Value = Action> {
 struct ChaosWorld {
     env: Env,
     escrow: TuitionEscrowClient<'static>,
-    registry: InstitutionRegistryClient<'static>,
     token: token::TokenClient<'static>,
     sponsor: Address,
     escrow_admin: Address,
@@ -122,7 +121,6 @@ fn world(terms_total: u32, dispute_window: Option<u64>) -> ChaosWorld {
         env,
         escrow_address: escrow.address.clone(),
         escrow,
-        registry,
         token,
         sponsor,
         escrow_admin,
