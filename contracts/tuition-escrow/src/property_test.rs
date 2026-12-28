@@ -196,7 +196,6 @@ fn scheduled_world(terms_total: u32) -> ChaosWorld {
         env,
         escrow_address: escrow.address.clone(),
         escrow,
-        registry,
         token,
         sponsor,
         escrow_admin,
