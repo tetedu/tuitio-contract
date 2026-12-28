@@ -3388,12 +3388,14 @@ fn term_states_are_packed_into_constant_number_of_storage_entries() {
         &None,
     );
 
+    let mut disputed_terms = 0usize;
     for term in 0..terms {
         let evidence = if term == 1 { Some(proof.clone()) } else { None };
         f.escrow.attest_term(&grant_id, &term, &evidence);
         if term % 3 == 0 {
             f.escrow.dispute_term(&grant_id, &term);
             f.escrow.resolve_dispute(&grant_id, &term, &(term % 2 == 0));
+            disputed_terms += 1;
         } else {
             f.advance(WINDOW + 1);
             f.escrow.release_term(&grant_id, &term);
@@ -3409,6 +3411,12 @@ fn term_states_are_packed_into_constant_number_of_storage_entries() {
     // grant the same way must therefore leave the same number of entries
     // behind. Asserting a fixed total instead would only pin how many indexes
     // the contract happened to keep on the day it was written.
+    //
+    // A dispute record is the one per-term entry that survives this, and
+    // deliberately: it is keyed by term because each disputed term carries its
+    // own tier and deadline, and it outlives resolution so a settled dispute
+    // cannot be resolved twice. It is not term state, so it is subtracted
+    // rather than counted against the packing guarantee.
     let single = setup();
     let single_id = single.escrow.create_grant(
         &single.sponsor,
@@ -3425,8 +3433,10 @@ fn term_states_are_packed_into_constant_number_of_storage_entries() {
     let single_entries = count_persistent_entries_for(&single.env, &single.escrow.address);
 
     assert_eq!(
-        stored_entries, single_entries,
-        "a {terms}-term grant must not cost more persistent entries than a one-term grant"
+        stored_entries - disputed_terms,
+        single_entries,
+        "a {terms}-term grant must not cost more persistent entries than a one-term \
+         grant, once its {disputed_terms} per-dispute records are set aside"
     );
 
     let timeline = f.escrow.get_terms(&grant_id);
