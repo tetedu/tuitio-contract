@@ -1918,7 +1918,11 @@ fn grant_and_term_entries_survive_a_multi_year_grant() {
         let term = f.escrow.get_term(&grant_id, &0);
         assert_eq!(term.status, TermStatus::Attested);
 
-        let (grant_ttl, term_ttl) = f.env.as_contract(&f.escrow.address, || {
+        // Term state is packed into two entries per grant, a status bitmap and
+        // a metadata vector, so those are the entries a long-lived grant needs
+        // kept alive; the per-term `DataKey::Term` entries this once read are
+        // not written any more.
+        let (grant_ttl, state_ttl, record_ttl) = f.env.as_contract(&f.escrow.address, || {
             (
                 f.env
                     .storage()
@@ -1927,11 +1931,16 @@ fn grant_and_term_entries_survive_a_multi_year_grant() {
                 f.env
                     .storage()
                     .persistent()
-                    .get_ttl(&DataKey::Term(grant_id, 0)),
+                    .get_ttl(&DataKey::TermStates(grant_id)),
+                f.env
+                    .storage()
+                    .persistent()
+                    .get_ttl(&DataKey::TermRecords(grant_id)),
             )
         });
         assert_eq!(grant_ttl, ENTRY_TTL_EXTEND);
-        assert_eq!(term_ttl, ENTRY_TTL_EXTEND);
+        assert_eq!(state_ttl, ENTRY_TTL_EXTEND);
+        assert_eq!(record_ttl, ENTRY_TTL_EXTEND);
     }
 
     assert!(elapsed >= four_years);

@@ -118,8 +118,6 @@ const MAX_BATCH_SIZE_CEILING: u32 = 100;
 /// Grants outlive the instance bump cadence; a multi-year degree is in scope.
 const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
-/// Maximum grants a single prune call will inspect.
-const MAX_PRUNE: u32 = 20;
 const DEFAULT_MAX_GRANTS_PER_WINDOW: u32 = 10;
 const DEFAULT_GRANT_RATE_LIMIT_WINDOW_LEDGERS: u32 = DAY_IN_LEDGERS;
 
@@ -146,9 +144,9 @@ pub const UPGRADE_TIMELOCK_SECS: u64 = 7 * 24 * 60 * 60;
 /// dispute window, so recovery can never outrun a dispute.
 pub const MIN_RECOVERY_DELAY: u64 = 7 * 24 * 60 * 60;
 
-/// Maximum grants a single `archive` call will move. Archiving also deletes
-/// every per-term entry of each grant, so this cap is half of `MAX_PRUNE` to
-/// keep the write set inside the ledger's budget.
+/// Maximum grants a single `archive` call will move. Archiving writes off a
+/// grant's packed term entries as well as its record, so it carries a fixed
+/// cap of its own rather than the configurable batch limit.
 const MAX_ARCHIVE: u32 = 10;
 /// Archived records are the long-lived proof of a finished grant, so they are
 /// kept further out than live entries.
@@ -942,13 +940,38 @@ assert_eq!(released, 1);
 
         Self::enter_token_transfer(&env)?;
         for grant_id in grant_ids.iter() {
+            // Every id this batch declines reports why, as the documentation
+            // above promises: a keeper reads the skip events instead of
+            // re-deriving the state of each grant it handed over.
             let mut grant = match Self::get_grant_or_err(&env, grant_id) {
                 Ok(g) => g,
-                Err(_) => continue,
+                Err(err) => {
+                    events::SweepSkipped {
+                        grant_id,
+                        reason: Self::skip_reason(&err),
+                    }
+                    .publish(&env);
+                    continue;
+                }
             };
+            if grant.status != GrantStatus::Active {
+                events::SweepSkipped {
+                    grant_id,
+                    reason: SkipReason::GrantNotActive,
+                }
+                .publish(&env);
+                continue;
+            }
             let (term_index, mut term) = match Self::due_term(&env, grant_id, &grant, now) {
                 Some(due) => due,
-                None => continue,
+                None => {
+                    events::SweepSkipped {
+                        grant_id,
+                        reason: SkipReason::NoDueTerm,
+                    }
+                    .publish(&env);
+                    continue;
+                }
             };
 
             // A suspended or deregistered institution makes `payout_of` trap.
@@ -956,7 +979,14 @@ assert_eq!(released, 1);
             // instead of reverting every settlement in the batch.
             let payout = match registry.try_payout_of(&grant.institution) {
                 Ok(Ok(address)) => address,
-                _ => continue,
+                _ => {
+                    events::SweepSkipped {
+                        grant_id,
+                        reason: SkipReason::InstitutionUnavailable,
+                    }
+                    .publish(&env);
+                    continue;
+                }
             };
 
             // Effects before interaction, matching `release_term`.
@@ -1370,7 +1400,7 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
     /// Active grants and unknown ids are skipped. The per-term records
     /// and release schedule of a pruned grant are left to expire under their
     /// existing TTL; callers should rely on the event history for historical grant data.
-    /// Permissionless and limited to `MAX_PRUNE` ids per call.
+    /// Permissionless and limited to the configured maximum batch size.
     ///
     /// Pruning leaves nothing behind. Use [`Self::archive`] instead when the
     /// settlement summary must stay readable on-chain.
@@ -3545,6 +3575,11 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
         config.max_batch_size = max_batch_size;
         env.storage().instance().set(&DataKey::Config, &config);
         Self::bump_instance(&env);
+        events::BatchSizeUpdated {
+            max_batch_size,
+            updated_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -3802,107 +3837,6 @@ assert_eq!(escrow.next_grant_id(), 0);
         }
         .publish(env);
         Ok(())
-    }
-
-    /// Shared body of `create_grant` and `clone_grant`: validates every
-    /// argument, pulls the full commitment into escrow and records the grant.
-    fn create_grant_internal(
-        env: &Env,
-        sponsor: Address,
-        beneficiary: Address,
-        institution: Address,
-        token_id: Address,
-        term_amount: i128,
-        terms_total: u32,
-    ) -> Result<u64, EscrowError> {
-        let config = Self::config(env)?;
-        Self::require_not_self(env, &sponsor)?;
-        Self::require_not_self(env, &beneficiary)?;
-        Self::require_not_self(env, &institution)?;
-        Self::require_not_self(env, &token_id)?;
-        if token_id == config.registry {
-            return Err(EscrowError::InvalidToken);
-        }
-        if term_amount <= 0 {
-            return Err(EscrowError::InvalidAmount);
-        }
-        if terms_total == 0 {
-            return Err(EscrowError::InvalidTermCount);
-        }
-        if terms_total > MAX_TERMS {
-            return Err(EscrowError::TooManyTerms);
-        }
-
-        let registry_client = RegistryClient::new(env, &config.registry);
-        if !registry_client.is_verified(&institution) {
-            return Err(EscrowError::InstitutionNotVerified);
-        }
-
-        let total = term_amount
-            .checked_mul(i128::from(terms_total))
-            .ok_or(EscrowError::Overflow)?;
-
-        token::TokenClient::new(env, &token_id).transfer(
-            &sponsor,
-            env.current_contract_address(),
-            &total,
-        );
-
-        let grant_id: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::NextGrantId)
-            .unwrap_or(0);
-        let grant = Grant {
-            sponsor: sponsor.clone(),
-            beneficiary: beneficiary.clone(),
-            institution: institution.clone(),
-            token: token_id.clone(),
-            term_amount,
-            terms_total,
-            next_term: 0,
-            status: GrantStatus::Active,
-            created_at: env.ledger().timestamp(),
-            total_released: 0,
-            total_refunded: 0,
-            total_disputed: 0,
-            dispute_window: config.dispute_window,
-            depends_on: None,
-        };
-        Self::put_grant(env, grant_id, &grant);
-        let beneficiary_key = DataKey::BeneficiaryGrants(beneficiary.clone());
-        let mut beneficiary_grants: Vec<u64> = env
-            .storage()
-            .persistent()
-            .get(&beneficiary_key)
-            .unwrap_or_else(|| Vec::new(env));
-        beneficiary_grants.push_back(grant_id);
-        env.storage()
-            .persistent()
-            .set(&beneficiary_key, &beneficiary_grants);
-        env.storage().persistent().extend_ttl(
-            &beneficiary_key,
-            ENTRY_TTL_THRESHOLD,
-            ENTRY_TTL_EXTEND,
-        );
-        env.storage()
-            .instance()
-            .set(&DataKey::NextGrantId, &(grant_id + 1));
-        Self::bump_instance(env);
-
-        events::GrantCreated {
-            grant_id,
-            sponsor,
-            institution,
-            beneficiary,
-            token: token_id,
-            term_amount,
-            terms_total,
-            total_funded: total,
-        }
-        .publish(env);
-
-        Ok(grant_id)
     }
 
     /// Rejects an address that would make the contract call itself.
