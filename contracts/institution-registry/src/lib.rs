@@ -388,7 +388,7 @@ assert!(client.is_verified(&school));
 
 ```
 # use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
-# use soroban_sdk::{testutils::{Address as _, Ledger as _}, Address, Env, String};
+# use soroban_sdk::{testutils::Address as _, Address, Env, String};
 # let env = Env::default();
 # env.mock_all_auths();
 # let id = env.register(InstitutionRegistry, ());
@@ -402,10 +402,10 @@ assert!(client.is_verified(&school));
 # client.begin_verification(&school);
 # client.verify(&school);
 client.suspend(&school);
-// Suspension takes effect once its one-day timelock has passed.
-assert!(client.is_verified(&school));
-env.ledger().with_mut(|l| l.timestamp += 86_400);
+// Suspension takes effect at once, in both predicates the escrow relies on:
+// no new grant may name the institution and no term may be released to it.
 assert!(!client.is_verified(&school));
+assert!(client.try_payout_of(&school).is_err());
 ```
 "#
     )]
