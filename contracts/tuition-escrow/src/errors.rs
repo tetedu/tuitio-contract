@@ -65,4 +65,6 @@ pub enum EscrowError {
     NoPendingUpgrade = 24,
     /// The pending upgrade's timelock has not yet elapsed.
     UpgradeTimelockActive = 25,
+    /// The token is not on the admin-managed allowlist.
+    TokenNotAllowed = 30,
 }

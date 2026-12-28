@@ -159,6 +159,12 @@ pub enum DataKey {
     /// Grant id by (sponsor, creation position), so a sponsor's grants can be
     /// walked on-chain without loading every grant in the contract.
     SponsorGrantAt(Address, u32),
+    /// True when the token address is on the admin-managed allowlist.
+    AllowedToken(Address),
+    /// Grant ids created by a sponsor, in creation order.
+    SponsorGrants(Address),
+    /// Grant ids naming an institution, in creation order.
+    InstitutionGrants(Address),
 }
 
 /// An upgrade the admin has proposed but not yet applied. It cannot apply

@@ -148,6 +148,7 @@ InvalidEvidenceHash=19, TemplateNotFound=20, InvalidBatchSize=21`
 InvalidEvidenceHash=19, TemplateNotFound=20, InvalidBatchSize=21,
 InvalidToken=22, NoPendingAdmin=23, NoPendingUpgrade=24,
 UpgradeTimelockActive=25`
+TokenNotAllowed=19`
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the
@@ -172,6 +173,19 @@ same check applies to every token in `create_multi_token_grant`). That
 proves the address is a token contract, not that the token is
 trustworthy. **Auth:** `sponsor`. Emits `grant_created`.
 Returns the grant id.
+the contract. Rejects tokens not on the allowlist (`TokenNotAllowed`),
+unverified institutions, non-positive amounts, zero terms, and overflow.
+**Auth:** `sponsor`. Emits `grant_created`. Returns the grant id. Also appends
+the id to the sponsor and institution indexes.
+
+### `allow_token(token: Address) -> Result<(), Error>`
+Adds a SEP-41 token to the admin-managed allowlist. Idempotent; emits
+`token_allowed` only when the token is newly added. **Auth:** escrow admin.
+
+### `remove_token(token: Address) -> Result<(), Error>`
+Removes a token from the allowlist. Existing grants keep working; new grants
+using the token are rejected. Idempotent; emits `token_removed` only when the
+token was present. **Auth:** escrow admin.
 
 ### `set_attester(institution: Address, attester: Address) -> Result<(), Error>`
 The institution nominates a third-party attester, such as an auditor or
@@ -195,6 +209,9 @@ accepted. Moves no funds; starts the dispute window. `evidence_hash` is an
 optional off-chain proof, such as an IPFS CID or SHA-256 digest, of 1–256
 bytes when present. **Auth:** the institution's operator key in the
 registry (see `operator_of`). Emits `term_attested`.
+accepted. A suspended or unverified institution is rejected with
+`InstitutionNotVerified` before any state changes. Moves no funds; starts the
+dispute window. **Auth:** the grant's institution. Emits `term_attested`.
 
 ### `release_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Pays an attested term to the institution's registered payout address, once
@@ -291,8 +308,15 @@ escrow admin. Emits `recovery_executed`.
 - `sponsor_grant_count(sponsor: Address) -> u32` — total number of grants ever
   created by `sponsor`
 - `settleable(grant_ids) -> Result<Vec<u64>, Error>` — prefilter a sweep batch
+  read as `Pending`
+- `get_terms(grant_id) -> Result<Vec<Term>, Error>` — full term timeline
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
+- `settleable(grant_ids) -> Result<Vec<u64>, Error>` — grants due for sweep
 - `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`
+- `is_token_allowed(token) -> bool` — allowlist membership
+- `grants_by_sponsor(sponsor) -> Vec<u64>` — sponsor's grants in creation order
+- `grants_by_institution(institution) -> Vec<u64>` — institution's grants in
+  creation order
 
 ### Batch configuration
 - `get_max_batch_size() -> Result<u32, Error>` returns the active limit
@@ -375,6 +399,9 @@ Every state change emits a typed event (`registry_initialized`,
 `grant_lifecycle_complete` is the single terminal summary event for both
 completion and cancellation, including `total_released`, `total_refunded`,
 and `total_disputed`. The indexer decodes these to build the read model; field
+`token_allowed`, `token_removed`, `institution_verified`,
+`institution_suspended`, `payout_updated`, `admin_proposed`,
+`admin_proposal_cancelled`, `admin_changed`). The indexer decodes these to build the read model; field
 names in events are a public interface for downstream consumers.
 
 ## Contract spec snapshot

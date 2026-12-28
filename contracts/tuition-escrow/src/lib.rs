@@ -190,11 +190,54 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
         Ok(())
     }
 
+    /// Adds a SEP-41 token to the admin-managed allowlist of approved grant
+    /// tokens. Idempotent: allowing an already-allowed token succeeds without
+    /// emitting another event.
+    ///
+    /// Authorises: escrow `admin`.
+    pub fn allow_token(env: Env, token: Address) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        config.admin.require_auth();
+
+        let key = DataKey::AllowedToken(token.clone());
+        if env.storage().persistent().has(&key) {
+            return Ok(());
+        }
+        env.storage().persistent().set(&key, &true);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Self::bump_instance(&env);
+
+        events::TokenAllowed { token }.publish(&env);
+        Ok(())
+    }
+
+    /// Removes a token from the allowlist. Existing grants funded with it are
+    /// unaffected; only new grants are blocked.
+    ///
+    /// Authorises: escrow `admin`.
+    pub fn remove_token(env: Env, token: Address) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        config.admin.require_auth();
+
+        let key = DataKey::AllowedToken(token.clone());
+        if !env.storage().persistent().has(&key) {
+            return Ok(());
+        }
+        env.storage().persistent().remove(&key);
+        Self::bump_instance(&env);
+
+        events::TokenRemoved { token }.publish(&env);
+        Ok(())
+    }
+
     /// Creates a grant and pulls the full commitment into escrow.
     ///
     /// Transfers `term_amount * terms_total` from `sponsor` to this contract,
     /// so a grant is fully collateralised from the moment it exists. A sponsor
-    /// cannot promise money it does not have.
+    /// cannot promise money it does not have. The token must be on the
+    /// admin-managed allowlist.
     ///
     /// `token_id` must be a deployed contract answering the SEP-41 token
     /// interface; a non-contract or non-token address fails fast with
@@ -297,6 +340,9 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
         sponsor.require_auth();
         let config = Self::config(&env)?;
 
+        if !Self::is_token_allowed(env.clone(), token_id.clone()) {
+            return Err(EscrowError::TokenNotAllowed);
+        }
         let terms_total = unlock_times.len();
         if terms_total == 0 || terms_total > MAX_TERMS {
             return Err(EscrowError::InvalidTermCount);
@@ -358,6 +404,11 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             .extend_ttl(&schedule_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
         Self::index_beneficiary(&env, &beneficiary, grant_id);
         Self::index_sponsor_grant(&env, &sponsor, grant_id)?;
+        Self::append_index(
+            &env,
+            &DataKey::InstitutionGrants(institution.clone()),
+            grant_id,
+        );
         env.storage()
             .instance()
             .set(&DataKey::NextGrantId, &(grant_id + 1));
@@ -445,6 +496,11 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
         }
 
         Self::require_active(&grant)?;
+        // A suspended institution cannot make new claims against its grants.
+        let registry_client = RegistryClient::new(&env, &config.registry);
+        if !registry_client.is_verified(&grant.institution) {
+            return Err(EscrowError::InstitutionNotVerified);
+        }
         if Self::schedule(&env, grant_id).is_some() {
             return Err(EscrowError::ScheduledGrant);
         }
@@ -1852,6 +1908,23 @@ assert_eq!(escrow.next_grant_id(), 0);
             .unwrap_or(0)
     }
 
+    /// True when `token` is on the admin-managed allowlist.
+    pub fn is_token_allowed(env: Env, token: Address) -> bool {
+        let key = DataKey::AllowedToken(token);
+        let allowed = env.storage().persistent().has(&key);
+        if allowed {
+            env.storage()
+                .persistent()
+                .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        }
+        allowed
+    }
+
+    /// Every grant id naming `institution`, in creation order.
+    pub fn grants_by_institution(env: Env, institution: Address) -> Vec<u64> {
+        Self::read_index(&env, &DataKey::InstitutionGrants(institution))
+    }
+
     /// Proposes replacing this contract's code. Starts the upgrade timelock:
     /// the proposal cannot be applied for [`UPGRADE_TIMELOCK_SECS`], so sponsors
     /// can inspect [`Self::pending_upgrade`] and withdraw if they object. A new
@@ -2015,6 +2088,27 @@ assert_eq!(escrow.next_grant_id(), 0);
             Ok(())
         } else {
             Err(EscrowError::TermNotFound)
+        }
+    }
+
+    fn append_index(env: &Env, key: &DataKey, grant_id: u64) {
+        let mut ids: Vec<u64> = env.storage().persistent().get(key).unwrap_or(Vec::new(env));
+        ids.push_back(grant_id);
+        env.storage().persistent().set(key, &ids);
+        env.storage()
+            .persistent()
+            .extend_ttl(key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+    }
+
+    fn read_index(env: &Env, key: &DataKey) -> Vec<u64> {
+        match env.storage().persistent().get::<_, Vec<u64>>(key) {
+            Some(ids) => {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+                ids
+            }
+            None => Vec::new(env),
         }
     }
 
