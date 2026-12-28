@@ -35,6 +35,13 @@ fn register_named(
     school
 }
 
+/// Walks a freshly registered institution through the staged onboarding flow.
+fn onboard(env: &Env, client: &InstitutionRegistryClient, school: &Address) {
+    client.submit_documentation(school, &String::from_str(env, "sha256:kyb-pack"));
+    client.begin_verification(school);
+    client.verify(school);
+}
+
 fn register_school(env: &Env, client: &InstitutionRegistryClient) -> (Address, Address) {
     let school = Address::generate(env);
     let payout = Address::generate(env);
@@ -131,7 +138,7 @@ fn verify_makes_institution_payable() {
     let (env, client, _admin) = setup();
     let (school, payout) = register_school(&env, &client);
 
-    client.verify(&school);
+    onboard(&env, &client, &school);
 
     assert!(client.is_verified(&school));
     assert_eq!(client.payout_of(&school), payout);
@@ -145,7 +152,7 @@ fn verify_makes_institution_payable() {
 fn verify_rejects_already_verified() {
     let (env, client, _admin) = setup();
     let (school, _payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let err = client.try_verify(&school).err().unwrap().unwrap();
     assert_eq!(err, RegistryError::InvalidStatus);
 }
@@ -162,7 +169,7 @@ fn verify_rejects_unknown_institution() {
 fn suspend_blocks_payout_lookup() {
     let (env, client, _admin) = setup();
     let (school, _payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
 
     client.suspend(&school);
 
@@ -195,7 +202,7 @@ fn suspend_requires_verified_state() {
 fn suspended_institution_can_be_reinstated() {
     let (env, client, _admin) = setup();
     let (school, _payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     client.suspend(&school);
 
     client.verify(&school);
@@ -207,7 +214,7 @@ fn suspended_institution_can_be_reinstated() {
 fn update_payout_rotates_address() {
     let (env, client, _admin) = setup();
     let (school, _payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let new_payout = Address::generate(&env);
 
     client.update_payout(&school, &new_payout);
@@ -281,7 +288,7 @@ fn assert_payout_updated_event(
 fn update_payout_emits_event_with_old_and_new_addresses() {
     let (env, client, _admin) = setup();
     let (school, old_payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let new_payout = Address::generate(&env);
 
     client.update_payout(&school, &new_payout);
@@ -294,7 +301,7 @@ fn update_payout_emits_event_with_old_and_new_addresses() {
 fn update_payout_tracks_consecutive_rotations() {
     let (env, client, _admin) = setup();
     let (school, first_payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let second_payout = Address::generate(&env);
     let third_payout = Address::generate(&env);
 
@@ -322,7 +329,7 @@ fn update_payout_tracks_consecutive_rotations() {
 fn update_payout_emits_no_event_when_address_is_unchanged() {
     let (env, client, _admin) = setup();
     let (school, payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
 
     client.update_payout(&school, &payout);
 
@@ -370,7 +377,7 @@ fn update_payout_requires_institution_admin_auth() {
     let client = InstitutionRegistryClient::new(&env, &id);
     client.initialize(&registry_admin);
     let (school, original_payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let new_payout = Address::generate(&env);
 
     // Neither an unrelated address nor the registry admin may rotate a school's
@@ -482,7 +489,7 @@ fn the_outgoing_admin_keeps_its_powers_until_acceptance() {
     client.propose_admin(&incoming);
 
     // Still the admin, so verification must still work.
-    client.verify(&school);
+    onboard(&env, &client, &school);
     assert!(client.is_verified(&school));
 }
 
@@ -594,6 +601,8 @@ fn stats_count_pending_separately_from_verified() {
     let (env, client, _admin) = setup();
     let pending = register_named(&env, &client, "Pending College", "RW");
     let verified = register_named(&env, &client, "Verified Institute", "NG");
+    client.submit_documentation(&verified, &String::from_str(&env, "sha256:kyb-pack"));
+    client.begin_verification(&verified);
     client.verify(&verified);
 
     let stats = client.stats();
@@ -606,6 +615,8 @@ fn stats_count_pending_separately_from_verified() {
 fn stats_decrement_when_verified_institution_is_suspended() {
     let (env, client, _admin) = setup();
     let (school, _payout) = register_school(&env, &client);
+    client.submit_documentation(&school, &String::from_str(&env, "sha256:kyb-pack"));
+    client.begin_verification(&school);
     client.verify(&school);
     assert_eq!(client.stats().verified_count, 1);
 
@@ -626,6 +637,8 @@ fn stats_decrement_when_verified_institution_is_suspended() {
 fn stats_ignore_rejected_verify_calls() {
     let (env, client, _admin) = setup();
     let (school, _payout) = register_school(&env, &client);
+    client.submit_documentation(&school, &String::from_str(&env, "sha256:kyb-pack"));
+    client.begin_verification(&school);
     client.verify(&school);
 
     let err = client.try_verify(&school).err().unwrap().unwrap();
@@ -640,6 +653,12 @@ fn stats_agree_with_count_and_verified_flags() {
     let second = register_named(&env, &client, "Second", "RW");
     let third = register_named(&env, &client, "Third", "RW");
     let fourth = register_named(&env, &client, "Fourth", "RW");
+    client.submit_documentation(&first, &String::from_str(&env, "sha256:kyb-pack"));
+    client.begin_verification(&first);
+    client.submit_documentation(&second, &String::from_str(&env, "sha256:kyb-pack"));
+    client.begin_verification(&second);
+    client.submit_documentation(&third, &String::from_str(&env, "sha256:kyb-pack"));
+    client.begin_verification(&third);
     client.verify(&first);
     client.verify(&second);
     client.verify(&third);
@@ -736,9 +755,9 @@ fn list_includes_unverified_and_suspended_institutions() {
     let (env, client, _admin) = setup();
     let pending = register_named(&env, &client, "Pending School", "RW");
     let verified = register_named(&env, &client, "Verified School", "RW");
-    client.verify(&verified);
+    onboard(&env, &client, &verified);
     let suspended = register_named(&env, &client, "Suspended School", "RW");
-    client.verify(&suspended);
+    onboard(&env, &client, &suspended);
     client.suspend(&suspended);
 
     // list is an index of the registry, not a filter on status; callers decide
@@ -1072,7 +1091,7 @@ fn full_state_machine_walk_emits_one_event_per_transition() {
         RegistryError::InvalidStatus
     );
 
-    client.verify(&school);
+    onboard(&env, &client, &school);
     assert_eq!(events_from(&env, &id), 1);
     assert_eq!(
         client.get_institution(&school).status,
@@ -1126,7 +1145,7 @@ fn invalid_transitions_leave_state_untouched_and_emit_nothing() {
         InstitutionStatus::Pending
     );
 
-    client.verify(&school);
+    onboard(&env, &client, &school);
     assert_eq!(events_from(&env, &id), 1);
     let verified = client.get_institution(&school);
 

@@ -6,10 +6,24 @@ tuition payment from sponsors abroad.
 ## Getting registered
 
 Registration is permissionless: any wallet can submit your institution's
-details, starting as `Pending`. To appear in the web app's grant flow you
-must be **`Verified`** — the registry admin reviews pending registrations
-(name, country, payout address) and promotes them. Contact the maintainer
-(temieehade@gmail.com) for testnet verification.
+details, starting as `Pending`. Registration is the first of four onboarding
+stages, mirroring a KYB review:
+
+1. **Application** — `register` records name, country and payout address.
+2. **Documentation** — `submit_documentation` stores a 1–128 byte hash of your
+   KYB pack (usually a SHA-256 digest). The documents themselves stay off-chain.
+3. **Verification** — `begin_verification` puts the application in the registry
+   admin's review queue.
+4. **Activated** — the registry admin calls `verify` and you become
+   **`Verified`**, which is what makes your institution payable.
+
+Steps 1–3 are signed by your institution's admin address; only step 4 needs the
+registry admin. Each step emits an event, and `onboarding_stage` reports where
+an application currently sits. Contact the maintainer (temieehade@gmail.com)
+for testnet verification.
+
+If you are suspended later, reinstatement is a single `verify` call — the
+onboarding stages are not repeated.
 
 Your registration carries two addresses:
 

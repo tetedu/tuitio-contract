@@ -106,6 +106,8 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
         &String::from_str(&env, "Tuitio University"),
         &String::from_str(&env, "ID"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     set_time(&env, 1_700_000_200);

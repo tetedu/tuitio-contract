@@ -15,8 +15,8 @@ fits inside Stellar mainnet's per-invocation resource limits.
 - `get_terms`: a single grant with 100 terms, which is used as the high-end
   grant size because the contract does not currently cap `terms_total`. One
   term is attested before reading the full timeline.
-- `sweep`: 20 grants (the contract's `MAX_SWEEP` batch limit), each with two
-  terms and the first term attested. The ledger timestamp is advanced past the
+- `sweep`: as many grants as the contract's default `max_batch_size` reports
+  (15), each with two terms and the first term attested. The ledger timestamp is advanced past the
   dispute window before calling `sweep`.
 - Run with:
 
@@ -32,8 +32,8 @@ instructions and 41,943,040 memory bytes.
 
 | Call | CPU instructions | CPU limit used | Memory bytes | Memory limit used |
 | --- | ---: | ---: | ---: | ---: |
-| `get_terms` (100 terms) | 5,087,324 | 1.27% | 1,168,181 | 2.79% |
-| `sweep` (20 grants) | 9,646,247 | 2.41% | 2,384,056 | 5.68% |
+| `get_terms` (100 terms) | 5,440,788 | 1.36% | 1,265,149 | 3.02% |
+| `sweep` (15 grants) | 15,063,993 | 3.77% | 3,525,756 | 8.41% |
 
 Both operations use well under 10% of the mainnet per-invocation budget in
 this benchmark, leaving headroom for larger term lists and batch entries when
@@ -45,7 +45,7 @@ The test also asserts generous ceilings around the observed costs so a future
 change that unexpectedly increases work per item fails CI:
 
 - `get_terms` (100 terms): CPU <= 10,000,000, memory <= 2,500,000 bytes.
-- `sweep` (20 grants): CPU <= 20,000,000, memory <= 5,000,000 bytes.
+- `sweep` (default batch): CPU <= 26,000,000, memory <= 5,000,000 bytes.
 
 These ceilings are not protocol limits; they are early-warning guards for
 this benchmark shape. Update them alongside the documented numbers when the

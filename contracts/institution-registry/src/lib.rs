@@ -4,10 +4,13 @@
 //! Answers exactly one question for the rest of the protocol: *is this address
 //! a legitimate tuition payee?*
 //!
-//! Registration is permissionless — any address may submit itself as `Pending`.
-//! Only the registry admin can promote a record to `Verified`, and only
-//! `Verified` institutions pass [`InstitutionRegistry::is_verified`], which the
-//! tuition escrow calls before it will accept a grant.
+//! Onboarding runs in stages. Registration is permissionless — any address may
+//! submit itself as `Pending`, which puts it at
+//! [`OnboardingStage::Application`]. The institution then supplies a
+//! documentation hash, the admin opens the review, and finally the admin
+//! activates the record. Only an activated (`Verified`) institution passes
+//! [`InstitutionRegistry::is_verified`], which the tuition escrow calls before
+//! it will accept a grant.
 //!
 //! Suspension is reversible and does not claw back funds already escrowed; it
 //! only prevents new grants from naming the institution.
@@ -31,8 +34,9 @@ mod version_test;
 
 pub use errors::RegistryError;
 pub use types::{
-    DataKey, Institution, InstitutionReputation, InstitutionStatus, PendingUpgrade, RegistryStats,
-    CONTRACT_VERSION, COUNTRY_LEN, MAX_CONTACT_LEN, MAX_NAME_LEN, MAX_PAGE, MAX_REPUTATION_SCORE,
+    DataKey, Institution, InstitutionReputation, InstitutionStatus, OnboardingStage,
+    PendingUpgrade, RegistryStats, CONTRACT_VERSION, COUNTRY_LEN, MAX_CONTACT_LEN, MAX_NAME_LEN,
+    MAX_PAGE, MAX_REPUTATION_SCORE,
 };
 
 use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, String, Vec};
@@ -68,6 +72,10 @@ const DISPUTE_REFUND_PENALTY: u64 = 150;
 const EXPERIENCE_POINTS: u64 = 200;
 /// Completed grants needed for the full experience component.
 const EXPERIENCE_GRANTS_CAP: u64 = 20;
+
+/// Longest accepted onboarding document hash, in bytes. An IPFS CID or a
+/// hex SHA-256 digest fits comfortably.
+const MAX_DOCUMENT_HASH_LEN: u32 = 128;
 
 /// Delay between proposing and applying an upgrade: a week for a sponsor who
 /// objects to see the proposal and cancel their grant first.
@@ -121,8 +129,10 @@ assert_eq!(client.admin(), admin);
         Ok(())
     }
 
-    /// Submits a self-registration. The record starts in [`InstitutionStatus::Pending`]
-    /// and cannot receive tuition until the admin verifies it.
+    /// Submits a self-registration, the first onboarding stage. The record
+    /// starts in [`InstitutionStatus::Pending`] at
+    /// [`OnboardingStage::Application`] and cannot receive tuition until it has
+    /// supplied documentation, been taken into review, and been activated.
     ///
     /// Re-registration is rejected with [`RegistryError::InstitutionExists`],
     /// so a `Verified` or `Suspended` record cannot be reset to `Pending` by
@@ -197,6 +207,8 @@ assert!(!client.is_verified(&school)); // starts Pending
             registered_at: env.ledger().timestamp(),
             contact_hash: None,
             contact_channel: None,
+            stage: OnboardingStage::Application,
+            documentation_hash: None,
         };
         env.storage().persistent().set(&key, &record);
         env.storage()
@@ -232,7 +244,79 @@ assert!(!client.is_verified(&school)); // starts Pending
         Ok(())
     }
 
-    /// Promotes a `Pending` or `Suspended` institution to `Verified`.
+    /// Second onboarding stage: the institution supplies proof of its
+    /// documentation.
+    ///
+    /// `document_hash` is stored as supplied, so it should be an IPFS CID or a
+    /// SHA-256 digest of the KYB pack, never the documents themselves. Moves
+    /// the record from [`OnboardingStage::Application`] to
+    /// [`OnboardingStage::Documentation`]. Re-submitting while the admin is
+    /// already reviewing is refused, so a record cannot change its evidence
+    /// out from under an open review.
+    ///
+    /// Authorises: the institution's own `admin` address.
+    pub fn submit_documentation(
+        env: Env,
+        institution: Address,
+        document_hash: String,
+    ) -> Result<(), RegistryError> {
+        let mut record = Self::load(&env, &institution)?;
+        record.admin.require_auth();
+
+        if record.stage != OnboardingStage::Application {
+            return Err(RegistryError::InvalidOnboardingStage);
+        }
+        if document_hash.is_empty() || document_hash.len() > MAX_DOCUMENT_HASH_LEN {
+            return Err(RegistryError::InvalidMetadata);
+        }
+
+        record.documentation_hash = Some(document_hash.clone());
+        record.stage = OnboardingStage::Documentation;
+        Self::store(&env, &institution, &record);
+
+        events::DocumentationSubmitted {
+            institution,
+            document_hash,
+            submitted_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Third onboarding stage: the institution asks for its review to start.
+    ///
+    /// Requires documentation to be on file, which is what makes the review
+    /// auditable — an application cannot queue itself before saying what it is
+    /// submitting. Moves the record from [`OnboardingStage::Documentation`] to
+    /// [`OnboardingStage::Verification`], where it waits for the admin's
+    /// [`Self::verify`].
+    ///
+    /// Authorises: the institution's own `admin` address.
+    pub fn begin_verification(env: Env, institution: Address) -> Result<(), RegistryError> {
+        let mut record = Self::load(&env, &institution)?;
+        record.admin.require_auth();
+        if record.stage != OnboardingStage::Documentation {
+            return Err(RegistryError::InvalidOnboardingStage);
+        }
+
+        record.stage = OnboardingStage::Verification;
+        Self::store(&env, &institution, &record);
+
+        events::VerificationStarted {
+            institution,
+            started_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Final onboarding stage: activates a reviewed institution as `Verified`.
+    ///
+    /// Refused with `OnboardingIncomplete` until the record has reached
+    /// [`OnboardingStage::Verification`], so the single-step path this replaces
+    /// can no longer skip documentation and review. An already-activated
+    /// institution stays eligible, which is what lets a suspended institution
+    /// be brought back.
     ///
     /// A `Deactivated` institution is refused. Letting the admin bring it back
     /// would skip the cooldown; the way back is [`Self::register`].
@@ -255,6 +339,8 @@ assert!(!client.is_verified(&school)); // starts Pending
 # let school = Address::generate(&env);
 # let payout = Address::generate(&env);
 # client.register(&school, &payout, &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# client.submit_documentation(&school, &String::from_str(&env, "sha256:kyb-pack"));
+# client.begin_verification(&school);
 client.verify(&school);
 assert!(client.is_verified(&school));
 ```
@@ -272,7 +358,14 @@ assert!(client.is_verified(&school));
         ) {
             return Err(RegistryError::InvalidStatus);
         }
+        if !matches!(
+            record.stage,
+            OnboardingStage::Verification | OnboardingStage::Activated
+        ) {
+            return Err(RegistryError::OnboardingIncomplete);
+        }
         record.status = InstitutionStatus::Verified;
+        record.stage = OnboardingStage::Activated;
         Self::store(&env, &institution, &record);
         let verified: u32 = env
             .storage()
@@ -311,6 +404,8 @@ assert!(client.is_verified(&school));
 # let school = Address::generate(&env);
 # let payout = Address::generate(&env);
 # client.register(&school, &payout, &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# client.submit_documentation(&school, &String::from_str(&env, "sha256:kyb-pack"));
+# client.begin_verification(&school);
 # client.verify(&school);
 client.suspend(&school);
 // Suspension takes effect once its one-day timelock has passed.
@@ -451,6 +546,8 @@ assert!(!client.is_verified(&school));
 # let school = Address::generate(&env);
 # let payout = Address::generate(&env);
 # client.register(&school, &payout, &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# client.submit_documentation(&school, &String::from_str(&env, "sha256:kyb-pack"));
+# client.begin_verification(&school);
 # client.verify(&school);
 let new_payout = Address::generate(&env);
 client.update_payout(&school, &new_payout);
@@ -883,6 +980,18 @@ assert_eq!(record.payout, payout);
         Self::load(&env, &institution)
     }
 
+    /// Current position of an institution in the onboarding flow.
+    ///
+    /// Lets a dashboard render the onboarding checklist — application,
+    /// documentation, review, activation — without reading the whole record,
+    /// and lets the admin find records waiting for review.
+    pub fn onboarding_stage(
+        env: Env,
+        institution: Address,
+    ) -> Result<OnboardingStage, RegistryError> {
+        Ok(Self::load(&env, &institution)?.stage)
+    }
+
     /// Returns the payout address, but only for a `Verified` institution.
     /// The escrow uses this so a suspended school cannot be paid.
     #[cfg_attr(
@@ -902,6 +1011,8 @@ assert_eq!(record.payout, payout);
 # let school = Address::generate(&env);
 # let payout = Address::generate(&env);
 # client.register(&school, &payout, &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# client.submit_documentation(&school, &String::from_str(&env, "sha256:kyb-pack"));
+# client.begin_verification(&school);
 # client.verify(&school);
 assert_eq!(client.payout_of(&school), payout);
 ```
@@ -938,6 +1049,8 @@ assert_eq!(client.payout_of(&school), payout);
 # let payout = Address::generate(&env);
 # client.register(&school, &payout, &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 assert!(!client.is_verified(&school));
+# client.submit_documentation(&school, &String::from_str(&env, "sha256:kyb-pack"));
+# client.begin_verification(&school);
 client.verify(&school);
 assert!(client.is_verified(&school));
 ```

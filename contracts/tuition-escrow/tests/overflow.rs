@@ -58,6 +58,8 @@ fn setup() -> Fixture<'static> {
         &String::from_str(&env, "Overflow College"),
         &String::from_str(&env, "RW"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     Fixture {

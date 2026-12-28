@@ -116,6 +116,8 @@ fn world(terms_total: u32, dispute_window: Option<u64>) -> World {
         &String::from_str(&env, "Property School"),
         &String::from_str(&env, "RW"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     let grant_id = escrow.create_grant(

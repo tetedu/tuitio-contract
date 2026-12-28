@@ -65,6 +65,8 @@ fn setup() -> Fixture {
         &String::from_str(&env, "Event School"),
         &String::from_str(&env, "RW"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     Fixture {

@@ -30,7 +30,7 @@ than a contract error.
 | 15 | `Overflow` | `term_amount * terms_total`, a cancel refund, or a locked-amount calculation overflowed `i128`. | Reduce `term_amount` or `terms_total` so the total fits in `i128`. |
 | 16 | `SettlementInFlight` | `cancel_grant` was called while the next term is attested or disputed. | Wait for the sponsor or admin to settle the open term, then cancel the remainder. |
 | 17 | `InvalidDisputeWindow` | `initialize` received a zero `dispute_window`. | Deploy with a positive number of seconds. |
-| 18 | `BatchTooLarge` | `sweep` or `settleable` received more than 20 grant ids. | Chunk the ids into batches of at most 20. |
+| 18 | `BatchTooLarge` | A batch exceeded its limit: `sweep` or `settleable` received more than `max_batch_size` (default 15), `prune` more than `MAX_PRUNE`, or `archive` more than `MAX_ARCHIVE`. | Chunk the ids to fit the limit, or read `get_max_batch_size` first. |
 | 19 | `InvalidEvidenceHash` | `attest_term` received an `evidence_hash` that was empty or longer than `MAX_EVIDENCE_HASH_LEN`. | Send a non-empty hash within the length limit, or omit it entirely. |
 | 20 | `TemplateNotFound` | A grant-template id was supplied that no template is stored under. | Create the template first, or read the stored ids before referencing one. |
 | 21 | `InvalidBatchSize` | `set_max_batch_size` received zero or a value above `MAX_BATCH_SIZE_CEILING`. | Choose a size between 1 and the ceiling so a batch stays inside the ledger resource budget. |
@@ -38,6 +38,9 @@ than a contract error.
 | 23 | `NoPendingAdmin` | `accept_admin` or `cancel_admin_proposal` ran without an outstanding handover. | Check `pending_admin` before calling; propose an admin first. |
 | 24 | `NoPendingUpgrade` | `cancel_upgrade` or `apply_upgrade` ran with no upgrade proposal outstanding. | Check `pending_upgrade` before calling; the admin proposes first. |
 | 25 | `UpgradeTimelockActive` | `apply_upgrade` ran before the proposal's timelock elapsed. | Read `executable_after` from `pending_upgrade` and retry once that ledger time has passed. |
+| 22 | `DependencyNotReleased` | `attest_term` targeted a grant whose `depends_on` predecessor has not released every term yet. | Settle the predecessor first: `attest_term` refuses until it reaches `Completed`. |
+| 23 | `GrantNotArchived` | `get_archived_grant` was called for a grant that is still live, was pruned, or never existed. | Use `get_grant` while the grant is live; only `archive` writes a cold record. |
+| 24 | `InvalidDependency` | `create_dependent_grant` named a predecessor that is unknown, cancelled, or not earlier than the new grant. | Point the new grant at an existing active or completed grant with a lower id. |
 
 ## `RegistryError` (`institution-registry`)
 
@@ -54,6 +57,8 @@ than a contract error.
 | 9 | `NoPendingOperator` | `accept_operator` or `cancel_operator_proposal` ran without an outstanding operator handover for that institution. | Check `pending_operator` before calling; the current operator proposes first. |
 | 10 | `NoPendingUpgrade` | `cancel_upgrade` or `apply_upgrade` ran with no upgrade proposal outstanding. | Check `pending_upgrade` before calling; the admin proposes first. |
 | 11 | `UpgradeTimelockActive` | `apply_upgrade` ran before the proposal's timelock elapsed. | Read `executable_after` from `pending_upgrade` and retry once that ledger time has passed. |
+| 9 | `InvalidOnboardingStage` | `submit_documentation` or `begin_verification` ran from the wrong stage, or documentation was submitted twice. | Read `onboarding_stage` and call the next step only. |
+| 10 | `OnboardingIncomplete` | `verify` was called before the registration reached the `Verification` stage. | Walk `submit_documentation` then `begin_verification` before activating. |
 
 Note: `RegistryError::InvalidStatus` shares numeric code 6 with
 `EscrowError::InvalidAmount`. When an escrow call fails inside a registry

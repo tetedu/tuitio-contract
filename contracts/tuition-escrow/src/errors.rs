@@ -147,4 +147,10 @@ pub enum EscrowError {
     DisputeNotFound = 68,
     /// The amendment was cancelled by a grant party.
     AmendmentCancelled = 69,
+    /// The grant's predecessor has not finished releasing its terms yet.
+    DependencyNotReleased = 70,
+    /// No archived record exists for the supplied grant id.
+    GrantNotArchived = 71,
+    /// A dependency must name an existing grant created earlier.
+    InvalidDependency = 72,
 }

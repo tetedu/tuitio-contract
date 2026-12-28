@@ -57,6 +57,8 @@ fn version_survives_registry_mutations() {
         &String::from_str(&env, "Version Test College"),
         &String::from_str(&env, "RW"),
     );
+    client.submit_documentation(&school, &String::from_str(&env, "sha256:kyb-pack"));
+    client.begin_verification(&school);
     client.verify(&school);
     client.suspend(&school);
 

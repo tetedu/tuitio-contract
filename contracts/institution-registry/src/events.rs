@@ -28,6 +28,25 @@ pub struct InstitutionContactUpdated {
     pub contact_channel: Option<String>,
 }
 
+/// An institution supplied its onboarding documentation.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DocumentationSubmitted {
+    #[topic]
+    pub institution: Address,
+    pub document_hash: String,
+    pub submitted_at: u64,
+}
+
+/// The admin opened the onboarding review for an institution.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VerificationStarted {
+    #[topic]
+    pub institution: Address,
+    pub started_at: u64,
+}
+
 /// The admin promoted an institution to `Verified`. It can now receive tuition.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]

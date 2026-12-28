@@ -51,9 +51,23 @@
 //! address. The sponsor's check is cancelling before a term unlocks. The
 //! schedule cannot be edited afterwards, because the institution relies on it.
 
+//!
+//! ## Milestone ordering across grants
+//!
+//! Terms inside one grant already settle strictly in order. A grant may also be
+//! created with a predecessor ([`TuitionEscrow::create_dependent_grant`]), which
+//! blocks attestation of its first term until the predecessor has released
+//! every term of its own. That is how a multi-year programme chains its phases:
+//! year two cannot start until year one finished.
+//!
+//! ## Cold storage
+//!
+//! [`TuitionEscrow::archive`] moves a finished grant out of hot state, keeping a
+//! compact [`ArchivedGrant`] as proof. [`TuitionEscrow::prune`] is the heavier
+//! option that drops the record entirely.
+
 #[cfg(test)]
 extern crate std;
-
 mod errors;
 mod events;
 mod registry;
@@ -75,10 +89,11 @@ mod version_test;
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
 pub use types::{
-    Amendment, Analytics, Config, DataKey, Dispute, DisputeTier, DisputeTierConfig, Grant,
-    GrantRateLimitConfig, GrantSettings, GrantStatus, MultiSigConfig, MultiSigProposal, Operation,
-    PendingUpgrade, SkipReason, SponsorGrantRateLimit, Term, TermCounts, TermStatus, AMENDMENT_TTL,
-    CONTRACT_VERSION, DEFAULT_PROPOSAL_TTL, MAX_EVIDENCE_HASH_LEN, MAX_PAGE, MAX_SIGNERS,
+    Amendment, Analytics, ArchivedGrant, Config, DataKey, Dispute, DisputeTier, DisputeTierConfig,
+    Grant, GrantRateLimitConfig, GrantSettings, GrantStatus, MultiSigConfig, MultiSigProposal,
+    Operation, PendingUpgrade, SkipReason, SponsorGrantRateLimit, SponsorPortfolio, Term,
+    TermCounts, TermStatus, AMENDMENT_TTL, CONTRACT_VERSION, DEFAULT_PROPOSAL_TTL,
+    MAX_EVIDENCE_HASH_LEN, MAX_PAGE, MAX_SIGNERS,
 };
 
 use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, String, Vec};
@@ -89,7 +104,13 @@ const INSTANCE_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 60;
 /// Most grants a single `sweep` will settle. Each one costs a grant read, a
 /// term read, a cross-contract call and a token transfer, so the cap keeps a
 /// batch inside the ledger's resource budget.
-const MAX_SWEEP: u32 = 20;
+/// The batch size a contract starts with, changeable by the admin through
+/// [`TuitionEscrow::set_max_batch_size`]. The cap keeps a batch inside the
+/// ledger's resource budget and has to leave room for the events a settling
+/// grant emits — a term release plus the completion summary, roughly 830 bytes
+/// each — because a batch of grants that all finish in the same call is what
+/// pushes a larger batch over the 16 KiB event limit.
+const MAX_SWEEP: u32 = 15;
 /// Highest maximum batch size an admin may configure. Keeps every batched
 /// entrypoint within the ledger's resource budget.
 const MAX_BATCH_SIZE_CEILING: u32 = 100;
@@ -117,6 +138,15 @@ pub const UPGRADE_TIMELOCK_SECS: u64 = 7 * 24 * 60 * 60;
 /// executed. The effective delay is the longer of this and the grant's
 /// dispute window, so recovery can never outrun a dispute.
 pub const MIN_RECOVERY_DELAY: u64 = 7 * 24 * 60 * 60;
+
+/// Maximum grants a single `archive` call will move. Archiving also deletes
+/// every per-term entry of each grant, so this cap is half of `MAX_PRUNE` to
+/// keep the write set inside the ledger's budget.
+const MAX_ARCHIVE: u32 = 10;
+/// Archived records are the long-lived proof of a finished grant, so they are
+/// kept further out than live entries.
+const ARCHIVE_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 90;
+const ARCHIVE_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 365;
 
 const HOUR_IN_SECONDS: u64 = 60 * 60;
 const DAY_IN_SECONDS: u64 = 24 * HOUR_IN_SECONDS;
@@ -329,6 +359,8 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 let grant_id = escrow.create_grant(
     &sponsor,
@@ -440,6 +472,12 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             _ => 1,
         };
 
+        let grant_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextGrantId)
+            .unwrap_or(0);
+
         let registry_client = RegistryClient::new(&env, &config.registry);
         if !registry_client.is_verified(&institution) {
             return Err(EscrowError::InstitutionNotVerified);
@@ -476,6 +514,7 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             total_refunded: 0,
             total_disputed: 0,
             dispute_window: 0,
+            depends_on: None,
         };
         // Effects before interaction: record the grant and its schedule before
         // calling the token. A trap rolls every write back.
@@ -499,6 +538,10 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             .set(&DataKey::NextGrantId, &(grant_id + 1));
         Self::add_locked(&env, total)?;
         Self::change_active_grants(&env, 1)?;
+        Self::update_portfolio(&env, &sponsor, |p| {
+            p.total_funded += total;
+            p.active_grants += 1;
+        });
         Self::bump_instance(&env);
 
         token::TokenClient::new(&env, &token_id).transfer(
@@ -521,8 +564,11 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
     /// window. Moves no funds.
     ///
     /// Terms must be attested in order, so an institution cannot claim term 5
-    /// while term 2 is unresolved. An optional off-chain proof hash (an IPFS
-    /// CID or SHA-256 digest) can be attached to the attestation for audit.
+    /// while term 2 is unresolved. A grant created with a predecessor is also
+    /// gated on that predecessor finishing: until it reaches `Completed`, no
+    /// term of this grant can be attested, which is what keeps the phases of a
+    /// programme in order. An optional off-chain proof hash (an IPFS CID or a
+    /// SHA-256 digest) can be attached to the attestation for audit.
     ///
     /// Before the attestation is validated, a previous term that is already
     /// past its dispute window is settled in the same call (lazy release). That
@@ -562,6 +608,8 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 escrow.attest_term(&grant_id, &0, &None);
@@ -606,6 +654,11 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
         }
         if Self::schedule(&env, grant_id).is_some() {
             return Err(EscrowError::ScheduledGrant);
+        }
+        if let Some(predecessor) = grant.depends_on {
+            if !Self::predecessor_settled(&env, predecessor) {
+                return Err(EscrowError::DependencyNotReleased);
+            }
         }
         Self::require_in_range(&grant, term_index)?;
         // INVARIANT[INV-ESC-004]: terms settle strictly in order, so only the
@@ -744,6 +797,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 # escrow.attest_term(&grant_id, &0, &None);
@@ -811,6 +866,9 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
         if token_id == grant.token {
             grant.total_released += amount;
             Self::record_release(&env, amount, now, attested_at)?;
+            Self::update_portfolio(&env, &grant.sponsor, |p| {
+                p.total_released += amount;
+            });
         }
         Self::advance(&env, grant_id, &mut grant)?;
         Self::pay(&env, &grant.token, &payout, grant.term_amount);
@@ -874,6 +932,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 # escrow.attest_term(&grant_id, &0, &None);
@@ -938,6 +998,9 @@ assert_eq!(released, 1);
                 analytics_release_time_sum = analytics_release_time_sum
                     .checked_add(now.saturating_sub(attested_at))
                     .ok_or(EscrowError::Overflow)?;
+                Self::update_portfolio(&env, &grant.sponsor, |p| {
+                    p.total_released += amount;
+                });
             }
             Self::advance(&env, grant_id, &mut grant)?;
             Self::pay(&env, &grant.token, &payout, grant.term_amount);
@@ -1001,6 +1064,8 @@ assert_eq!(released, 1);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 # escrow.attest_term(&grant_id, &0, &None);
@@ -1037,8 +1102,13 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Disputed);
         Self::put_term(&env, grant_id, term_index, &term);
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &grant.token);
-        grant.total_disputed += Self::first_token_owed(&env, grant_id, term_index, &grant);
+        let disputed = Self::first_token_owed(&env, grant_id, term_index, &grant);
+        grant.total_disputed += disputed;
         Self::put_grant(&env, grant_id, &grant);
+        Self::update_portfolio(&env, &grant.sponsor, |p| {
+            p.total_disputed += disputed;
+            p.pending_disputes += 1;
+        });
 
         RegistryClient::new(&env, &config.registry).record_dispute(&grant.institution);
 
@@ -1080,6 +1150,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Disputed);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 # escrow.attest_term(&grant_id, &0, &None);
@@ -1114,6 +1186,16 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
         // token, whichever way it goes.
         let (token_id, amount) = Self::term_owed(&env, grant_id, term_index, &grant);
         let counts_toward_totals = token_id == grant.token;
+        Self::update_portfolio(&env, &grant.sponsor, |p| {
+            p.pending_disputes = p.pending_disputes.saturating_sub(1);
+            if counts_toward_totals {
+                if release {
+                    p.total_released += amount;
+                } else {
+                    p.total_refunded += amount;
+                }
+            }
+        });
         if release {
             // INVARIANT[INV-ESC-006]: a released dispute pays the registry payout.
             let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
@@ -1183,6 +1265,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 escrow.cancel_grant(&grant_id);
@@ -1254,6 +1338,11 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
         Self::put_grant(&env, grant_id, &grant);
         Self::record_refund(&env, refund)?;
         Self::change_active_grants(&env, -1)?;
+        Self::update_portfolio(&env, &grant.sponsor, |p| {
+            p.total_refunded += refund;
+            p.active_grants = p.active_grants.saturating_sub(1);
+            p.cancelled_grants += 1;
+        });
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &grant.token);
 
@@ -1340,6 +1429,9 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
     /// and release schedule of a pruned grant are left to expire under their
     /// existing TTL; callers should rely on the event history for historical grant data.
     /// Permissionless and limited to `MAX_PRUNE` ids per call.
+    ///
+    /// Pruning leaves nothing behind. Use [`Self::archive`] instead when the
+    /// settlement summary must stay readable on-chain.
     #[cfg_attr(
         not(target_family = "wasm"),
         doc = r#"
@@ -1364,6 +1456,8 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 # escrow.cancel_grant(&grant_id);
@@ -1389,36 +1483,127 @@ assert_eq!(pruned, 1);
                 continue;
             }
 
-            env.storage().persistent().remove(&key);
-            let beneficiary_key = DataKey::BeneficiaryGrants(grant.beneficiary.clone());
-            if let Some(ids) = env
-                .storage()
-                .persistent()
-                .get::<_, Vec<u64>>(&beneficiary_key)
-            {
-                let mut remaining = Vec::new(&env);
-                for id in ids.iter() {
-                    if id != grant_id {
-                        remaining.push_back(id);
-                    }
-                }
-                if remaining.is_empty() {
-                    env.storage().persistent().remove(&beneficiary_key);
-                } else {
-                    env.storage().persistent().set(&beneficiary_key, &remaining);
-                    env.storage().persistent().extend_ttl(
-                        &beneficiary_key,
-                        ENTRY_TTL_THRESHOLD,
-                        ENTRY_TTL_EXTEND,
-                    );
-                }
-            }
+            Self::drop_grant_record(&env, grant_id, &grant);
             events::GrantPruned { grant_id }.publish(&env);
             pruned += 1;
         }
 
         Self::bump_instance(&env);
         Ok(pruned)
+    }
+
+    /// Moves finished grants into cold storage as compact archival entries.
+    ///
+    /// A grant is eligible once it is `Completed` or `Cancelled`; active,
+    /// unknown and already-archived ids are skipped. Archiving deletes the full
+    /// grant record and every per-term record for it, then writes a single
+    /// [`ArchivedGrant`] carrying the settlement summary. That removes the
+    /// largest part of a finished grant's footprint — the per-term entries and
+    /// their TTL bumps — while keeping on-chain proof that the grant existed
+    /// and how its money settled.
+    ///
+    /// Permissionless, like [`Self::prune`], and capped at `MAX_ARCHIVE` ids
+    /// per call because each id also writes off `terms_total` term entries.
+    /// Archived grants stay readable through [`Self::get_archived_grant`];
+    /// [`Self::get_grant`] no longer finds them, so clients should fall back to
+    /// the archival record.
+    ///
+    /// Authorises: none.
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = r#"
+# Example
+
+```
+# use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+# use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+# use tuition_escrow::{GrantStatus, TuitionEscrow, TuitionEscrowClient};
+# let env = Env::default();
+# env.mock_all_auths();
+# let registry_id = env.register(InstitutionRegistry, ());
+# let registry = InstitutionRegistryClient::new(&env, &registry_id);
+# registry.initialize(&Address::generate(&env));
+# let escrow_id = env.register(TuitionEscrow, ());
+# let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+# escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+# let sponsor = Address::generate(&env);
+# let beneficiary = Address::generate(&env);
+# let institution = Address::generate(&env);
+# let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+# let token_id = sac.address();
+# token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
+# registry.verify(&institution);
+# let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
+# escrow.cancel_grant(&grant_id);
+assert_eq!(escrow.archive(&vec![&env, grant_id]), 1);
+assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
+```
+"#
+    )]
+    pub fn archive(env: Env, grant_ids: Vec<u64>) -> Result<u32, EscrowError> {
+        Self::config(&env)?;
+        if grant_ids.len() > MAX_ARCHIVE {
+            return Err(EscrowError::BatchTooLarge);
+        }
+
+        let now = env.ledger().timestamp();
+        let mut archived: u32 = 0;
+        for grant_id in grant_ids.iter() {
+            let Some(grant) = Self::load_grant(&env, grant_id) else {
+                continue;
+            };
+            if grant.status == GrantStatus::Active {
+                continue;
+            }
+
+            for term_index in 0..grant.terms_total {
+                env.storage()
+                    .persistent()
+                    .remove(&DataKey::Term(grant_id, term_index));
+            }
+            Self::drop_grant_record(&env, grant_id, &grant);
+            Self::put_archived(
+                &env,
+                grant_id,
+                &ArchivedGrant {
+                    sponsor: grant.sponsor.clone(),
+                    beneficiary: grant.beneficiary.clone(),
+                    institution: grant.institution.clone(),
+                    token: grant.token.clone(),
+                    term_amount: grant.term_amount,
+                    terms_total: grant.terms_total,
+                    status: grant.status,
+                    total_released: grant.total_released,
+                    total_refunded: grant.total_refunded,
+                    total_disputed: grant.total_disputed,
+                    archived_at: now,
+                },
+            );
+            Self::update_portfolio(&env, &grant.sponsor, |p| {
+                p.archived_grants += 1;
+                if grant.status == GrantStatus::Completed {
+                    p.completed_grants = p.completed_grants.saturating_sub(1);
+                } else {
+                    p.cancelled_grants = p.cancelled_grants.saturating_sub(1);
+                }
+            });
+
+            events::GrantArchived {
+                grant_id,
+                status: grant.status,
+                total_released: grant.total_released,
+                total_refunded: grant.total_refunded,
+                archived_at: now,
+            }
+            .publish(&env);
+            archived += 1;
+        }
+
+        Self::bump_instance(&env);
+        Ok(archived)
     }
 
     /// Creates a grant in which term `i` holds `amounts[i]` of `tokens[i]`.
@@ -1453,12 +1638,16 @@ assert_eq!(pruned, 1);
         }
 
         let grant_id = Self::next_grant_id(env.clone());
+        let mut total_funded: i128 = 0;
         for (i, (token_id, amount)) in tokens.iter().zip(amounts.iter()).enumerate() {
             token::TokenClient::new(&env, &token_id).transfer(
                 &sponsor,
                 env.current_contract_address(),
                 &amount,
             );
+            total_funded = total_funded
+                .checked_add(amount)
+                .ok_or(EscrowError::Overflow)?;
             let key = DataKey::TermAsset(grant_id, i as u32);
             env.storage().persistent().set(&key, &(token_id, amount));
             env.storage()
@@ -1491,6 +1680,9 @@ assert_eq!(pruned, 1);
             // Multi-token grants take the contract-wide window: there is no
             // per-grant override on this entrypoint to carry one.
             dispute_window: config.dispute_window,
+            // Dependencies are expressed on create_grant and
+            // create_dependent_grant; a multi-token grant stands alone.
+            depends_on: None,
         };
         Self::put_grant(&env, grant_id, &grant);
         Self::index_beneficiary(&env, &beneficiary, grant_id);
@@ -1508,6 +1700,10 @@ assert_eq!(pruned, 1);
         }
         Self::add_locked(&env, primary_locked)?;
         Self::change_active_grants(&env, 1)?;
+        Self::update_portfolio(&env, &sponsor, |p| {
+            p.total_funded += total_funded;
+            p.active_grants += 1;
+        });
         Self::bump_instance(&env);
 
         events::GrantCreated {
@@ -2417,6 +2613,8 @@ assert_eq!(pruned, 1);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 let grant = escrow.get_grant(&grant_id);
@@ -2426,6 +2624,112 @@ assert_eq!(grant.terms_total, 4);
     )]
     pub fn get_grant(env: Env, grant_id: u64) -> Result<Grant, EscrowError> {
         Self::get_grant_or_err(&env, grant_id)
+    }
+
+    /// Compact record of an archived grant.
+    ///
+    /// Archival removes the live grant record, so a client reading a finished
+    /// grant should fall back to this when [`Self::get_grant`] returns
+    /// `GrantNotFound`. Returns `GrantNotArchived` when the grant is still in
+    /// hot state or was pruned outright.
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = r#"
+# Example
+
+```
+# use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+# use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+# use tuition_escrow::{EscrowError, GrantStatus, TuitionEscrow, TuitionEscrowClient};
+# let env = Env::default();
+# env.mock_all_auths();
+# let registry_id = env.register(InstitutionRegistry, ());
+# let registry = InstitutionRegistryClient::new(&env, &registry_id);
+# registry.initialize(&Address::generate(&env));
+# let escrow_id = env.register(TuitionEscrow, ());
+# let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+# escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+# let sponsor = Address::generate(&env);
+# let beneficiary = Address::generate(&env);
+# let institution = Address::generate(&env);
+# let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+# let token_id = sac.address();
+# token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
+# registry.verify(&institution);
+# let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
+# assert!(matches!(
+#     escrow.try_get_archived_grant(&grant_id),
+#     Err(Ok(EscrowError::GrantNotArchived))
+# ));
+# escrow.cancel_grant(&grant_id);
+# escrow.archive(&vec![&env, grant_id]);
+let archived = escrow.get_archived_grant(&grant_id);
+assert_eq!(archived.status, GrantStatus::Cancelled);
+assert_eq!(archived.terms_total, 4);
+```
+"#
+    )]
+    pub fn get_archived_grant(env: Env, grant_id: u64) -> Result<ArchivedGrant, EscrowError> {
+        let key = DataKey::ArchivedGrant(grant_id);
+        let record: ArchivedGrant = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(EscrowError::GrantNotArchived)?;
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ARCHIVE_TTL_THRESHOLD, ARCHIVE_TTL_EXTEND);
+        Ok(record)
+    }
+
+    /// Lifetime aggregates for one sponsor: what it funded, what was paid out,
+    /// what came back, how its grants are distributed, and how many disputed
+    /// terms are still waiting on the admin.
+    ///
+    /// Reads a running total rather than walking the sponsor's grants, so the
+    /// cost is one storage read whether the sponsor funded one grant or a
+    /// thousand. A sponsor that never funded anything reads as all zeros.
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = r#"
+# Example
+
+```
+# use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
+# use soroban_sdk::{testutils::{Address as _, Ledger as _}, token, vec, Address, Env, String};
+# use tuition_escrow::{TuitionEscrow, TuitionEscrowClient};
+# let env = Env::default();
+# env.mock_all_auths();
+# let registry_id = env.register(InstitutionRegistry, ());
+# let registry = InstitutionRegistryClient::new(&env, &registry_id);
+# registry.initialize(&Address::generate(&env));
+# let escrow_id = env.register(TuitionEscrow, ());
+# let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+# escrow.initialize(&Address::generate(&env), &registry_id, &604_800);
+# let sponsor = Address::generate(&env);
+# let beneficiary = Address::generate(&env);
+# let institution = Address::generate(&env);
+# let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+# let token_id = sac.address();
+# token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
+# registry.verify(&institution);
+let empty = escrow.get_sponsor_portfolio(&sponsor);
+assert_eq!(empty.active_grants, 0);
+# escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
+let portfolio = escrow.get_sponsor_portfolio(&sponsor);
+assert_eq!(portfolio.total_funded, 200_0000000);
+assert_eq!(portfolio.active_grants, 1);
+```
+"#
+    )]
+    pub fn get_sponsor_portfolio(env: Env, sponsor: Address) -> SponsorPortfolio {
+        Self::load_portfolio(&env, &sponsor)
     }
 
     #[cfg_attr(
@@ -2452,6 +2756,8 @@ assert_eq!(grant.terms_total, 4);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Pending);
@@ -2503,6 +2809,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Pending);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 assert_eq!(escrow.get_terms(&grant_id).len(), 4);
@@ -2557,7 +2865,7 @@ assert_eq!(escrow.get_terms(&grant_id).len(), 4);
     /// A keeper calls this read-only to build the smallest `sweep` batch that
     /// does real work, instead of paying for a `sweep` whose entries mostly get
     /// skipped. Membership and order follow the input; unknown and ineligible
-    /// ids are dropped. The same `MAX_SWEEP` cap applies, so whatever this
+    /// ids are dropped. The same `max_batch_size` cap applies, so whatever this
     /// returns can be handed straight back to `sweep` in one call.
     #[cfg_attr(
         not(target_family = "wasm"),
@@ -2583,6 +2891,8 @@ assert_eq!(escrow.get_terms(&grant_id).len(), 4);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 # escrow.attest_term(&grant_id, &0, &None);
@@ -2662,6 +2972,8 @@ assert_eq!(escrow.settleable(&vec![&env, grant_id]), vec![&env, grant_id]);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 # let grant_id = escrow.create_grant(&sponsor, &beneficiary, &institution, &token_id, &50_0000000, &4, &None);
 assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
@@ -2734,6 +3046,8 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 assert_eq!(escrow.get_config().dispute_window, 604_800);
 ```
@@ -2982,6 +3296,8 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
+# registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+# registry.begin_verification(&institution);
 # registry.verify(&institution);
 assert_eq!(escrow.next_grant_id(), 0);
 ```
@@ -4155,6 +4471,94 @@ assert_eq!(escrow.next_grant_id(), 0);
         Ok(grant)
     }
 
+    /// Grant record without a TTL bump, for callers that only need a status.
+    fn load_grant(env: &Env, grant_id: u64) -> Option<Grant> {
+        env.storage().persistent().get(&DataKey::Grant(grant_id))
+    }
+
+    /// Terminal status of a grant, looking through an archived record when the
+    /// live one is gone.
+    fn grant_status(env: &Env, grant_id: u64) -> Option<GrantStatus> {
+        match Self::load_grant(env, grant_id) {
+            Some(grant) => Some(grant.status),
+            None => env
+                .storage()
+                .persistent()
+                .get::<_, ArchivedGrant>(&DataKey::ArchivedGrant(grant_id))
+                .map(|archived| archived.status),
+        }
+    }
+
+    /// True once a predecessor grant has released every term of its own.
+    ///
+    /// Archiving keeps a completed predecessor working as a dependency, so a
+    /// chain does not break when its earlier phases are moved to cold storage.
+    fn predecessor_settled(env: &Env, grant_id: u64) -> bool {
+        matches!(
+            Self::grant_status(env, grant_id),
+            Some(GrantStatus::Completed)
+        )
+    }
+
+    fn put_archived(env: &Env, grant_id: u64, record: &ArchivedGrant) {
+        let key = DataKey::ArchivedGrant(grant_id);
+        env.storage().persistent().set(&key, record);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ARCHIVE_TTL_THRESHOLD, ARCHIVE_TTL_EXTEND);
+    }
+
+    /// Drops a finished grant record and its id from the beneficiary index.
+    fn drop_grant_record(env: &Env, grant_id: u64, grant: &Grant) {
+        env.storage().persistent().remove(&DataKey::Grant(grant_id));
+        let beneficiary_key = DataKey::BeneficiaryGrants(grant.beneficiary.clone());
+        if let Some(ids) = env
+            .storage()
+            .persistent()
+            .get::<_, Vec<u64>>(&beneficiary_key)
+        {
+            let mut remaining = Vec::new(env);
+            for id in ids.iter() {
+                if id != grant_id {
+                    remaining.push_back(id);
+                }
+            }
+            if remaining.is_empty() {
+                env.storage().persistent().remove(&beneficiary_key);
+            } else {
+                env.storage().persistent().set(&beneficiary_key, &remaining);
+                env.storage().persistent().extend_ttl(
+                    &beneficiary_key,
+                    ENTRY_TTL_THRESHOLD,
+                    ENTRY_TTL_EXTEND,
+                );
+            }
+        }
+    }
+
+    fn load_portfolio(env: &Env, sponsor: &Address) -> SponsorPortfolio {
+        let key = DataKey::SponsorPortfolio(sponsor.clone());
+        match env.storage().persistent().get::<_, SponsorPortfolio>(&key) {
+            Some(portfolio) => {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+                portfolio
+            }
+            None => SponsorPortfolio::empty(),
+        }
+    }
+
+    fn update_portfolio(env: &Env, sponsor: &Address, change: impl FnOnce(&mut SponsorPortfolio)) {
+        let key = DataKey::SponsorPortfolio(sponsor.clone());
+        let mut portfolio = Self::load_portfolio(env, sponsor);
+        change(&mut portfolio);
+        env.storage().persistent().set(&key, &portfolio);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+    }
+
     fn put_grant(env: &Env, grant_id: u64, grant: &Grant) {
         let key = DataKey::Grant(grant_id);
         env.storage().persistent().set(&key, grant);
@@ -4330,6 +4734,7 @@ assert_eq!(escrow.next_grant_id(), 0);
             total_refunded: 0,
             total_disputed: 0,
             dispute_window: config.dispute_window,
+            depends_on: None,
         };
         Self::put_grant(env, grant_id, &grant);
         env.storage()
@@ -4513,6 +4918,10 @@ assert_eq!(escrow.next_grant_id(), 0);
         if grant.next_term == grant.terms_total {
             grant.status = GrantStatus::Completed;
             Self::clear_recovery(env, grant_id);
+            Self::update_portfolio(env, &grant.sponsor, |p| {
+                p.active_grants = p.active_grants.saturating_sub(1);
+                p.completed_grants += 1;
+            });
             events::GrantCompleted {
                 grant_id,
                 terms_total: grant.terms_total,

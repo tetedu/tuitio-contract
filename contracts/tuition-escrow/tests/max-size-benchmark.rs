@@ -2,9 +2,10 @@
 //! `sweep`.
 //!
 //! The escrow does not currently cap `terms_total`, so this test uses 100
-//! terms as the high-end grant size. `sweep` is measured at the contract's
-//! `MAX_SWEEP` batch limit of 20 grants. Both calls must fit within Stellar
-//! mainnet's per-invocation resource limits.
+//! terms as the high-end grant size. `sweep` is measured at the batch limit the
+//! contract itself reports, so a change to that limit keeps this benchmark
+//! honest instead of silently measuring a smaller batch. Both calls must fit
+//! within Stellar mainnet's per-invocation resource limits.
 
 use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
 use soroban_sdk::{
@@ -17,8 +18,6 @@ const TERM_AMOUNT: i128 = 50_0000000;
 const WINDOW: u64 = 7 * 24 * 60 * 60;
 /// High-end grant size used for the `get_terms` benchmark.
 const MAX_TERMS: u32 = 100;
-/// Matches the contract's `MAX_SWEEP` batch limit.
-const MAX_SWEEP: usize = 20;
 const GRANT_TERMS: u32 = 2;
 const TOTAL_FUNDING: i128 = 1_000_000_000_000;
 
@@ -70,6 +69,8 @@ fn setup() -> Fixture {
         &String::from_str(&env, "Benchmark College"),
         &String::from_str(&env, "RW"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     let escrow_id = env.register(TuitionEscrow, ());
@@ -153,9 +154,10 @@ fn get_terms_at_high_end_grant_size_stays_within_mainnet_resource_limits() {
 #[test]
 fn sweep_at_max_batch_stays_within_mainnet_resource_limits() {
     let f = setup();
-    let mut grant_ids: std::vec::Vec<u64> = std::vec::Vec::with_capacity(MAX_SWEEP);
+    let max_batch = f.escrow.get_max_batch_size() as usize;
+    let mut grant_ids: std::vec::Vec<u64> = std::vec::Vec::with_capacity(max_batch);
 
-    for expected_id in 0..MAX_SWEEP as u64 {
+    for expected_id in 0..max_batch as u64 {
         let grant_id = f.escrow.create_grant(
             &f.sponsor,
             &f.beneficiary,
@@ -181,24 +183,24 @@ fn sweep_at_max_batch_stays_within_mainnet_resource_limits() {
     }
     let released = f.escrow.sweep(&batch);
     let (cpu, memory) = invocation_budget(&f.env);
-    assert_within_mainnet_limits("sweep(20)", cpu, memory);
+    assert_within_mainnet_limits("sweep(max_batch)", cpu, memory);
     assert!(
         cpu <= SWEEP_CPU_CEILING,
-        "sweep(20) CPU {cpu} exceeded regression ceiling {SWEEP_CPU_CEILING}"
+        "sweep(max_batch) CPU {cpu} exceeded regression ceiling {SWEEP_CPU_CEILING}"
     );
     assert!(
         memory <= SWEEP_MEMORY_CEILING,
-        "sweep(20) memory {memory} exceeded regression ceiling {SWEEP_MEMORY_CEILING}"
+        "sweep(max_batch) memory {memory} exceeded regression ceiling {SWEEP_MEMORY_CEILING}"
     );
 
-    assert_eq!(released, MAX_SWEEP as u32);
+    assert_eq!(released, max_batch as u32);
     assert_eq!(
         f.token.balance(&f.school_payout),
-        TERM_AMOUNT * MAX_SWEEP as i128
+        TERM_AMOUNT * max_batch as i128
     );
     assert_eq!(
         f.token.balance(&f.escrow.address),
-        TERM_AMOUNT * MAX_SWEEP as i128
+        TERM_AMOUNT * max_batch as i128
     );
     for &grant_id in &grant_ids {
         let grant = f.escrow.get_grant(&grant_id);
@@ -207,5 +209,5 @@ fn sweep_at_max_batch_stays_within_mainnet_resource_limits() {
         assert_eq!(f.escrow.locked_amount(&grant_id), TERM_AMOUNT);
     }
 
-    println!("benchmark sweep({MAX_SWEEP}): CPU {cpu} / mem {memory}");
+    println!("benchmark sweep({max_batch}): CPU {cpu} / mem {memory}");
 }

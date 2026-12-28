@@ -23,6 +23,27 @@ pub enum InstitutionStatus {
     Deactivated = 3,
 }
 
+/// Position of an institution in the onboarding flow.
+///
+/// Registration is not one step but four, mirroring how a real KYB review
+/// runs: an application is submitted, the institution supplies its
+/// documentation, the admin opens the review, and only then is the record
+/// activated. Every step is its own call so each one can be audited, and the
+/// current position is readable with
+/// [`crate::InstitutionRegistry::onboarding_stage`].
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum OnboardingStage {
+    /// Application submitted by `register`; no documentation yet.
+    Application = 0,
+    /// Documentation hash supplied; waiting for the admin to pick it up.
+    Documentation = 1,
+    /// Admin opened the review; activation is the only step left.
+    Verification = 2,
+    /// Activated and able to receive tuition.
+    Activated = 3,
+}
+
 /// A school, university, or training provider eligible to receive tuition.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -48,6 +69,11 @@ pub struct Institution {
     /// Optional communication channel identifier, such as an email address or
     /// messaging handle, used to reach the institution during a dispute.
     pub contact_channel: Option<String>,
+    /// Position in the onboarding flow.
+    pub stage: OnboardingStage,
+    /// Document proof supplied during onboarding, such as an IPFS CID or a
+    /// SHA-256 digest of the submitted KYB pack.
+    pub documentation_hash: Option<String>,
 }
 
 /// Contract version reported by [`crate::InstitutionRegistry::version`].
@@ -146,3 +172,5 @@ pub struct PendingUpgrade {
 }
 /// Highest reputation score the model can produce.
 pub const MAX_REPUTATION_SCORE: u32 = 1000;
+/// Maximum accepted length for the onboarding documentation hash, in bytes.
+pub const MAX_DOCUMENT_HASH_LEN: u32 = 128;

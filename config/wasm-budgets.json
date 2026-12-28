@@ -16,6 +16,15 @@
       "budget_bytes": 94208,
       "baseline_bytes": 84768,
       "notes": "92 KiB. Baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after merging upstream's per-sponsor grant index with tiered dispute escalation, N-of-M multisig governance, mutual-consent amendments, and analytics views; roughly 11% headroom."
+      "budget_bytes": 24576,
+      "baseline_bytes": 22024,
+      "notes": "24 KiB. Measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 11% headroom. The staged onboarding flow adds submit_documentation, begin_verification and onboarding_stage, the stage gate inside verify, and two events, on top of the version entrypoint and stored CONTRACT_VERSION string."
+    },
+    "tuition_escrow": {
+      "artifact": "tuition_escrow.wasm",
+      "budget_bytes": 57344,
+      "baseline_bytes": 51192,
+      "notes": "56 KiB. Measured with Rust 1.96.0 and Stellar CLI 27.0.0; roughly 12% headroom. Term dependencies, archival and the sponsor portfolio add four entry points (create_dependent_grant, archive, get_archived_grant, get_sponsor_portfolio) plus bookkeeping on every grant mutation, on top of the per-sponsor grant index, multi-token grants, partial release and templates."
     }
   }
 }

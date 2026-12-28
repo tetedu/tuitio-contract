@@ -21,20 +21,57 @@ UpgradeTimelockActive=11`
 NoPendingAdmin=8` — see [Error reference](#registry-errors) for causes and
 handling.
 NoPendingAdmin=8, EscrowNotSet=9`
+NoPendingAdmin=8, InvalidOnboardingStage=9, OnboardingIncomplete=10`
 
 ### `initialize(admin: Address) -> Result<(), Error>`
 Sets the registry admin. Callable once. **Auth:** none (deployment-time).
 
 ### `register(caller: Address, payout: Address, name: String, country: String) -> Result<(), Error>`
-Self-register as an institution, starting `Pending`. `name` is 1–128 bytes;
-`country` is exactly 2 bytes (ISO alpha-2). Re-registering an existing address
-fails with `InstitutionExists`, so a `Verified` or `Suspended` record cannot be
-reset to `Pending`. **Auth:** `caller`. Emits `institution_registered`.
+Self-register as an institution, starting `Pending` at onboarding stage
+`Application`. `name` is 1–128 bytes; `country` is exactly 2 bytes (ISO
+alpha-2). Contact metadata starts empty and can be set with `update_contact`.
+Re-registering an existing address fails with `InstitutionExists`, so a
+`Verified` or `Suspended` record cannot be reset to `Application`.
+**Auth:** `caller`. Emits `institution_registered`.
+
+### Onboarding
+
+A registration walks four stages before it can be paid:
+
+| Stage | Reached by | Payable |
+| --- | --- | --- |
+| `Application` | `register` | no |
+| `Documentation` | `submit_documentation` | no |
+| `Verification` | `begin_verification` | no |
+| `Activated` | `verify` | yes |
+
+### `submit_documentation(institution: Address, documentation_hash: String) -> Result<(), Error>`
+Record the KYB pack for a registration. `documentation_hash` is 1–128 bytes,
+normally a SHA-256 digest of the uploaded bundle; the document itself stays
+off-chain. Accepted once, and only from `Application` — a later call returns
+`InvalidOnboardingStage`. **Auth:** the institution's own admin address. Emits
+`documentation_submitted`.
+
+### `begin_verification(institution: Address) -> Result<(), Error>`
+Move a registration from `Documentation` to `Verification`, the queue the
+registry admin reviews. Returns `InvalidOnboardingStage` when no documentation
+is on file. **Auth:** the institution's own admin address. Emits
+`verification_started`.
 
 ### `verify(institution: Address) -> Result<(), Error>`
 Promote a `Pending` or `Suspended` institution to `Verified`. A `Deactivated`
 institution is refused with `InvalidStatus`, so the admin cannot bypass its
 cooldown. **Auth:** registry admin. Emits `institution_verified`.
+Promote a registration to `Verified` and stage `Activated`, or reinstate a
+`Suspended` institution. A first-time verification needs the registration to
+be in `Verification`; otherwise it returns `OnboardingIncomplete`, so the admin
+cannot activate a registration that never submitted documentation. Suspended
+institutions keep their `Activated` stage, so reinstatement needs no new
+paperwork. **Auth:** registry admin. Emits `institution_verified`.
+
+### `onboarding_stage(institution: Address) -> Result<OnboardingStage, Error>`
+Read. Current stage of one registration, for onboarding dashboards and for
+checking where an application is stuck.
 
 ### `suspend(institution: Address) -> Result<(), Error>`
 Move a `Verified` institution to `Suspended`. Existing grants are untouched;
@@ -179,8 +216,8 @@ Withdraw an outstanding handover. Traps with `NoPendingAdmin` when there is
 none. **Auth:** current admin. Emits `admin_proposal_cancelled`.
 
 ### `get_institution(institution: Address) -> Result<Institution, Error>`
-Read. Returns `{admin, payout, name, country, status, registered_at,
-contact_hash, contact_channel}`.
+Read. Returns `{admin, payout, name, country, status, stage, documentation_hash,
+registered_at, contact_hash, contact_channel}`.
 
 ### `payout_of(institution: Address) -> Result<Address, Error>`
 Read, but only for `Verified` institutions — traps with `InvalidStatus`
@@ -220,6 +257,8 @@ InvalidToken=22, NoPendingAdmin=23, NoPendingUpgrade=24,
 UpgradeTimelockActive=25`
 TokenNotAllowed=19`
 InvalidEvidenceHash=19, InvalidRateLimit=20, RateLimitExceeded=21`
+InvalidEvidenceHash=19, TemplateNotFound=20, InvalidBatchSize=21,
+DependencyNotReleased=22, GrantNotArchived=23, InvalidDependency=24`
 
 ### `initialize(admin: Address, registry: Address, dispute_window: u64) -> Result<(), Error>`
 Configure the escrow. `admin` resolves disputes (separate role from the
@@ -227,6 +266,9 @@ registry admin by design). `dispute_window` is in seconds and must be
 non-zero. **Auth:** `admin` (the address being installed). The stored `Config`
 also includes `max_batch_size`, initialised to `MAX_SWEEP` (20), which bounds
 every batched entrypoint.
+non-zero. **Auth:** none (deployment-time). The stored `Config` also includes
+`max_batch_size`, initialised to `MAX_SWEEP` (15), which bounds every batched
+entrypoint.
 
 ### `create_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32, dispute_window: Option<u64>) -> Result<u64, Error>`
 Creates a grant and pulls `term_amount × terms_total` from the sponsor into
@@ -305,6 +347,23 @@ settlement is best effort and shares the exact eligibility and payment path of
 those entry points: a term that is not due, disputed, or whose institution the
 registry will not pay is left untouched, and the attestation then succeeds or
 fails on its own merits.
+### `create_dependent_grant(sponsor, beneficiary, institution, token_id, term_amount: i128, terms_total: u32, dispute_window: Option<u64>, depends_on: u64) -> Result<u64, Error>`
+Same as `create_grant`, plus a milestone link: no term of the new grant may be
+attested until grant `depends_on` has released every one of its terms. A
+predecessor must already exist, cannot be cancelled, and must have a lower id,
+which makes cycles impossible; chaining works by pointing a third grant at the
+second. The grant is funded in full up front, like any other. Returns
+`InvalidDependency` for a predecessor that cannot complete.
+**Auth:** `sponsor`. Emits `grant_created`.
+
+### `attest_term(grant_id: u64, term_index: u32, evidence_hash: Option<String>) -> Result<(), Error>`
+The institution attests a completed term. Only the grant's *next* term is
+accepted, so term N needs term N−1 released first (`OutOfOrderTerm`
+otherwise), and a grant created with `depends_on` stays locked until its
+predecessor completes (`DependencyNotReleased`). Moves no funds; starts the
+dispute window. `evidence_hash` is an optional off-chain proof, such as an
+IPFS CID or SHA-256 digest, of 1–256 bytes when present. **Auth:** the grant's
+institution. Emits `term_attested`.
 
 ### `release_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Pays an attested term to the institution's registered payout address, once
@@ -350,6 +409,18 @@ rule as `cancel_grant`, because a grant's economics must not shift under an
 open claim. A later cancellation refunds the extended terms at `term_amount`
 each, since `terms_total` now includes them. **Auth:** the grant's sponsor.
 Emits `grant_extended`.
+trap and revert every other settlement in the same transaction. Rejects a
+batch larger than the configured `max_batch_size` with `BatchTooLarge`. It
+defaults to 15 and the admin may raise it up to a ceiling of 100 through
+`set_max_batch_size`. The default is deliberately small: a settling grant emits
+a release event plus the completion summary, and a larger batch of grants that
+all finish in one call would overflow the ledger's 16 KiB contract-event
+budget.
+
+### `settleable(grant_ids: Vec<u64>) -> Result<Vec<u64>, Error>`
+Read-only preview of which grants in a batch `sweep` would settle right now,
+preserving input order and dropping unknown or ineligible ids. Enforces the
+same configurable `max_batch_size` limit as `sweep`.
 
 ### `dispute_term(grant_id: u64, term_index: u32) -> Result<(), Error>`
 Freezes an attested term before its window closes. **Auth:** the grant's
@@ -366,12 +437,25 @@ Refunds every unsettled term (`term_amount × (terms_total − next_term)`) and
 closes the grant. Refused while a term is attested or disputed. **Auth:** the
 grant's sponsor. Emits `grant_cancelled` and `grant_lifecycle_complete`.
 
+### `archive(grant_ids: Vec<u64>) -> Result<u32, Error>`
+Permissionlessly moves completed or cancelled grants to cold storage,
+returning how many were archived. Each one loses its grant record and its
+per-term records, and gains a compact `ArchivedGrant` summary instead, so the
+working set shrinks while the on-chain proof of settlement survives. Active
+grants and unknown ids are skipped, and archiving an already archived grant is
+a no-op. Accepts at most 10 ids per call; larger batches return
+`BatchTooLarge`. Emits `grant_archived` once per grant moved.
+
 ### `prune(grant_ids: Vec<u64>) -> Result<u32, Error>`
 Permissionlessly removes the persistent grant records for completed or
 cancelled grants, returning the number removed. Active grants and unknown ids
 are skipped. Accepts at most 20 ids per call; larger batches return
 `BatchTooLarge`. Per-term records and release schedules expire through their
 existing storage TTL.
+cancelled grants, returning the number removed. Unlike `archive` it keeps no
+summary, so the event history becomes the only record. Active grants and
+unknown ids are skipped. Accepts at most 20 ids per call; larger batches return
+`BatchTooLarge`. Per-term records expire through their existing storage TTL.
 Pruned grant and term views are no longer available, so indexers should retain
 the emitted event history. Pruning also removes the grant id from its
 beneficiary's grant index. Emits `grant_pruned` once per removed grant.
@@ -412,6 +496,12 @@ escrow admin. Emits `recovery_executed`.
   `{pending, attested, disputed, released, refunded}` counts for a grant so a
   client can render progress without pulling the whole timeline
 - `get_terms(grant_id) -> Result<Vec<Term>, Error>` — full ordered timeline
+- `get_archived_grant(grant_id) -> Result<ArchivedGrant, Error>` — the cold
+  storage summary; `GrantNotArchived` while the grant is still live
+- `get_sponsor_portfolio(sponsor) -> SponsorPortfolio` — lifetime totals plus
+  live counters, never an error: `{total_funded, total_released,
+  total_refunded, total_disputed, active_grants, completed_grants,
+  cancelled_grants, archived_grants, pending_disputes}`
 - `beneficiary_grants(beneficiary) -> Vec<u64>` — grant ids for one student
 - `grants_by_sponsor(sponsor: Address, start: u32, limit: u32) -> Vec<u64>` —
   paginated grant ids created by `sponsor` in creation order; `start` is a
@@ -433,13 +523,15 @@ escrow admin. Emits `recovery_executed`.
 
 ### Batch configuration
 - `get_max_batch_size() -> Result<u32, Error>` returns the active limit
-  (default 20).
+  (default 15).
 - `set_max_batch_size(max_batch_size: u32) -> Result<(), Error>` updates it.
   **Auth:** escrow admin. Accepts 1..=100 (`MAX_BATCH_SIZE_CEILING`); zero or
   above the ceiling returns `InvalidBatchSize`.
 - Both batched entrypoints (`sweep` and `settleable`) enforce the limit. The
-  recommended batch size for each is 20; there is no `batch_attest` entrypoint
-  in this contract.
+  default of 15 is sized for the contract-event budget, not the CPU budget:
+  raising it is safe for compute but risks an oversized event set when a whole
+  batch completes at once. There is no `batch_attest` entrypoint in this
+  contract.
 
 ## Upgrades
 
@@ -553,6 +645,8 @@ Every state change emits a typed event (`registry_initialized`,
 `admin_proposed`, `admin_proposal_cancelled`, `admin_changed`,
 `attester_delegated`, `attester_revoked`). The indexer decodes these to build the read model; field
 `grant_lifecycle_complete`, `grant_pruned`, `institution_verified`,
+`grant_lifecycle_complete`, `grant_archived`, `grant_pruned`,
+`documentation_submitted`, `verification_started`, `institution_verified`,
 `institution_suspended`, `payout_updated`, `institution_contact_updated`,
 `admin_proposed`, `admin_proposal_cancelled`, `admin_changed`,
 `operator_proposed`, `operator_proposal_cancelled`, `operator_changed`,

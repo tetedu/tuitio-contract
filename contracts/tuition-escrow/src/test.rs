@@ -64,6 +64,8 @@ fn setup() -> Fixture<'static> {
         &String::from_str(&env, "Kigali Technical College"),
         &String::from_str(&env, "RW"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     Fixture {
@@ -1756,6 +1758,9 @@ fn sweep_isolates_a_suspended_institution() {
         &String::from_str(&f.env, "Second College"),
         &String::from_str(&f.env, "NG"),
     );
+    f.registry
+        .submit_documentation(&other_school, &String::from_str(&f.env, "sha256:kyb-pack"));
+    f.registry.begin_verification(&other_school);
     f.registry.verify(&other_school);
     let healthy = f.escrow.create_grant(
         &f.sponsor,
@@ -3740,6 +3745,9 @@ fn grants_by_sponsor_spans_multiple_institutions() {
         &String::from_str(&f.env, "Second College"),
         &String::from_str(&f.env, "KE"),
     );
+    f.registry
+        .submit_documentation(&second_school, &String::from_str(&f.env, "sha256:kyb-pack"));
+    f.registry.begin_verification(&second_school);
     f.registry.verify(&second_school);
 
     let g0 = f.create();
@@ -4244,6 +4252,7 @@ fn locked_amount_reports_overflow_for_malformed_stored_grant() {
         total_refunded: 0,
         total_disputed: 0,
         dispute_window: WINDOW,
+        depends_on: None,
     };
     f.env.as_contract(&f.escrow.address, || {
         f.env
@@ -4278,6 +4287,7 @@ fn cancel_grant_of_malformed_stored_grant_cannot_drain_the_escrow() {
         total_refunded: 0,
         total_disputed: 0,
         dispute_window: WINDOW,
+        depends_on: None,
     };
     f.env.as_contract(&f.escrow.address, || {
         f.env
@@ -4410,6 +4420,11 @@ fn sweep_mixed_batch_settles_exactly_the_due_grants() {
         &String::from_str(&f.env, "Suspended College"),
         &String::from_str(&f.env, "NG"),
     );
+    f.registry.submit_documentation(
+        &suspended_school,
+        &String::from_str(&f.env, "sha256:kyb-pack"),
+    );
+    f.registry.begin_verification(&suspended_school);
     f.registry.verify(&suspended_school);
     let blocked = f.escrow.create_grant(
         &f.sponsor,

@@ -33,4 +33,9 @@ pub enum RegistryError {
     InvalidCooldown = 13,
     /// No escrow has been configured to report attestation outcomes.
     EscrowNotSet = 14,
+    /// The institution is not at the onboarding stage this call requires.
+    InvalidOnboardingStage = 15,
+    /// Onboarding has not reached the verification stage, so activation is
+    /// refused.
+    OnboardingIncomplete = 16,
 }

@@ -49,6 +49,8 @@ fn register_and_verify(
         &String::from_str(env, name),
         &String::from_str(env, "RW"),
     );
+    registry.submit_documentation(institution, &String::from_str(env, "sha256:kyb-pack"));
+    registry.begin_verification(institution);
     registry.verify(institution);
 }
 
