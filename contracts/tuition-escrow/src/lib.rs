@@ -25,6 +25,19 @@
 //!
 //! A suspended institution's attested term therefore cannot be released. The
 //! sponsor disputes it and the admin refunds — funds are never stranded.
+//!
+//! ## Last-resort emergency recovery
+//!
+//! External failures (such as a frozen token or a suspended institution whose
+//! dispute window has already elapsed) can still wedge an active grant so
+//! normal settlement and sponsor cancellation cannot proceed. The escrow admin
+//! can recover remaining funds through a two-step, timelocked path:
+//! [`TuitionEscrow::propose_recovery`] announces the target recipient and
+//! starts a delay of at least [`MIN_RECOVERY_DELAY`] seconds (or
+//! `dispute_window`, whichever is longer) without moving funds. During that
+//! window the sponsor (or admin) may call [`TuitionEscrow::cancel_recovery`]
+//! to veto the proposal. Only after the timelock elapses without objection may
+//! the admin call [`TuitionEscrow::execute_recovery`].
 
 mod errors;
 mod events;
@@ -2036,6 +2049,7 @@ assert_eq!(escrow.next_grant_id(), 0);
         grant.next_term += 1;
         if grant.next_term == grant.terms_total {
             grant.status = GrantStatus::Completed;
+            Self::clear_recovery(env, grant_id);
             events::GrantCompleted {
                 grant_id,
                 terms_total: grant.terms_total,
@@ -2051,6 +2065,17 @@ assert_eq!(escrow.next_grant_id(), 0);
             .publish(env);
         }
         Self::put_grant(env, grant_id, grant);
+    }
+
+    fn recovery_delay(config: &Config) -> u64 {
+        core::cmp::max(config.dispute_window, MIN_RECOVERY_DELAY)
+    }
+
+    fn clear_recovery(env: &Env, grant_id: u64) {
+        let key = DataKey::Recovery(grant_id);
+        if env.storage().persistent().has(&key) {
+            env.storage().persistent().remove(&key);
+        }
     }
 
     fn bump_instance(env: &Env) {

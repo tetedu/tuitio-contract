@@ -10,6 +10,8 @@ pub enum GrantStatus {
     Completed = 1,
     /// The sponsor withdrew before all terms settled; remainder refunded.
     Cancelled = 2,
+    /// Admin recovered remaining funds after the emergency timelock elapsed.
+    Recovered = 3,
 }
 
 /// Lifecycle of a single term within a grant.

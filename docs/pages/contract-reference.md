@@ -199,6 +199,31 @@ Pruned grant and term views are no longer available, so indexers should retain
 the emitted event history. Pruning also removes the grant id from its
 beneficiary's grant index. Emits `grant_pruned` once per removed grant.
 
+### `propose_recovery(grant_id: u64, recipient: Address) -> Result<(), Error>`
+Last-resort admin path for grants wedged by an external failure (such as a
+frozen token account or a suspended institution after the dispute window has
+closed). Moves no funds; records a pending recovery to `recipient` with a
+timelock of `max(dispute_window, MIN_RECOVERY_DELAY)` seconds (at least 7
+days), giving the sponsor time to object before execution. Rejects inactive
+grants, duplicate proposals (`RecoveryAlreadyPending`), and the escrow
+contract itself as `recipient` (`InvalidRecipient`). **Auth:** escrow admin.
+Emits `recovery_proposed`.
+
+### `cancel_recovery(grant_id: u64, caller: Address) -> Result<(), Error>`
+Cancels a pending emergency recovery before execution — either by the grant's
+sponsor objecting during the timelock, or by the escrow admin withdrawing the
+proposal. Rejects any other caller with `Unauthorized` and traps with
+`NoPendingRecovery` when none is pending. **Auth:** `caller` (must be
+`grant.sponsor` or `config.admin`). Emits `recovery_cancelled`.
+
+### `execute_recovery(grant_id: u64) -> Result<(), Error>`
+Executes a pending recovery once `ledger.timestamp >= execute_after`.
+Transfers all remaining unsettled funds (`term_amount × (terms_total −
+next_term)` computed at execution time) to the proposed `recipient` and closes
+the grant as `Recovered`. Succeeds even when a term is attested or disputed.
+Rejects before the timelock elapses (`RecoveryTimelockActive`). **Auth:**
+escrow admin. Emits `recovery_executed`.
+
 ### Reads
 - `get_grant(grant_id) -> Result<Grant, Error>` — includes cumulative
   `total_released`, `total_refunded`, and `total_disputed` amounts
