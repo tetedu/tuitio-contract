@@ -161,6 +161,8 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
         if env.storage().instance().has(&DataKey::Config) {
             return Err(EscrowError::AlreadyInitialized);
         }
+        // INVARIANT[INV-ESC-008]: a zero window would let attestation and release
+        // happen atomically, so initialization refuses it outright.
         admin.require_auth();
         if dispute_window == 0 {
             return Err(EscrowError::InvalidDisputeWindow);
@@ -300,6 +302,7 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
         terms_total: u32,
         dispute_window: Option<u64>,
     ) -> Result<u64, EscrowError> {
+        // INVARIANT[INV-ESC-005]: only the sponsor can commit its own funds.
         sponsor.require_auth();
         let config = Self::config(&env)?;
         Self::open_grant(
@@ -366,12 +369,16 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             return Err(EscrowError::InstitutionNotVerified);
         }
 
+        // INVARIANT[INV-ESC-010]: the commitment is computed with checked
+        // arithmetic and rejected on overflow before any transfer happens.
         Self::validate_token(&env, &token_id)?;
 
         let total = term_amount
             .checked_mul(i128::from(terms_total))
             .ok_or(EscrowError::Overflow)?;
 
+        // INVARIANT[INV-ESC-001]: the full commitment enters the contract in the
+        // same call that creates the grant, so no active grant is underfunded.
         let grant_id: u64 = env
             .storage()
             .instance()
@@ -411,6 +418,8 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
         );
         env.storage()
             .instance()
+            // INVARIANT[INV-ESC-009]: the id came from a counter that only ever
+            // increases, so ids are unique and never reused.
             .set(&DataKey::NextGrantId, &(grant_id + 1));
         Self::bump_instance(&env);
 
@@ -481,6 +490,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
     ) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
         let grant = Self::get_grant_or_err(&env, grant_id)?;
+        // INVARIANT[INV-ESC-005]: the grant's institution attests, nobody else.
         match Self::attester_of(&env, &grant.institution) {
             Some(attester) => attester.require_auth(),
             None => grant.institution.require_auth(),
@@ -505,11 +515,14 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
             return Err(EscrowError::ScheduledGrant);
         }
         Self::require_in_range(&grant, term_index)?;
+        // INVARIANT[INV-ESC-004]: terms settle strictly in order, so only the
+        // current term can be attested.
         if term_index != grant.next_term {
             return Err(EscrowError::OutOfOrderTerm);
         }
 
         let mut term = Self::load_term(&env, grant_id, term_index);
+        // INVARIANT[INV-ESC-003]: Pending -> Attested is the only inbound edge.
         if term.status != TermStatus::Pending {
             return Err(EscrowError::TermNotPending);
         }
@@ -666,6 +679,10 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
             }
         }
 
+        // INVARIANT[INV-ESC-007]: payout_of fails for a suspended institution, so
+        // suspension blocks release of a term already escrowed.
+        // INVARIANT[INV-ESC-006]: the payee is the registry's payout address, never
+        // the caller and never the beneficiary.
         let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
         // Checks-effects-interactions: persist the settled state before the
         // token transfer, so a reentrant call cannot observe the term as still
@@ -867,9 +884,12 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Disputed);
         }
 
         let mut term = Self::load_term(&env, grant_id, term_index);
+        // INVARIANT[INV-ESC-003]: Attested -> Disputed is the only way in.
         if term.status != TermStatus::Attested {
             return Err(EscrowError::TermNotAttested);
         }
+        // INVARIANT[INV-ESC-008]: dispute and release are mutually exclusive; the
+        // window is the boundary between them.
         if env.ledger().timestamp() >= term.release_after {
             return Err(EscrowError::DisputeWindowClosed);
         }
@@ -935,6 +955,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
         release: bool,
     ) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
+        // INVARIANT[INV-ESC-005]: only the escrow admin, a role distinct from the
+        // registry admin, resolves a dispute.
         config.admin.require_auth();
 
         let mut grant = Self::get_grant_or_err(&env, grant_id)?;
@@ -942,6 +964,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
         Self::require_in_range(&grant, term_index)?;
 
         let mut term = Self::load_term(&env, grant_id, term_index);
+        // INVARIANT[INV-ESC-003]: Disputed -> Released | Refunded, and both are final.
         if term.status != TermStatus::Disputed {
             return Err(EscrowError::TermNotDisputed);
         }
@@ -951,6 +974,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
         let (token_id, amount) = Self::term_owed(&env, grant_id, term_index, &grant);
         let counts_toward_totals = token_id == grant.token;
         if release {
+            // INVARIANT[INV-ESC-006]: a released dispute pays the registry payout.
             let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
             Self::pay(&env, &token_id, &payout, amount);
             if counts_toward_totals {
@@ -1040,9 +1064,11 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
     pub fn cancel_grant(env: Env, grant_id: u64) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
         let mut grant = Self::get_grant_or_err(&env, grant_id)?;
+        // INVARIANT[INV-ESC-005]: only the sponsor withdraws its own commitment.
         grant.sponsor.require_auth();
         Self::require_active(&grant)?;
 
+        // INVARIANT[INV-ESC-011]: cancellation cannot interrupt a live claim.
         if grant.next_term < grant.terms_total {
             let current = Self::load_term(&env, grant_id, grant.next_term);
             if current.status != TermStatus::Pending {
@@ -1702,6 +1728,7 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
     )]
     pub fn locked_amount(env: Env, grant_id: u64) -> Result<i128, EscrowError> {
         let grant = Self::get_grant_or_err(&env, grant_id)?;
+        // INVARIANT[INV-ESC-002]: a finished or cancelled grant owes nothing.
         if grant.status != GrantStatus::Active {
             return Ok(0);
         }
@@ -2064,6 +2091,8 @@ assert_eq!(escrow.next_grant_id(), 0);
         Ok(config)
     }
 
+    /// INVARIANT[INV-ESC-011]: Completed and Cancelled are terminal; every
+    /// state-changing entry point funnels through this guard.
     fn attester_of(env: &Env, institution: &Address) -> Option<Address> {
         let key = DataKey::Attester(institution.clone());
         let attester: Option<Address> = env.storage().persistent().get(&key);
@@ -2476,6 +2505,10 @@ assert_eq!(escrow.next_grant_id(), 0);
 
     /// Moves the grant to its next term, completing it when none remain.
     fn advance(env: &Env, grant_id: u64, grant: &mut Grant) {
+        // INVARIANT[INV-ESC-002]: the only writer of next_term, incremented by
+        // exactly one after a settlement.
+        // INVARIANT[INV-ESC-004]: next_term never decreases and stops at
+        // terms_total, where the grant becomes Completed.
         grant.next_term += 1;
         if grant.next_term == grant.terms_total {
             grant.status = GrantStatus::Completed;

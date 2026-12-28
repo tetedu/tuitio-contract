@@ -11,6 +11,6 @@ deployments/.testnet-addresses.*
 !deployments/testnet.json
 !deployments/testnet-addresses.json
 test_snapshots/
-.repro/
+ .repro/
 __pycache__/
 *.pyc

@@ -162,6 +162,12 @@ jobs:
         uses: dtolnay/rust-toolchain@9681addb66443584de5037dd6593c03758c0f8d0 # 1.96.0
         with:
           targets: wasm32v1-none
+          components: llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
 
       - name: Cache cargo registry and git
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0

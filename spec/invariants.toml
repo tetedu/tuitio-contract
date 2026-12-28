@@ -1,0 +1,757 @@
+# Critical invariants of the Tuitio contracts.
+#
+# Machine-readable source of truth for properties that must hold on every
+# reachable state. The contracts reference these identifiers from source
+# comments (`INVARIANT[INV-ESC-001] ...`), and scripts/check_invariants.py
+# enforces that the spec, the comments, the functions and the named tests all
+# agree. See docs/pages/invariants.md for the format and the intended
+# verification workflow.
+#
+# Nothing here is proved. Every entry is `status = "documented"`: a property
+# statement checked against the implementation and the test suite by hand and
+# by scripts/check_invariants.py, which is preparation for formal verification,
+# not a substitute for it.
+
+schema_version = "1"
+
+# ---------------------------------------------------------------------------
+# tuition-escrow
+# ---------------------------------------------------------------------------
+
+[[invariant]]
+id = "INV-ESC-001"
+title = "Escrowed tokens cover every outstanding obligation"
+kind = "balance_conservation"
+severity = "critical"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+For every token `t`, the escrow's balance of `t` is at least the sum of what it
+still owes on grants denominated in `t`:
+`balance(escrow, t) >= sum(locked_amount(g) for active g where g.token == t)`.
+Exact equality is expected in the absence of unrelated transfers into the
+contract address.
+"""
+preconditions = [
+    "The token contract behaves as SEP-41: `transfer` moves exactly the given amount, charges no fee on transfer, and does not rebase balances.",
+    "No third party sends tokens to the escrow address outside `create_grant`; a plain transfer would raise the balance above the liability without creating a claim.",
+]
+postconditions = [
+    "`create_grant` raises the liability and the balance by the same amount in one transaction.",
+    "Every settlement lowers the liability and the balance by exactly `term_amount`.",
+    "`cancel_grant` lowers both to zero for that grant in one transaction.",
+]
+enforcement = [
+    "`create_grant` transfers `term_amount * terms_total` from the sponsor to the contract before the grant is stored, so no active grant is ever underfunded.",
+    "`release_term` pays `term_amount` from the contract to the institution payout and advances `next_term`.",
+    "`sweep` performs the same payment and advance for each eligible grant, one term at a time.",
+    "`resolve_dispute` pays `term_amount` either to the payout (release) or to the sponsor (refund), then advances.",
+    "`cancel_grant` refunds `term_amount * (terms_total - next_term)` and sets `status = Cancelled`, after which `locked_amount` reports 0.",
+    "`pay` is the only outbound transfer helper and is called from exactly those four settlement paths; no other function moves tokens out.",
+]
+functions = ["create_grant", "release_term", "sweep", "resolve_dispute", "cancel_grant", "locked_amount"]
+state = ["Grant.term_amount", "Grant.terms_total", "Grant.next_term", "Grant.status", "Grant.token"]
+related_tests = [
+    "create_grant_pulls_full_commitment_into_escrow",
+    "cancel_refunds_every_unsettled_term",
+    "escrow_invariants_hold_under_any_action_sequence",
+    "a_completed_grant_holds_nothing",
+]
+verification = """
+Bounded model checking (Kani) over `create_grant`, `release_term`, `cancel_grant`
+and `resolve_dispute` with symbolic amounts, asserting the token balance delta
+equals the `locked_amount` delta on every path.
+"""
+
+[[invariant]]
+id = "INV-ESC-002"
+title = "locked_amount reports exactly the remaining obligation"
+kind = "balance_conservation"
+severity = "high"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+For every existing grant `g`:
+`locked_amount(g) == 0` when `g.status != Active`, and
+`locked_amount(g) == g.term_amount * (g.terms_total - g.next_term)` when
+`g.status == Active`. The value is never negative, and
+`g.next_term <= g.terms_total` always holds.
+"""
+preconditions = [
+    "The grant exists; unknown ids return `GrantNotFound` instead of a number.",
+    "`term_amount > 0` and `terms_total > 0` were enforced at creation.",
+]
+postconditions = [
+    "`next_term` starts at 0 for a new grant and increases by exactly one per settled term.",
+    "When `next_term == terms_total` the grant is `Completed` and `locked_amount` is 0.",
+]
+enforcement = [
+    "`locked_amount` returns 0 early for any non-`Active` grant and otherwise recomputes the product with `checked_mul`.",
+    "`advance` increments `next_term` by exactly one and flips the status to `Completed` at equality; it is the only writer of `next_term`.",
+    "`create_grant` writes the only grant with `next_term = 0` and `status = Active`.",
+    "`cancel_grant` changes `status` only, which zeroes the reported obligation without rewriting term records.",
+]
+functions = ["locked_amount", "advance", "create_grant", "cancel_grant"]
+state = ["Grant.next_term", "Grant.terms_total", "Grant.term_amount", "Grant.status"]
+related_tests = [
+    "a_completed_grant_holds_nothing",
+    "full_lifecycle_completes_the_grant",
+    "escrow_invariants_hold_under_any_action_sequence",
+    "next_term_never_regresses",
+]
+verification = """
+Property test over arbitrary settlement sequences (already present) plus a Kani
+harness asserting `0 <= locked_amount(g) <= term_amount * terms_total` for
+symbolic grant state.
+"""
+
+[[invariant]]
+id = "INV-ESC-003"
+title = "Term status follows one state machine and never goes backwards"
+kind = "state_machine"
+severity = "critical"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+Every term is in exactly one of `Pending`, `Attested`, `Disputed`, `Released`,
+`Refunded`, and only these transitions exist:
+`Pending -> Attested` (attestation), `Attested -> Disputed` (inside the dispute
+window), `Attested -> Released` (window elapsed), `Disputed -> Released` and
+`Disputed -> Refunded` (admin resolution). `Released` and `Refunded` are
+terminal: no function writes a term that is already in either state.
+"""
+preconditions = [
+    "The grant is `Active` for every transition; `GrantNotActive` otherwise.",
+    "`term_index < terms_total`; `TermNotFound` otherwise.",
+]
+postconditions = [
+    "`attest_term` is the only writer of `Attested` and sets `attested_at` and `release_after` together.",
+    "A term reaches `Released` only through `release_term`, `sweep`, or `resolve_dispute(release = true)`, each of which also performed the matching transfer.",
+    "A term reaches `Refunded` only through `resolve_dispute(release = false)`, which refunded the sponsor.",
+    "Terms are persisted only by `attest_term` and the settlement paths, so an unstored term reads back as `Pending` with zero timestamps.",
+]
+enforcement = [
+    "`attest_term` rejects any status other than `Pending` with `TermNotPending`.",
+    "`release_term` and `dispute_term` reject any status other than `Attested` with `TermNotAttested`.",
+    "`resolve_dispute` rejects any status other than `Disputed` with `TermNotDisputed`.",
+    "`load_term` synthesises `Pending` for missing entries, so `Pending` needs no write.",
+]
+functions = ["attest_term", "release_term", "dispute_term", "resolve_dispute", "sweep", "load_term", "put_term"]
+state = ["Term.status", "Term.attested_at", "Term.release_after", "TermStatus"]
+related_tests = [
+    "attest_rejects_double_attestation",
+    "release_requires_attestation_first",
+    "release_cannot_run_twice",
+    "dispute_requires_an_attested_term",
+    "resolve_requires_a_disputed_term",
+    "full_lifecycle_completes_the_grant",
+    "unattested_terms_default_to_pending",
+]
+verification = """
+Exhaustive state-machine check: for each entry point and each starting status,
+assert the call either errors without writing or performs one of the listed
+transitions. Kani can cover this over symbolic status and `term_index`.
+"""
+
+[[invariant]]
+id = "INV-ESC-004"
+title = "Terms settle strictly in order"
+kind = "state_machine"
+severity = "critical"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+For an `Active` grant, every term with `index < next_term` is `Released` or
+`Refunded`, the term at `next_term` is the only one that can change, and every
+term with `index > next_term` is `Pending`. `next_term` never decreases and
+never exceeds `terms_total`.
+"""
+preconditions = [
+    "The grant exists and is `Active` for any settlement attempt.",
+]
+postconditions = [
+    "Only the current term can be attested, disputed or settled, because attestation requires `term_index == next_term` and settled terms are terminal.",
+    "Each settlement advances exactly one term, so a grant of `terms_total` terms needs exactly `terms_total` settlements to complete.",
+]
+enforcement = [
+    "`attest_term` rejects `term_index != grant.next_term` with `OutOfOrderTerm` before touching the term record.",
+    "Terminal `Released` and `Refunded` statuses make an already-settled term unreadable by the attestation and dispute paths.",
+    "`advance` is called on every settlement path and is the only writer that increments `next_term`.",
+]
+functions = ["attest_term", "release_term", "sweep", "resolve_dispute", "advance"]
+state = ["Grant.next_term", "Term.status"]
+related_tests = [
+    "attest_must_follow_term_order",
+    "get_terms_returns_the_full_timeline_in_order",
+    "escrow_invariants_hold_under_any_action_sequence",
+    "next_term_never_regresses",
+    "sweep_completes_a_grant_on_its_final_term",
+]
+verification = """
+Property test over arbitrary action sequences (already present) plus a Kani
+harness asserting `next_term` is non-decreasing across every entry point.
+"""
+
+[[invariant]]
+id = "INV-ESC-005"
+title = "Privileged operations require the exact named signature"
+kind = "authorization"
+severity = "critical"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+Every state-changing call that moves money or asserts a claim is authorised by
+the address the protocol designates: the sponsor for `create_grant` and
+`cancel_grant`, the grant's institution for `attest_term`, the grant's sponsor
+for `dispute_term`, the escrow admin for `resolve_dispute`. `release_term`,
+`sweep` and the `settleable` view are intentionally permissionless and cannot
+redirect funds.
+"""
+preconditions = [
+    "The transaction carries a valid authorisation for the required address.",
+]
+postconditions = [
+    "A call without the required signature traps and changes no state.",
+    "The escrow admin is a different role from the registry admin and cannot be changed after `initialize`.",
+]
+enforcement = [
+    "`create_grant` calls `sponsor.require_auth()` before any state change.",
+    "`cancel_grant` calls `grant.sponsor.require_auth()` before refunding.",
+    "`attest_term` calls `grant.institution.require_auth()` before reading the term.",
+    "`dispute_term` calls `grant.sponsor.require_auth()` before writing the term.",
+    "`resolve_dispute` calls `config.admin.require_auth()` before either branch.",
+    "`release_term` and `sweep` take no authorisation and pay only the payout address resolved from the registry, so permissionless settlement cannot divert funds.",
+]
+functions = ["create_grant", "cancel_grant", "attest_term", "dispute_term", "resolve_dispute", "release_term", "sweep"]
+state = ["Grant.sponsor", "Grant.institution", "Config.admin"]
+related_tests = [
+    "attest_requires_the_institution_signature",
+    "cancel_requires_the_sponsor_signature",
+    "resolve_dispute_requires_the_admin_signature",
+]
+verification = """
+Kani harness per entry point with an unauthorised caller in the auth context,
+asserting the call traps and storage is unchanged.
+"""
+
+[[invariant]]
+id = "INV-ESC-006"
+title = "Funds only ever reach the sponsor or the registered payout address"
+kind = "integrity"
+severity = "critical"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+Tokens leave the escrow only to (a) the grant's sponsor, as a refund, or (b) the
+address `institution-registry` returns from `payout_of(grant.institution)` at
+settlement time. `Grant.beneficiary` is never a payment target, and no caller
+can supply a payee.
+"""
+preconditions = [
+    "The institution is `Verified` in the registry at the moment of settlement.",
+    "For refunds, the caller is the sponsor (authorisation enforced separately).",
+]
+postconditions = [
+    "A released term has been paid to the registry's payout address for the granting institution.",
+    "A refunded term has been paid to the grant's sponsor.",
+]
+enforcement = [
+    "`pay` accepts a destination address and amount from its caller; the only call sites pass either `grant.sponsor` or the address returned by `payout_of`.",
+    "`release_term` and `resolve_dispute(release = true)` resolve the payee through `RegistryClient::payout_of`.",
+    "`sweep` resolves the payee the same way through `try_payout_of` and skips the grant when it traps.",
+    "`cancel_grant` and `resolve_dispute(release = false)` pay `grant.sponsor`.",
+    "`create_grant` stores `beneficiary` for attribution only; no function reads it as an address to pay.",
+]
+functions = ["pay", "create_grant", "release_term", "sweep", "resolve_dispute", "cancel_grant"]
+state = ["Grant.sponsor", "Grant.institution", "Grant.beneficiary", "Institution.payout"]
+related_tests = [
+    "release_pays_the_school_not_the_student",
+    "resolving_for_the_sponsor_refunds_and_advances",
+    "cancel_refunds_every_unsettled_term",
+]
+verification = """
+Kani harness over the settlement entry points with symbolic addresses, asserting
+the transfer destination is either `grant.sponsor` or the registry result and
+never `grant.beneficiary`.
+"""
+
+[[invariant]]
+id = "INV-ESC-007"
+title = "Registry verification gates both grant creation and payout"
+kind = "integrity"
+severity = "high"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+A grant can only be created against a currently `Verified` institution, and a
+term can only be released to an institution that is `Verified` at settlement
+time. Suspension therefore blocks new grants and blocks payment of terms
+already escrowed, while refund paths stay available.
+"""
+preconditions = [
+    "The registry address was stored at `initialize` and still answers.",
+]
+postconditions = [
+    "No grant exists whose institution was unverified at creation.",
+    "No term is released to an institution the registry does not currently verify.",
+]
+enforcement = [
+    "`create_grant` calls `is_verified` and returns `InstitutionNotVerified` when it is false.",
+    "`release_term` and `resolve_dispute(release = true)` call `payout_of`, which returns `InvalidStatus` for a suspended or unknown institution, so the call traps instead of paying.",
+    "`sweep` and `settleable` call `try_payout_of` and skip grants whose institution no longer resolves a payout.",
+    "`resolve_dispute(release = false)` and `cancel_grant` refund the sponsor without consulting the registry, so escrowed funds are never stranded.",
+]
+functions = ["create_grant", "release_term", "sweep", "settleable", "resolve_dispute", "cancel_grant"]
+state = ["Grant.institution", "Config.registry", "Institution.status"]
+related_tests = [
+    "create_grant_rejects_unverified_institution",
+    "create_grant_rejects_unknown_institution",
+    "release_traps_for_a_suspended_institution",
+    "sweep_isolates_a_suspended_institution",
+    "settleable_excludes_a_suspended_institution",
+]
+verification = """
+Cross-contract harness with a registry double in three states (verified,
+suspended, missing), asserting creation and settlement outcomes per state.
+"""
+
+[[invariant]]
+id = "INV-ESC-008"
+title = "The dispute window is non-zero and opens exactly once per attestation"
+kind = "state_machine"
+severity = "high"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+`dispute_window > 0` always. Attesting a term at ledger time `t` sets
+`attested_at = t` and `release_after = t + dispute_window`. The term is
+releasable exactly when `now >= release_after` and disputable exactly when
+`now < release_after`, so a term is never both at once.
+"""
+preconditions = [
+    "`initialize` stored a non-zero `dispute_window`; `InvalidDisputeWindow` otherwise.",
+]
+postconditions = [
+    "Attestation moves no funds.",
+    "Release is impossible in the same ledger second as attestation when `dispute_window` is at least one second.",
+]
+enforcement = [
+    "`initialize` rejects `dispute_window == 0`.",
+    "`attest_term` writes `release_after = now + config.dispute_window` in the same write as `attested_at`.",
+    "`release_term` and `sweep` require `now >= release_after`.",
+    "`dispute_term` requires `now < release_after`.",
+]
+functions = ["initialize", "attest_term", "release_term", "sweep", "dispute_term"]
+state = ["Config.dispute_window", "Term.attested_at", "Term.release_after"]
+related_tests = [
+    "initialize_rejects_zero_dispute_window",
+    "attest_starts_window_without_moving_funds",
+    "release_is_blocked_while_window_is_open",
+    "dispute_is_rejected_after_window_closes",
+    "sweep_skips_terms_still_inside_their_window",
+]
+verification = """
+Kani harness with symbolic `now`, `attested_at` and `dispute_window` asserting
+the release and dispute guards are mutually exclusive.
+"""
+
+[[invariant]]
+id = "INV-ESC-009"
+title = "Grant ids are unique and never reused"
+kind = "integrity"
+severity = "medium"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+`NextGrantId` starts at 0 and increases by exactly one per successful
+`create_grant`. A grant id identifies one grant forever: `get_grant(id)`
+succeeds if and only if `id < next_grant_id`, and no path removes a grant
+record.
+"""
+preconditions = [
+    "`initialize` ran and reset `NextGrantId` to 0.",
+]
+postconditions = [
+    "Two grants never share an id.",
+    "The id returned by `create_grant` equals the counter value before the increment.",
+]
+enforcement = [
+    "`create_grant` reads `NextGrantId`, stores the grant under that id, then writes `id + 1`.",
+    "Only `initialize` (once) and `create_grant` write `NextGrantId`; nothing deletes grant entries.",
+]
+functions = ["initialize", "create_grant", "next_grant_id", "get_grant"]
+state = ["NextGrantId", "Grant(u64)"]
+related_tests = ["grant_ids_increment", "unknown_grant_is_reported"]
+verification = """
+Kani harness over two sequential `create_grant` calls asserting distinct ids,
+monotonic counter, and `next_grant_id == created + 1`.
+"""
+
+[[invariant]]
+id = "INV-ESC-010"
+title = "Amount arithmetic is checked and rejects overflow"
+kind = "arithmetic"
+severity = "high"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+Every multiplication of an amount by a term count uses checked arithmetic:
+`term_amount * terms_total` and `term_amount * (terms_total - next_term)` either
+fit in `i128` or the call fails with `Overflow` before any transfer. Creation
+rejects non-positive `term_amount` and zero `terms_total`, so every obligation
+is strictly positive.
+"""
+preconditions = [
+    "`term_amount > 0` and `terms_total > 0` at creation.",
+    "`next_term <= terms_total`, so the subtraction never underflows.",
+]
+postconditions = [
+    "No state change or transfer happens when the product does not fit.",
+    "`next_term + 1` cannot overflow because increment happens only while `next_term < terms_total <= u32::MAX`.",
+]
+enforcement = [
+    "`create_grant` uses `checked_mul` and returns `Overflow` before the transfer.",
+    "`cancel_grant` and `locked_amount` use `checked_mul` and return `Overflow`.",
+    "`create_grant` rejects `term_amount <= 0` with `InvalidAmount` and `terms_total == 0` with `InvalidTermCount`.",
+    "`advance` increments `next_term` only after a settlement, when `next_term < terms_total`.",
+]
+functions = ["create_grant", "cancel_grant", "locked_amount", "advance"]
+state = ["Grant.term_amount", "Grant.terms_total", "Grant.next_term"]
+related_tests = [
+    "create_grant_rejects_bad_economics",
+    "create_grant_rejects_overflowing_total",
+    "create_grant_pulls_full_commitment_into_escrow",
+]
+verification = """
+Kani harness with symbolic `i128` amounts asserting `Overflow` on any product
+that exceeds `i128::MAX`, and that no transfer occurs on the failing path.
+"""
+
+[[invariant]]
+id = "INV-ESC-011"
+title = "Cancellation cannot interrupt a live claim and refunds the remainder"
+kind = "state_machine"
+severity = "high"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+`cancel_grant` applies only to an `Active` grant whose current term is `Pending`.
+It refunds exactly `term_amount * (terms_total - next_term)` to the sponsor and
+sets `status = Cancelled`, which is terminal. A cancelled grant holds nothing,
+accepts no further attestation or settlement, and cannot be cancelled again.
+"""
+preconditions = [
+    "The caller is the grant's sponsor.",
+    "The grant is `Active` and its current term, if any, is `Pending`.",
+]
+postconditions = [
+    "`locked_amount` for the grant becomes 0 and the sponsor's balance increases by the refunded remainder.",
+    "Settled terms keep their `Released` or `Refunded` status; unsettled terms stay `Pending` and are unreachable because the grant is no longer `Active`.",
+]
+enforcement = [
+    "`cancel_grant` calls `require_active` before reading the current term.",
+    "`cancel_grant` returns `SettlementInFlight` when the current term is `Attested` or `Disputed`.",
+    "Every other state-changing entry point calls `require_active`, so a `Cancelled` grant rejects them with `GrantNotActive`.",
+]
+functions = ["cancel_grant", "require_active", "locked_amount"]
+state = ["Grant.status", "Grant.next_term", "Term.status"]
+related_tests = [
+    "cancel_refunds_every_unsettled_term",
+    "cancel_is_refused_while_a_claim_is_open",
+    "cancel_is_refused_while_a_dispute_is_open",
+    "cancel_cannot_run_twice",
+    "cancelling_a_completed_grant_is_refused",
+    "grant_can_finish_through_a_refunded_term",
+]
+verification = """
+Kani harness asserting the refund equals the pre-call `locked_amount` and that a
+second `cancel_grant` traps.
+"""
+
+[[invariant]]
+id = "INV-ESC-012"
+title = "Batch settlement is bounded and its view predicts its behaviour"
+kind = "batching"
+severity = "medium"
+status = "documented"
+contract = "tuition-escrow"
+statement = """
+`sweep` and `settleable` reject more than `MAX_SWEEP` ids with `BatchTooLarge`.
+`sweep` settles at most one term per listed grant, never traps on an ineligible
+or unknown id, and returns the number of terms released. `settleable` applies
+the identical eligibility test, so a grant it returns settles in a following
+`sweep` under the same ledger state.
+"""
+preconditions = [
+    "`grant_ids.len() <= MAX_SWEEP`.",
+]
+postconditions = [
+    "Every id in the result of `settleable` releases exactly one term when passed to `sweep` in the same ledger.",
+    "`sweep` on an empty batch releases nothing and succeeds.",
+    "Re-running `sweep` on already-settled ids releases nothing.",
+]
+enforcement = [
+    "`sweep` and `settleable` check `grant_ids.len() > MAX_SWEEP` first.",
+    "Both skip grants that are not `Active`, whose current term is not `Attested`, whose window is open, or whose institution no longer resolves a payout.",
+    "`sweep` uses `try_payout_of` so a trapping registry call skips one grant instead of reverting the batch.",
+]
+functions = ["sweep", "settleable"]
+state = ["Grant.status", "Grant.next_term", "Term.status"]
+related_tests = [
+    "sweep_settles_every_due_term",
+    "sweep_skips_terms_still_inside_their_window",
+    "sweep_skips_unattested_cancelled_and_unknown_grants",
+    "sweep_rejects_an_oversized_batch",
+    "sweep_is_idempotent_once_settled",
+    "sweep_of_an_empty_batch_releases_nothing",
+    "settleable_output_feeds_sweep_with_no_skips",
+    "settleable_rejects_an_oversized_batch",
+]
+verification = """
+Kani harness comparing `settleable`'s output to the set of grants `sweep`
+actually settles for the same inputs and ledger state.
+"""
+
+# ---------------------------------------------------------------------------
+# institution-registry
+# ---------------------------------------------------------------------------
+
+[[invariant]]
+id = "INV-REG-001"
+title = "Administration is single-holder and moves only by acceptance"
+kind = "authorization"
+severity = "critical"
+status = "documented"
+contract = "institution-registry"
+statement = """
+Exactly one admin address exists after `initialize` and it is stored under
+`Admin` until `accept_admin` replaces it. `propose_admin` only records
+`PendingAdmin`; the current admin keeps every power until the proposed address
+accepts. `accept_admin` clears `PendingAdmin`, and `cancel_admin_proposal`
+clears it without changing the admin. `initialize` runs once.
+"""
+preconditions = [
+    "`initialize` was called, so `Admin` is present.",
+    "`accept_admin` and `cancel_admin_proposal` require a stored `PendingAdmin`, otherwise `NoPendingAdmin`.",
+]
+postconditions = [
+    "After `accept_admin`, `Admin` is the proposed address and `PendingAdmin` is empty.",
+    "A single call to `propose_admin` cannot move the role.",
+]
+enforcement = [
+    "`initialize` returns `AlreadyInitialized` when `Admin` is already stored.",
+    "`propose_admin`, `cancel_admin_proposal` and `accept_admin` are the only writers of `PendingAdmin`.",
+    "`accept_admin` requires the pending address's signature before writing `Admin`.",
+    "`require_admin` reads `Admin`, requires its signature, and never treats `PendingAdmin` as privileged.",
+]
+functions = ["initialize", "propose_admin", "cancel_admin_proposal", "accept_admin", "require_admin", "admin", "pending_admin"]
+state = ["Admin", "PendingAdmin"]
+related_tests = [
+    "proposing_an_admin_does_not_move_the_role",
+    "the_outgoing_admin_keeps_its_powers_until_acceptance",
+    "accepting_transfers_control",
+    "an_address_that_was_not_proposed_cannot_accept",
+    "accepting_without_a_proposal_is_rejected",
+    "proposing_again_overwrites_the_pending_admin",
+    "the_admin_can_cancel_a_pending_handover",
+    "cancelling_without_a_proposal_is_rejected",
+    "initialize_is_single_shot",
+]
+verification = """
+Kani harness over the handover sequence asserting `Admin` is unchanged until an
+authorised `accept_admin`, and that exactly one of `Admin` / `PendingAdmin`
+grants power at any time.
+"""
+
+[[invariant]]
+id = "INV-REG-002"
+title = "Institution status follows the verification state machine"
+kind = "state_machine"
+severity = "critical"
+status = "documented"
+contract = "institution-registry"
+statement = """
+An institution is `Pending`, `Verified` or `Suspended`. `register` creates
+`Pending`; `verify` moves `Pending` or `Suspended` to `Verified`; `suspend` moves
+`Verified` to `Suspended`. No other transition exists, so `verify` on a verified
+record and `suspend` on an unverified one are rejected.
+"""
+preconditions = [
+    "The record exists; unknown addresses return `InstitutionNotFound`.",
+]
+postconditions = [
+    "`verify` never changes an already `Verified` record.",
+    "`suspend` never touches a `Pending` record, so an unverified registration cannot be confused with a suspended one.",
+    "Suspension is reversible: a suspended institution can be verified again.",
+]
+enforcement = [
+    "`register` writes `InstitutionStatus::Pending` as the only creation path.",
+    "`verify` returns `InvalidStatus` when the record is already `Verified`.",
+    "`suspend` returns `InvalidStatus` unless the record is `Verified`.",
+]
+functions = ["register", "verify", "suspend"]
+state = ["Institution.status", "InstitutionStatus"]
+related_tests = [
+    "register_creates_pending_record",
+    "verify_rejects_already_verified",
+    "suspend_requires_verified_state",
+    "suspended_institution_can_be_reinstated",
+    "verify_makes_institution_payable",
+]
+verification = """
+Exhaustive transition table over the three statuses and the two mutating entry
+points, assertable with Kani over a symbolic starting status.
+"""
+
+[[invariant]]
+id = "INV-REG-003"
+title = "Only a verified institution resolves a payout address"
+kind = "integrity"
+severity = "critical"
+status = "documented"
+contract = "institution-registry"
+statement = """
+`is_verified(a)` is true exactly when a record exists for `a` and its status is
+`Verified`. `payout_of(a)` returns the stored payout address exactly in that
+case and fails with `InstitutionNotFound` or `InvalidStatus` otherwise, so a
+suspended or unknown institution can never be paid through the registry.
+"""
+preconditions = [
+    "None; both views are safe to call for any address.",
+]
+postconditions = [
+    "Suspending an institution makes `payout_of` fail without erasing the record or the payout address.",
+    "`is_verified` returns false rather than trapping for unknown addresses.",
+]
+enforcement = [
+    "`is_verified` loads the record through `load` and compares the status, mapping `Err` to false.",
+    "`payout_of` loads the record and returns `InvalidStatus` unless the status is `Verified`.",
+    "Only `update_payout` changes a payout address, and it does not require verification, so restoring verification restores payment to the current address.",
+]
+functions = ["is_verified", "payout_of", "update_payout", "load"]
+state = ["Institution.status", "Institution.payout"]
+related_tests = [
+    "verify_makes_institution_payable",
+    "suspend_blocks_payout_lookup",
+    "is_verified_is_false_for_unknown_address",
+    "update_payout_rotates_address",
+]
+verification = """
+Kani harness asserting `payout_of` succeeds if and only if `is_verified` is true
+for the same record.
+"""
+
+[[invariant]]
+id = "INV-REG-004"
+title = "One record per address, with an append-only registration index"
+kind = "integrity"
+severity = "high"
+status = "documented"
+contract = "institution-registry"
+statement = """
+An address owns at most one institution record, created by its own `register`
+call. `Count` equals the number of successful registrations ever made, and each
+one occupies a distinct append-only position `InstitutionAt(i)` for
+`0 <= i < Count`. `list(start, limit)` returns the registered addresses at
+those positions in order, without duplicates or gaps.
+"""
+preconditions = [
+    "`list` never errors; `start >= Count` or `limit == 0` returns an empty page.",
+]
+postconditions = [
+    "`register` increments `Count` by exactly one and writes the new position.",
+    "Pages are stable: earlier positions are never rewritten or removed by later registrations.",
+    "Registering the same address twice fails with `InstitutionExists` and leaves `Count` unchanged.",
+]
+enforcement = [
+    "`register` checks `persistent().has(Institution(caller))` before writing.",
+    "`register` writes `InstitutionAt(count)` and then `Count + 1` in the same call; nothing removes either entry.",
+    "`list` caps `limit` at `MAX_PAGE` and clamps `end` to `Count`, so it cannot read past the index.",
+]
+functions = ["register", "list", "count"]
+state = ["Institution(Address)", "InstitutionAt(u32)", "Count"]
+related_tests = [
+    "register_rejects_duplicate_address",
+    "count_tracks_registrations",
+    "list_returns_registration_order",
+    "list_pages_through_the_registry",
+    "list_agrees_with_count",
+    "list_past_the_end_is_empty_not_an_error",
+    "list_rejects_a_zero_limit",
+    "list_clamps_an_oversized_limit",
+    "list_includes_unverified_and_suspended_institutions",
+]
+verification = """
+Kani harness over sequences of registrations asserting `Count` equals the number
+of distinct records and that `list` enumerates exactly those addresses.
+"""
+
+[[invariant]]
+id = "INV-REG-005"
+title = "Each registry operation is authorised by its designated signer"
+kind = "authorization"
+severity = "critical"
+status = "documented"
+contract = "institution-registry"
+statement = """
+`register` is authorised by the registering address, `verify`, `suspend`,
+`propose_admin` and `cancel_admin_proposal` by the current registry admin,
+`update_payout` by the institution's own `admin` address, and `accept_admin` by
+the proposed admin. No operation accepts authority delegated from anywhere else.
+"""
+preconditions = [
+    "The transaction carries the required signature.",
+]
+postconditions = [
+    "An unauthorised call traps before any write.",
+    "Rotating a payout address does not let anyone but the institution's admin redirect tuition.",
+]
+enforcement = [
+    "`register` calls `caller.require_auth()`.",
+    "`require_admin` loads `Admin` and calls `require_auth` on it; `verify`, `suspend`, `propose_admin` and `cancel_admin_proposal` all go through it.",
+    "`update_payout` loads the record and calls `record.admin.require_auth()`.",
+    "`accept_admin` calls `pending.require_auth()` before writing `Admin`.",
+]
+functions = ["register", "verify", "suspend", "update_payout", "propose_admin", "cancel_admin_proposal", "accept_admin", "require_admin"]
+state = ["Admin", "PendingAdmin", "Institution.admin"]
+related_tests = [
+    "verify_requires_the_admin_signature",
+    "suspend_requires_the_admin_signature",
+    "update_payout_requires_the_institution_admin",
+    "an_address_that_was_not_proposed_cannot_accept",
+]
+verification = """
+Kani harness per entry point with an unauthorised caller, asserting a trap and
+unchanged storage.
+"""
+
+[[invariant]]
+id = "INV-REG-006"
+title = "Registration metadata is validated before it is stored"
+kind = "integrity"
+severity = "medium"
+status = "documented"
+contract = "institution-registry"
+statement = """
+A stored record always has a non-empty `name` of at most `MAX_NAME_LEN` bytes and
+a `country` of exactly `COUNTRY_LEN` bytes. Rejected registrations store
+nothing and do not consume a position.
+"""
+preconditions = [
+    "`register` received `name` and `country` values.",
+]
+postconditions = [
+    "Every record reachable through `get_institution` or `list` satisfies the length bounds.",
+    "`Count` and the registration index only move when the record is written.",
+]
+enforcement = [
+    "`register` checks `name.is_empty() || name.len() > MAX_NAME_LEN || country.len() != COUNTRY_LEN` and returns `InvalidMetadata` before writing anything.",
+    "No other function writes `name` or `country`, so the bounds hold for the record's lifetime.",
+]
+functions = ["register"]
+state = ["Institution.name", "Institution.country", "MAX_NAME_LEN", "COUNTRY_LEN"]
+related_tests = ["register_rejects_bad_metadata"]
+verification = """
+Kani harness with symbolic string lengths asserting stored records satisfy the
+bounds and rejected inputs leave `Count` unchanged.
+"""

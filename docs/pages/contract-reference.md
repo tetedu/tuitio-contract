@@ -5,7 +5,9 @@
 > [Generated API reference](api-reference.md).
 
 Both contracts are deployed on Stellar testnet. Errors are `contracterror`
-enums; values below are the on-chain codes.
+enums; values below are the on-chain codes. Every code, the exact condition
+that raises it, and the recommended client handling are listed in
+[Error reference](#error-reference).
 
 For calling these entrypoints from JavaScript or Go, see the
 [integration guide](integration-guide.md).
@@ -16,6 +18,8 @@ Errors: `AlreadyInitialized=1, NotInitialized=2, NotAdmin=3,
 InstitutionNotFound=4, InstitutionExists=5, InvalidStatus=6, InvalidMetadata=7,
 NoPendingAdmin=8, NoPendingOperator=9, NoPendingUpgrade=10,
 UpgradeTimelockActive=11`
+NoPendingAdmin=8` — see [Error reference](#registry-errors) for causes and
+handling.
 
 ### `initialize(admin: Address) -> Result<(), Error>`
 Sets the registry admin. Callable once. **Auth:** none (deployment-time).

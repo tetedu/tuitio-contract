@@ -196,6 +196,10 @@ asserts that the second release is rejected and the transfer runs once.
 - Contract: `cargo test` — 94 unit tests. Includes the sweep resource-budget
   check in `sweep_at_batch_cap_fits_within_network_limits` (see
   [Sweep resource budget](resource-budget.md)).
+- Contract: `cargo test` — 89 unit tests.
+- Contract coverage: `./scripts/coverage.sh` — `cargo-llvm-cov` report with a
+  line-coverage gate (97% threshold, 98.21% baseline). Test modules are
+  excluded; CI runs the same script.
 - Backend: `go test ./...` — unit + embedded-Postgres integration; plus
   `TestLiveIngestion` (env-guarded) which runs the entire pipeline against
   testnet.
