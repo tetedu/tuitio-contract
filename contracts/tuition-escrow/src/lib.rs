@@ -1481,11 +1481,13 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
                 continue;
             }
 
-            for term_index in 0..grant.terms_total {
-                env.storage()
-                    .persistent()
-                    .remove(&DataKey::Term(grant_id, term_index));
-            }
+            // Two packed entries per grant, not one per term.
+            env.storage()
+                .persistent()
+                .remove(&DataKey::TermStates(grant_id));
+            env.storage()
+                .persistent()
+                .remove(&DataKey::TermRecords(grant_id));
             Self::drop_grant_record(&env, grant_id, &grant);
             Self::put_archived(
                 &env,
@@ -5049,21 +5051,83 @@ assert_eq!(escrow.next_grant_id(), 0);
     /// 12-term grant costs one storage entry instead of thirteen. Stored
     /// terms are extended on read, like grants, so periodic reads keep an
     /// attested term alive across a multi-year grant.
+    /// Reads one term out of the packed per-grant entries.
+    ///
+    /// Term state lives in two entries per grant rather than one per term: a
+    /// bitmap of three-bit statuses (`DataKey::TermStates`) and a vector of
+    /// attestation metadata (`DataKey::TermRecords`). A 120-term grant
+    /// therefore costs a constant number of ledger entries and TTL extensions
+    /// instead of 120. `put_term` has always written this layout; its matching
+    /// reader was lost in a merge, leaving reads pointed at the old per-term
+    /// `DataKey::Term` entries that nothing writes any more.
     fn load_term(env: &Env, grant_id: u64, term_index: u32) -> Term {
-        let key = DataKey::Term(grant_id, term_index);
-        match env.storage().persistent().get::<_, Term>(&key) {
-            Some(term) => {
-                env.storage()
-                    .persistent()
-                    .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-                term
+        let status = Self::term_status(env, grant_id, term_index);
+
+        let record_key = DataKey::TermRecords(grant_id);
+        let record = match env
+            .storage()
+            .persistent()
+            .get::<_, Vec<TermRecord>>(&record_key)
+        {
+            Some(records) => {
+                env.storage().persistent().extend_ttl(
+                    &record_key,
+                    ENTRY_TTL_THRESHOLD,
+                    ENTRY_TTL_EXTEND,
+                );
+                records.get(term_index)
             }
+            None => None,
+        };
+
+        match record {
+            Some(record) => Term {
+                status,
+                attested_at: record.attested_at,
+                release_after: record.release_after,
+                evidence_hash: record.evidence_hash,
+            },
             None => Term {
-                status: TermStatus::Pending,
+                status,
                 attested_at: 0,
                 release_after: 0,
                 evidence_hash: None,
             },
+        }
+    }
+
+    /// Decodes one term's status from the packed bitmap. An index that was
+    /// never written reads as `Pending`.
+    fn term_status(env: &Env, grant_id: u64, term_index: u32) -> TermStatus {
+        let state_key = DataKey::TermStates(grant_id);
+        let states: Vec<u32> = match env.storage().persistent().get(&state_key) {
+            Some(states) => {
+                env.storage().persistent().extend_ttl(
+                    &state_key,
+                    ENTRY_TTL_THRESHOLD,
+                    ENTRY_TTL_EXTEND,
+                );
+                states
+            }
+            None => return TermStatus::Pending,
+        };
+        let word_index = term_index / TERMS_PER_STATE_WORD;
+        let word = match states.get(word_index) {
+            Some(word) => word,
+            None => return TermStatus::Pending,
+        };
+        let shift = (term_index % TERMS_PER_STATE_WORD) * TERM_STATUS_BITS;
+        Self::status_from_bits((word >> shift) & TERM_STATUS_MASK)
+    }
+
+    /// Inverse of [`Self::status_bits`].
+    fn status_from_bits(bits: u32) -> TermStatus {
+        match bits {
+            1 => TermStatus::Attested,
+            2 => TermStatus::Disputed,
+            3 => TermStatus::Released,
+            4 => TermStatus::Refunded,
+            _ => TermStatus::Pending,
         }
     }
 
@@ -5270,20 +5334,54 @@ assert_eq!(escrow.next_grant_id(), 0);
         Ok(grant_id)
     }
 
-    /// Writes one term record.
-    ///
-    /// Terms are stored one entry per term, which is what `load_term` reads
-    /// and what the prune path removes. A packed-bitmap writer landed here
-    /// without its matching reader, so every write went to
-    /// `DataKey::TermStates`/`TermRecords` while every read came from
-    /// `DataKey::Term` — leaving every term reading as Pending however it had
-    /// actually settled.
+    /// Writes one term into the packed per-grant entries read by
+    /// [`Self::load_term`].
     fn put_term(env: &Env, grant_id: u64, term_index: u32, term: &Term) {
-        let key = DataKey::Term(grant_id, term_index);
-        env.storage().persistent().set(&key, term);
+        let state_key = DataKey::TermStates(grant_id);
+        let mut states: Vec<u32> = env
+            .storage()
+            .persistent()
+            .get(&state_key)
+            .unwrap_or_else(|| Vec::new(env));
+        let word_index = term_index / TERMS_PER_STATE_WORD;
+        while states.len() <= word_index {
+            states.push_back(0);
+        }
+        let shift = (term_index % TERMS_PER_STATE_WORD) * TERM_STATUS_BITS;
+        let word = states.get(word_index).unwrap_or(0);
+        let updated =
+            (word & !(TERM_STATUS_MASK << shift)) | (Self::status_bits(term.status) << shift);
+        states.set(word_index, updated);
+        env.storage().persistent().set(&state_key, &states);
         env.storage()
             .persistent()
-            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+            .extend_ttl(&state_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+
+        let record_key = DataKey::TermRecords(grant_id);
+        let mut records: Vec<TermRecord> = env
+            .storage()
+            .persistent()
+            .get(&record_key)
+            .unwrap_or_else(|| Vec::new(env));
+        while records.len() <= term_index {
+            records.push_back(TermRecord {
+                attested_at: 0,
+                release_after: 0,
+                evidence_hash: None,
+            });
+        }
+        records.set(
+            term_index,
+            TermRecord {
+                attested_at: term.attested_at,
+                release_after: term.release_after,
+                evidence_hash: term.evidence_hash.clone(),
+            },
+        );
+        env.storage().persistent().set(&record_key, &records);
+        env.storage()
+            .persistent()
+            .extend_ttl(&record_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
     }
 
     fn status_bits(status: TermStatus) -> u32 {

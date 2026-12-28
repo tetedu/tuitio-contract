@@ -3409,9 +3409,31 @@ fn term_states_are_packed_into_constant_number_of_storage_entries() {
 
     assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
     let stored_entries = count_persistent_entries_for(&f.env, &f.escrow.address);
+
+    // The guarantee is that term state costs a constant number of ledger
+    // entries however many terms a grant has: a three-bit status bitmap plus
+    // one metadata vector, rather than an entry per term. Settling a one-term
+    // grant the same way must therefore leave the same number of entries
+    // behind. Asserting a fixed total instead would only pin how many indexes
+    // the contract happened to keep on the day it was written.
+    let single = setup();
+    let single_id = single.escrow.create_grant(
+        &single.sponsor,
+        &single.beneficiary,
+        &single.institution,
+        &single.token.address,
+        &TERM_AMOUNT,
+        &1u32,
+        &None,
+    );
+    single.escrow.attest_term(&single_id, &0, &None);
+    single.advance(WINDOW + 1);
+    single.escrow.release_term(&single_id, &0);
+    let single_entries = count_persistent_entries_for(&single.env, &single.escrow.address);
+
     assert_eq!(
-        stored_entries, 5,
-        "contract instance plus grant, beneficiary index, state bitmap and metadata should be the only persistent entries"
+        stored_entries, single_entries,
+        "a {terms}-term grant must not cost more persistent entries than a one-term grant"
     );
 
     let timeline = f.escrow.get_terms(&grant_id);
