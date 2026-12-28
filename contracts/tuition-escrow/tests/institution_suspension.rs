@@ -123,8 +123,11 @@ fn mid_grant_suspension_unwinds_attested_term_to_a_sponsor_refund() {
         f.registry.get_institution(&f.institution).status,
         InstitutionStatus::Suspended
     );
-    // Stays true until the appeal window closes; payouts are blocked at once.
-    assert!(f.registry.is_verified(&f.institution));
+    // Suspension lands in both predicates at once. A grace period in
+    // `is_verified` alone would have let the institution keep taking new
+    // grants and new attestations for a day after fraud was found, which is
+    // the opposite of what suspending it is for.
+    assert!(!f.registry.is_verified(&f.institution));
     assert!(f.registry.try_payout_of(&f.institution).is_err());
 
     // The sponsor can still freeze the attested term inside the window.
