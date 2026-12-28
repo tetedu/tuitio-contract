@@ -36,7 +36,7 @@ pub use errors::RegistryError;
 pub use types::{
     DataKey, Institution, InstitutionReputation, InstitutionStatus, OnboardingStage,
     PendingUpgrade, RegistryStats, CONTRACT_VERSION, COUNTRY_LEN, MAX_CONTACT_LEN, MAX_NAME_LEN,
-    MAX_PAGE, MAX_REPUTATION_SCORE,
+    MAX_DOCUMENT_HASH_LEN, MAX_PAGE, MAX_REPUTATION_SCORE,
 };
 
 use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, String, Vec};
@@ -73,9 +73,6 @@ const EXPERIENCE_POINTS: u64 = 200;
 /// Completed grants needed for the full experience component.
 const EXPERIENCE_GRANTS_CAP: u64 = 20;
 
-/// Longest accepted onboarding document hash, in bytes. An IPFS CID or a
-/// hex SHA-256 digest fits comfortably.
-const MAX_DOCUMENT_HASH_LEN: u32 = 128;
 
 /// Delay between proposing and applying an upgrade: a week for a sponsor who
 /// objects to see the proposal and cancel their grant first.
@@ -1302,6 +1299,92 @@ assert_eq!(client.pending_admin(), None);
     /// The pending upgrade proposal, if any.
     pub fn pending_upgrade(env: Env) -> Option<PendingUpgrade> {
         env.storage().instance().get(&DataKey::PendingUpgrade)
+    }
+
+    // ----- reputation -------------------------------------------------
+
+    /// Names the tuition escrow allowed to report attestation outcomes.
+    ///
+    /// The registry stores reputation, but only the escrow witnesses the
+    /// events it is derived from, so exactly one address may report them.
+    /// Calling again rotates the reporter, which is how an escrow upgrade
+    /// deployed at a new address keeps reporting.
+    ///
+    /// Emits [`events::EscrowSet`].
+    ///
+    /// Authorises: registry admin.
+    pub fn set_escrow(env: Env, escrow: Address) -> Result<(), RegistryError> {
+        Self::require_admin(&env)?;
+        env.storage().instance().set(&DataKey::Escrow, &escrow);
+        Self::bump_instance(&env);
+
+        events::EscrowSet {
+            escrow: escrow.clone(),
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// The escrow currently allowed to report outcomes, or `None` before the
+    /// admin has named one.
+    pub fn escrow(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::Escrow)
+    }
+
+    /// An institution's reputation record.
+    ///
+    /// A registered institution that has no history yet reads as a zeroed
+    /// record with `score == 0`: unknown, not disreputable. An address that
+    /// was never registered is `InstitutionNotFound`, so a caller cannot
+    /// mistake "no such institution" for "no history".
+    pub fn reputation(
+        env: Env,
+        institution: Address,
+    ) -> Result<InstitutionReputation, RegistryError> {
+        Self::load(&env, &institution)?;
+        Ok(load_reputation(&env, &institution))
+    }
+
+    /// Records one attested term. `timely` is the escrow's judgement of
+    /// whether the attestation arrived inside the timeliness window.
+    ///
+    /// Emits [`events::ReputationUpdated`].
+    ///
+    /// Authorises: the configured escrow.
+    pub fn record_attestation(
+        env: Env,
+        institution: Address,
+        timely: bool,
+    ) -> Result<(), RegistryError> {
+        record(&env, &institution, Outcome::Attested { timely })
+    }
+
+    /// Records that a sponsor disputed a term.
+    ///
+    /// Emits [`events::ReputationUpdated`].
+    ///
+    /// Authorises: the configured escrow.
+    pub fn record_dispute(env: Env, institution: Address) -> Result<(), RegistryError> {
+        record(&env, &institution, Outcome::Disputed)
+    }
+
+    /// Records that a dispute was resolved against the institution and the
+    /// term refunded, which costs more than a merely contested term.
+    ///
+    /// Emits [`events::ReputationUpdated`].
+    ///
+    /// Authorises: the configured escrow.
+    pub fn record_dispute_refunded(env: Env, institution: Address) -> Result<(), RegistryError> {
+        record(&env, &institution, Outcome::DisputeRefunded)
+    }
+
+    /// Records that a grant naming this institution settled every term.
+    ///
+    /// Emits [`events::ReputationUpdated`].
+    ///
+    /// Authorises: the configured escrow.
+    pub fn record_grant_completed(env: Env, institution: Address) -> Result<(), RegistryError> {
+        record(&env, &institution, Outcome::GrantCompleted)
     }
 
     // ----- internal helpers -------------------------------------------------

@@ -1260,7 +1260,7 @@ fn only_the_admin_can_manage_upgrades() {
 fn an_applied_upgrade_leaves_registry_state_alone() {
     let (env, client, _admin) = setup();
     let (school, payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
 
     client.propose_upgrade(&hash(&env, 9));
     env.ledger()
@@ -1289,7 +1289,7 @@ fn operator_defaults_to_registering_address_distinct_from_payout() {
 fn operator_rotation_moves_management_but_never_the_payout() {
     let (env, client, _admin) = setup();
     let (school, payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let new_operator = Address::generate(&env);
 
     client.propose_operator(&school, &new_operator);
@@ -1362,7 +1362,7 @@ fn old_operator_loses_management_after_rotation() {
     let client = InstitutionRegistryClient::new(&env, &id);
     client.initialize(&registry_admin);
     let (school, payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let new_operator = Address::generate(&env);
     client.propose_operator(&school, &new_operator);
     client.accept_operator(&school);
