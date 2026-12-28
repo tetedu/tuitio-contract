@@ -13,6 +13,9 @@
       "budget_bytes": 49152,
       "baseline_bytes": 46467,
       "notes": "48 KiB. Raised for the upgrade path (#11) on top of the two-step admin handover (#16): the escrow now carries both sets of entrypoints, errors and events. About 5% headroom."
+      "budget_bytes": 94208,
+      "baseline_bytes": 84768,
+      "notes": "92 KiB. Baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after merging upstream's per-sponsor grant index with tiered dispute escalation, N-of-M multisig governance, mutual-consent amendments, and analytics views; roughly 11% headroom."
     }
   }
 }

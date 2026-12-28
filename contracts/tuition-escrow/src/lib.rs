@@ -75,9 +75,10 @@ mod version_test;
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
 pub use types::{
-    Config, DataKey, Grant, GrantRateLimitConfig, GrantStatus, PendingUpgrade, SkipReason,
-    SponsorGrantRateLimit, Term, TermCounts, TermStatus, CONTRACT_VERSION, MAX_EVIDENCE_HASH_LEN,
-    MAX_PAGE,
+    Amendment, Analytics, Config, DataKey, Dispute, DisputeTier, DisputeTierConfig, Grant,
+    GrantRateLimitConfig, GrantSettings, GrantStatus, MultiSigConfig, MultiSigProposal, Operation,
+    PendingUpgrade, SkipReason, SponsorGrantRateLimit, Term, TermCounts, TermStatus, AMENDMENT_TTL,
+    CONTRACT_VERSION, DEFAULT_PROPOSAL_TTL, MAX_EVIDENCE_HASH_LEN, MAX_PAGE, MAX_SIGNERS,
 };
 
 use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, String, Vec};
@@ -127,12 +128,24 @@ pub const MIN_DISPUTE_WINDOW: u64 = HOUR_IN_SECONDS;
 /// (`ENTRY_TTL_EXTEND`) or overflowing `attested_at + dispute_window`.
 pub const MAX_DISPUTE_WINDOW: u64 = DAY_IN_SECONDS * 90;
 
+const DEFAULT_TIER1_TIMEOUT: u64 = 3 * DAY_IN_SECONDS;
+const DEFAULT_TIER2_TIMEOUT: u64 = 7 * DAY_IN_SECONDS;
+const DEFAULT_TIER3_TIMEOUT: u64 = 14 * DAY_IN_SECONDS;
+
+/// The complete set of replacement values carried by an amendment.
+struct TermChange {
+    term_amount: i128,
+    terms_total: u32,
+    dispute_window: u64,
+    expires_at: u64,
+}
+
 #[contract]
 pub struct TuitionEscrow;
 
 #[contractimpl]
 impl TuitionEscrow {
-    /// Configures the escrow. Callable once.
+    /// Configures the escrow with a single signer. Callable once.
     ///
     /// `admin` resolves disputes and is deliberately a separate role from the
     /// registry admin. `dispute_window` is in seconds and must be non-zero —
@@ -198,11 +211,33 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
             },
         );
         Self::bump_instance(&env);
+        Ok(())
+    }
 
-        events::EscrowInitialized {
+    /// Configures the escrow with an N-of-M signer set. Callable once.
+    ///
+    /// `threshold` must be non-zero and no larger than the number of distinct
+    /// `signers`. The first signer is mirrored into the legacy `Config.admin`
+    /// field so older clients keep reading a meaningful address.
+    pub fn initialize_multisig(
+        env: Env,
+        registry: Address,
+        dispute_window: u64,
+        signers: Vec<Address>,
+        threshold: u32,
+    ) -> Result<(), EscrowError> {
+        let admin = signers.first().ok_or(EscrowError::InvalidSignerSet)?;
+        Self::initialize_state(
+            &env,
             admin,
-            registry,
+            registry.clone(),
             dispute_window,
+            signers.clone(),
+            threshold,
+        )?;
+        events::MultiSigInitialized {
+            signers,
+            threshold,
             initialized_at: env.ledger().timestamp(),
         }
         .publish(&env);
@@ -359,6 +394,7 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
     ) -> Result<u64, EscrowError> {
         sponsor.require_auth();
         let config = Self::config(&env)?;
+        Self::require_not_paused(&env)?;
 
         if !Self::is_token_allowed(env.clone(), token_id.clone()) {
             return Err(EscrowError::TokenNotAllowed);
@@ -461,6 +497,8 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             // INVARIANT[INV-ESC-009]: the id came from a counter that only ever
             // increases, so ids are unique and never reused.
             .set(&DataKey::NextGrantId, &(grant_id + 1));
+        Self::add_locked(&env, total)?;
+        Self::change_active_grants(&env, 1)?;
         Self::bump_instance(&env);
 
         token::TokenClient::new(&env, &token_id).transfer(
@@ -574,6 +612,11 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
         // current term can be attested.
         if term_index != grant.next_term {
             return Err(EscrowError::OutOfOrderTerm);
+        }
+
+        let settings = Self::grant_settings(&env, grant_id);
+        if settings.expires_at != 0 && env.ledger().timestamp() > settings.expires_at {
+            return Err(EscrowError::GrantExpired);
         }
 
         let mut term = Self::load_term(&env, grant_id, term_index);
@@ -712,6 +755,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
     )]
     pub fn release_term(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
+        Self::require_not_paused(&env)?;
         let mut grant = Self::get_grant_or_err(&env, grant_id)?;
         Self::require_active(&grant)?;
         Self::require_in_range(&grant, term_index)?;
@@ -758,14 +802,17 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
         // the grant's totals are single-token figures, so they move only when
         // the term pays in the grant's own token.
         let (token_id, amount) = Self::term_owed(&env, grant_id, term_index, &grant);
+        let attested_at = term.attested_at;
+        let now = env.ledger().timestamp();
         Self::pay(&env, &token_id, &payout, amount);
 
         term.status = TermStatus::Released;
         Self::put_term(&env, grant_id, term_index, &term);
         if token_id == grant.token {
             grant.total_released += amount;
+            Self::record_release(&env, amount, now, attested_at)?;
         }
-        Self::advance(&env, grant_id, &mut grant);
+        Self::advance(&env, grant_id, &mut grant)?;
         Self::pay(&env, &grant.token, &payout, grant.term_amount);
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &token_id);
@@ -838,6 +885,7 @@ assert_eq!(released, 1);
     )]
     pub fn sweep(env: Env, grant_ids: Vec<u64>) -> Result<u32, EscrowError> {
         let config = Self::config(&env)?;
+        Self::require_not_paused(&env)?;
         if grant_ids.len() > config.max_batch_size {
             return Err(EscrowError::BatchTooLarge);
         }
@@ -845,6 +893,9 @@ assert_eq!(released, 1);
         let now = env.ledger().timestamp();
         let registry = RegistryClient::new(&env, &config.registry);
         let mut released: u32 = 0;
+        let mut analytics_released_amount: i128 = 0;
+        let mut analytics_released_terms: u64 = 0;
+        let mut analytics_release_time_sum: u64 = 0;
         // Only the post-batch invariant check reads this, so it does not
         // exist in a release build.
         #[cfg(any(test, debug_assertions))]
@@ -872,13 +923,23 @@ assert_eq!(released, 1);
             // One read per term, reused below: term_owed() hits persistent
             // storage and this loop runs once per grant in the batch.
             let (token_id, amount) = Self::term_owed(&env, grant_id, term_index, &grant);
+            let attested_at = term.attested_at;
             Self::pay(&env, &token_id, &payout, amount);
             term.status = TermStatus::Released;
             Self::put_term(&env, grant_id, term_index, &term);
             if token_id == grant.token {
                 grant.total_released += amount;
+                analytics_released_amount = analytics_released_amount
+                    .checked_add(amount)
+                    .ok_or(EscrowError::Overflow)?;
+                analytics_released_terms = analytics_released_terms
+                    .checked_add(1)
+                    .ok_or(EscrowError::Overflow)?;
+                analytics_release_time_sum = analytics_release_time_sum
+                    .checked_add(now.saturating_sub(attested_at))
+                    .ok_or(EscrowError::Overflow)?;
             }
-            Self::advance(&env, grant_id, &mut grant);
+            Self::advance(&env, grant_id, &mut grant)?;
             Self::pay(&env, &grant.token, &payout, grant.term_amount);
             #[cfg(any(test, debug_assertions))]
             {
@@ -898,6 +959,13 @@ assert_eq!(released, 1);
         // settlement, so a single check after the batch asserts exactly what a
         // check per grant did. Running it inside the loop made the cost
         // quadratic in the batch size: the checker itself walks every grant.
+        Self::record_release_batch(
+            &env,
+            analytics_released_amount,
+            analytics_released_terms,
+            analytics_release_time_sum,
+        )?;
+
         #[cfg(any(test, debug_assertions))]
         if let Some(token) = settled_token {
             Self::debug_assert_balance_conservation(&env, &token);
@@ -1055,7 +1123,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
             }
             term.status = TermStatus::Released;
             Self::put_term(&env, grant_id, term_index, &term);
-            Self::advance(&env, grant_id, &mut grant);
+            Self::advance(&env, grant_id, &mut grant)?;
             Self::pay(&env, &grant.token, &payout, grant.term_amount);
         } else {
             Self::pay(&env, &token_id, &grant.sponsor, amount);
@@ -1064,7 +1132,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
             }
             term.status = TermStatus::Refunded;
             Self::put_term(&env, grant_id, term_index, &term);
-            Self::advance(&env, grant_id, &mut grant);
+            Self::advance(&env, grant_id, &mut grant)?;
             Self::pay(&env, &grant.token, &grant.sponsor, grant.term_amount);
             events::TermRefunded {
                 grant_id,
@@ -1074,19 +1142,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
             }
             .publish(&env);
         }
-        Self::put_term(&env, grant_id, term_index, &term);
-        Self::advance(&env, grant_id, &mut grant);
-        #[cfg(any(test, debug_assertions))]
-        Self::debug_assert_balance_conservation(&env, &grant.token);
-
-        events::DisputeResolved {
-            grant_id,
-            term_index,
-            released: release,
-            amount,
-        }
-        .publish(&env);
-        Ok(())
+        Self::settle_dispute(&env, grant_id, term_index, release, None, None)
     }
 
     /// Withdraws every unsettled term and closes the grant.
@@ -1196,6 +1252,8 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
         let total_refunded = grant.total_refunded;
         let total_disputed = grant.total_disputed;
         Self::put_grant(&env, grant_id, &grant);
+        Self::record_refund(&env, refund)?;
+        Self::change_active_grants(&env, -1)?;
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &grant.token);
 
@@ -1380,6 +1438,7 @@ assert_eq!(pruned, 1);
     ) -> Result<u64, EscrowError> {
         sponsor.require_auth();
         let config = Self::config(&env)?;
+        Self::require_not_paused(&env)?;
         if tokens.is_empty() || tokens.len() != amounts.len() {
             return Err(EscrowError::InvalidTermCount);
         }
@@ -1438,6 +1497,17 @@ assert_eq!(pruned, 1);
         env.storage()
             .instance()
             .set(&DataKey::NextGrantId, &(grant_id + 1));
+        let primary_token = grant.token.clone();
+        let mut primary_locked = 0i128;
+        for (token_id, amount) in tokens.iter().zip(amounts.iter()) {
+            if token_id == primary_token {
+                primary_locked = primary_locked
+                    .checked_add(amount)
+                    .ok_or(EscrowError::Overflow)?;
+            }
+        }
+        Self::add_locked(&env, primary_locked)?;
+        Self::change_active_grants(&env, 1)?;
         Self::bump_instance(&env);
 
         events::GrantCreated {
@@ -1467,13 +1537,13 @@ assert_eq!(pruned, 1);
         amount: i128,
     ) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
+        Self::require_not_paused(&env)?;
         let mut grant = Self::get_grant_or_err(&env, grant_id)?;
         RegistryClient::new(&env, &config.registry)
             .operator_of(&grant.institution)
             .require_auth();
         Self::require_active(&grant)?;
         Self::require_in_range(&grant, term_index)?;
-
         let term = Self::load_term(&env, grant_id, term_index);
         if term.status != TermStatus::Attested {
             return Err(EscrowError::TermNotAttested);
@@ -1502,6 +1572,7 @@ assert_eq!(pruned, 1);
         // The grant's totals are single-token figures.
         if token_id == grant.token {
             grant.total_released += amount;
+            Self::record_partial_release(&env, amount)?;
         }
         Self::put_grant(&env, grant_id, &grant);
 
@@ -1615,6 +1686,709 @@ assert_eq!(pruned, 1);
     /// Returns the current grant creation limit.
     pub fn get_grant_rate_limit(env: Env) -> Result<GrantRateLimitConfig, EscrowError> {
         Self::grant_rate_limit_config(&env)
+    }
+
+    // ----- multi-signature governance ---------------------------------------
+
+    /// Creates a privileged-operation proposal. The proposer's approval is
+    /// recorded immediately.
+    ///
+    /// Authorises: `proposer`, who must be an authorized signer.
+    pub fn propose_operation(
+        env: Env,
+        proposer: Address,
+        operation: Operation,
+    ) -> Result<u64, EscrowError> {
+        let multisig = Self::require_signer(&env, &proposer)?;
+        let now = env.ledger().timestamp();
+        let proposal_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextProposalId)
+            .unwrap_or(0);
+        let deadline = now
+            .checked_add(multisig.proposal_ttl)
+            .ok_or(EscrowError::Overflow)?;
+        let mut approvals = Vec::new(&env);
+        approvals.push_back(proposer.clone());
+
+        let proposal = MultiSigProposal {
+            id: proposal_id,
+            operation: operation.clone(),
+            proposer: proposer.clone(),
+            approvals,
+            created_at: now,
+            deadline,
+            epoch: multisig.epoch,
+            executed: false,
+            cancelled: false,
+        };
+        Self::put_proposal(&env, &proposal);
+        env.storage()
+            .instance()
+            .set(&DataKey::NextProposalId, &(proposal_id + 1));
+        Self::bump_instance(&env);
+
+        events::OperationProposed {
+            proposal_id,
+            proposer,
+            operation,
+            deadline,
+            created_at: now,
+        }
+        .publish(&env);
+        Ok(proposal_id)
+    }
+
+    /// Adds a distinct signer's approval to a proposal.
+    ///
+    /// Authorises: `approver`, who must be an authorized signer.
+    pub fn approve_operation(
+        env: Env,
+        approver: Address,
+        proposal_id: u64,
+    ) -> Result<(), EscrowError> {
+        let multisig = Self::require_signer(&env, &approver)?;
+        let mut proposal = Self::get_proposal_or_err(&env, proposal_id)?;
+        Self::require_proposal_live(&env, &proposal, &multisig)?;
+
+        let mut index = 0;
+        while index < proposal.approvals.len() {
+            if let Some(existing) = proposal.approvals.get(index) {
+                if existing == approver {
+                    return Err(EscrowError::AlreadyApproved);
+                }
+            }
+            index += 1;
+        }
+        proposal.approvals.push_back(approver.clone());
+        let approvals = proposal.approvals.len();
+        Self::put_proposal(&env, &proposal);
+
+        events::OperationApproved {
+            proposal_id,
+            approver,
+            approvals,
+            threshold: multisig.threshold,
+            approved_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Executes a proposal once at least `threshold` distinct signers approved.
+    ///
+    /// Authorises: `executor`, who must be an authorized signer in the current
+    /// epoch.
+    pub fn execute_operation(
+        env: Env,
+        executor: Address,
+        proposal_id: u64,
+    ) -> Result<(), EscrowError> {
+        let multisig = Self::require_signer(&env, &executor)?;
+        let mut proposal = Self::get_proposal_or_err(&env, proposal_id)?;
+        Self::require_proposal_live(&env, &proposal, &multisig)?;
+        if proposal.approvals.len() < multisig.threshold {
+            return Err(EscrowError::ThresholdNotMet);
+        }
+
+        // Mark executed before dispatching. A reentrant call through a token
+        // transfer sees a consumed proposal; a failure reverts this write too.
+        proposal.executed = true;
+        Self::put_proposal(&env, &proposal);
+        let operation = proposal.operation.clone();
+        Self::apply_operation(&env, &executor, &operation, proposal_id)?;
+
+        events::OperationExecuted {
+            proposal_id,
+            executor,
+            executed_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Withdraws a proposal. Any authorized signer may cancel, which cannot
+    /// bypass the threshold: it only prevents execution.
+    pub fn cancel_operation(
+        env: Env,
+        canceller: Address,
+        proposal_id: u64,
+    ) -> Result<(), EscrowError> {
+        let _multisig = Self::require_signer(&env, &canceller)?;
+        let mut proposal = Self::get_proposal_or_err(&env, proposal_id)?;
+        if proposal.executed {
+            return Err(EscrowError::ProposalAlreadyExecuted);
+        }
+        if proposal.cancelled {
+            return Err(EscrowError::ProposalCancelled);
+        }
+        proposal.cancelled = true;
+        Self::put_proposal(&env, &proposal);
+
+        events::OperationCancelled {
+            proposal_id,
+            canceller,
+            cancelled_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    // ----- tiered dispute escalation ----------------------------------------
+
+    /// Moves a tier-1 dispute to the designated mediator.
+    ///
+    /// Authorises: the grant's sponsor or institution. The tier-1 deadline must
+    /// have elapsed, and a mediator must be configured.
+    pub fn escalate_to_mediator(
+        env: Env,
+        actor: Address,
+        grant_id: u64,
+        term_index: u32,
+    ) -> Result<(), EscrowError> {
+        Self::require_not_paused(&env)?;
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        actor.require_auth();
+        Self::require_grant_party(&grant, &actor)?;
+
+        let mut dispute = Self::get_dispute_or_err(&env, grant_id, term_index)?;
+        if dispute.resolved {
+            return Err(EscrowError::DisputeAlreadyResolved);
+        }
+        if dispute.tier != DisputeTier::Tier1 {
+            return Err(EscrowError::InvalidDisputeTier);
+        }
+        let now = env.ledger().timestamp();
+        if now < dispute.deadline {
+            return Err(EscrowError::TierDeadlineNotReached);
+        }
+        let tiers = Self::tier_config(&env)?;
+        let mediator = tiers.mediator.ok_or(EscrowError::NoMediatorConfigured)?;
+        let deadline = now
+            .checked_add(tiers.tier2_timeout)
+            .ok_or(EscrowError::Overflow)?;
+
+        dispute.tier = DisputeTier::Tier2;
+        dispute.mediator = Some(mediator);
+        dispute.deadline = deadline;
+        dispute.escalated_at = now;
+        Self::put_dispute(&env, grant_id, term_index, &dispute);
+
+        events::DisputeEscalated {
+            grant_id,
+            term_index,
+            from_tier: DisputeTier::Tier1,
+            to_tier: DisputeTier::Tier2,
+            actor,
+            deadline,
+            escalated_at: now,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Moves a dispute to the N-of-M authority.
+    ///
+    /// From tier 1 this is allowed only after the tier-1 deadline and only when
+    /// no mediator is configured. From tier 2 it is allowed after the mediator
+    /// deadline, by either grant party or the assigned mediator.
+    pub fn escalate_to_admin(
+        env: Env,
+        actor: Address,
+        grant_id: u64,
+        term_index: u32,
+    ) -> Result<(), EscrowError> {
+        Self::require_not_paused(&env)?;
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        actor.require_auth();
+        let tiers = Self::tier_config(&env)?;
+        let mut dispute = Self::get_dispute_or_err(&env, grant_id, term_index)?;
+        if dispute.resolved {
+            return Err(EscrowError::DisputeAlreadyResolved);
+        }
+        let now = env.ledger().timestamp();
+        let from_tier = dispute.tier;
+        match from_tier {
+            DisputeTier::Tier1 => {
+                if now < dispute.deadline {
+                    return Err(EscrowError::TierDeadlineNotReached);
+                }
+                if tiers.mediator.is_some() {
+                    return Err(EscrowError::MediatorRequired);
+                }
+                Self::require_grant_party(&grant, &actor)?;
+            }
+            DisputeTier::Tier2 => {
+                if now < dispute.deadline {
+                    return Err(EscrowError::TierDeadlineNotReached);
+                }
+                let is_party = actor == grant.sponsor || actor == grant.institution;
+                let is_mediator = dispute.mediator.as_ref() == Some(&actor);
+                if !is_party && !is_mediator {
+                    return Err(EscrowError::NotGrantParty);
+                }
+            }
+            DisputeTier::Tier3 => return Err(EscrowError::InvalidDisputeTier),
+        }
+
+        let deadline = now
+            .checked_add(tiers.tier3_timeout)
+            .ok_or(EscrowError::Overflow)?;
+        dispute.tier = DisputeTier::Tier3;
+        dispute.deadline = deadline;
+        dispute.escalated_at = now;
+        Self::put_dispute(&env, grant_id, term_index, &dispute);
+
+        events::DisputeEscalated {
+            grant_id,
+            term_index,
+            from_tier,
+            to_tier: DisputeTier::Tier3,
+            actor,
+            deadline,
+            escalated_at: now,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Permissionless tier-1 automatic resolution.
+    ///
+    /// Applies the configured outcome once the tier-1 deadline has elapsed, but
+    /// only when the term amount is within the automatic-resolution ceiling. A
+    /// release outcome additionally requires the institution to remain verified
+    /// and payable. Anything else must be escalated.
+    pub fn resolve_tier1(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
+        Self::require_not_paused(&env)?;
+        let tiers = Self::tier_config(&env)?;
+        let dispute = Self::get_dispute_or_err(&env, grant_id, term_index)?;
+        if dispute.resolved {
+            return Err(EscrowError::DisputeAlreadyResolved);
+        }
+        if dispute.tier != DisputeTier::Tier1 {
+            return Err(EscrowError::InvalidDisputeTier);
+        }
+        let now = env.ledger().timestamp();
+        if now < dispute.deadline {
+            return Err(EscrowError::TierDeadlineNotReached);
+        }
+
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        if grant.term_amount > tiers.tier1_max_auto_amount {
+            return Err(EscrowError::Tier1RequiresReview);
+        }
+        if tiers.tier1_outcome_release {
+            let config = Self::config(&env)?;
+            let registry = RegistryClient::new(&env, &config.registry);
+            if !matches!(registry.try_payout_of(&grant.institution), Ok(Ok(_))) {
+                return Err(EscrowError::Tier1RequiresReview);
+            }
+        }
+
+        Self::settle_dispute(
+            &env,
+            grant_id,
+            term_index,
+            tiers.tier1_outcome_release,
+            Some(DisputeTier::Tier1),
+            None,
+        )
+    }
+
+    /// Resolves a tier-2 dispute by the assigned mediator.
+    ///
+    /// Authorises: the mediator stored when the dispute entered tier 2. The
+    /// resolution must happen before the tier-2 deadline.
+    pub fn resolve_tier2(
+        env: Env,
+        mediator: Address,
+        grant_id: u64,
+        term_index: u32,
+        release: bool,
+    ) -> Result<(), EscrowError> {
+        Self::require_not_paused(&env)?;
+        let dispute = Self::get_dispute_or_err(&env, grant_id, term_index)?;
+        if dispute.resolved {
+            return Err(EscrowError::DisputeAlreadyResolved);
+        }
+        if dispute.tier != DisputeTier::Tier2 {
+            return Err(EscrowError::InvalidDisputeTier);
+        }
+        let assigned = dispute
+            .mediator
+            .clone()
+            .ok_or(EscrowError::NoMediatorConfigured)?;
+        mediator.require_auth();
+        if mediator != assigned {
+            return Err(EscrowError::NotMediator);
+        }
+        let now = env.ledger().timestamp();
+        if now >= dispute.deadline {
+            return Err(EscrowError::TierDeadlineExpired);
+        }
+
+        Self::settle_dispute(
+            &env,
+            grant_id,
+            term_index,
+            release,
+            Some(DisputeTier::Tier2),
+            Some(mediator),
+        )
+    }
+
+    /// Permissionless refund after the tier-3 multi-signature deadline passes.
+    ///
+    /// This is the conservative default for an unresolved final-tier dispute:
+    /// funds return to the sponsor rather than remaining frozen indefinitely.
+    pub fn resolve_tier3_default(
+        env: Env,
+        grant_id: u64,
+        term_index: u32,
+    ) -> Result<(), EscrowError> {
+        Self::require_not_paused(&env)?;
+        let dispute = Self::get_dispute_or_err(&env, grant_id, term_index)?;
+        if dispute.resolved {
+            return Err(EscrowError::DisputeAlreadyResolved);
+        }
+        if dispute.tier != DisputeTier::Tier3 {
+            return Err(EscrowError::InvalidDisputeTier);
+        }
+        if env.ledger().timestamp() < dispute.deadline {
+            return Err(EscrowError::TierDeadlineNotReached);
+        }
+        Self::settle_dispute(
+            &env,
+            grant_id,
+            term_index,
+            false,
+            Some(DisputeTier::Tier3),
+            None,
+        )
+    }
+
+    // ----- mutual-consent amendments ----------------------------------------
+
+    /// Proposes a grant amendment. Either party may propose; the proposal
+    /// records that party's approval immediately.
+    ///
+    /// Omitted fields keep their current value. Only active grants whose
+    /// current term is `Pending` may be amended, so a settlement in flight can
+    /// never have its economics rewritten underneath it.
+    pub fn propose_amendment(
+        env: Env,
+        proposer: Address,
+        grant_id: u64,
+        term_amount: Option<i128>,
+        terms_total: Option<u32>,
+        dispute_window: Option<u64>,
+        expires_at: Option<u64>,
+    ) -> Result<u64, EscrowError> {
+        Self::require_not_paused(&env)?;
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        proposer.require_auth();
+        Self::require_grant_party(&grant, &proposer)?;
+        Self::require_active(&grant)?;
+        Self::require_settlement_clear(&env, grant_id, &grant)?;
+        let settings = Self::grant_settings(&env, grant_id);
+        let now = env.ledger().timestamp();
+        if settings.expires_at != 0 && now > settings.expires_at {
+            return Err(EscrowError::GrantExpired);
+        }
+
+        let new_term_amount = term_amount.unwrap_or(grant.term_amount);
+        let new_terms_total = terms_total.unwrap_or(grant.terms_total);
+        let new_dispute_window = dispute_window.unwrap_or(grant.dispute_window);
+        let new_expires_at = expires_at.unwrap_or(settings.expires_at);
+        Self::validate_amendment_terms(
+            &grant,
+            now,
+            &TermChange {
+                term_amount: new_term_amount,
+                terms_total: new_terms_total,
+                dispute_window: new_dispute_window,
+                expires_at: new_expires_at,
+            },
+        )?;
+
+        let amendment_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextAmendmentId)
+            .unwrap_or(0);
+        if let Some(old_id) = Self::load_active_amendment(&env, grant_id) {
+            if let Some(mut old) = env
+                .storage()
+                .persistent()
+                .get::<_, Amendment>(&DataKey::Amendment(old_id))
+            {
+                if !old.executed && !old.cancelled && !old.superseded {
+                    old.superseded = true;
+                    Self::put_amendment(&env, &old);
+                    events::AmendmentSuperseded {
+                        amendment_id: old_id,
+                        grant_id,
+                        superseded_by: amendment_id,
+                        superseded_at: now,
+                    }
+                    .publish(&env);
+                }
+            }
+        }
+
+        let proposer_is_sponsor = proposer == grant.sponsor;
+        let amendment = Amendment {
+            id: amendment_id,
+            grant_id,
+            proposer: proposer.clone(),
+            old_term_amount: grant.term_amount,
+            new_term_amount,
+            old_terms_total: grant.terms_total,
+            new_terms_total,
+            old_dispute_window: grant.dispute_window,
+            new_dispute_window,
+            old_expires_at: settings.expires_at,
+            new_expires_at,
+            sponsor_approved: proposer_is_sponsor,
+            institution_approved: !proposer_is_sponsor,
+            created_at: now,
+            deadline: now
+                .checked_add(AMENDMENT_TTL)
+                .ok_or(EscrowError::Overflow)?,
+            executed: false,
+            cancelled: false,
+            superseded: false,
+        };
+        Self::put_amendment(&env, &amendment);
+        env.storage()
+            .instance()
+            .set(&DataKey::ActiveAmendment(grant_id), &amendment_id);
+        env.storage()
+            .instance()
+            .set(&DataKey::NextAmendmentId, &(amendment_id + 1));
+        Self::bump_instance(&env);
+
+        events::AmendmentProposed {
+            amendment_id,
+            grant_id,
+            proposer,
+            term_amount: new_term_amount,
+            terms_total: new_terms_total,
+            dispute_window: new_dispute_window,
+            expires_at: new_expires_at,
+            proposed_at: now,
+        }
+        .publish(&env);
+        Ok(amendment_id)
+    }
+
+    /// Records one grant party's approval of an amendment.
+    ///
+    /// Authorises: `approver`, who must be the grant's sponsor or institution.
+    pub fn approve_amendment(
+        env: Env,
+        approver: Address,
+        amendment_id: u64,
+    ) -> Result<(), EscrowError> {
+        Self::require_not_paused(&env)?;
+        let mut amendment = Self::get_amendment_or_err(&env, amendment_id)?;
+        Self::require_amendment_live(&env, &amendment)?;
+        let grant = Self::get_grant_or_err(&env, amendment.grant_id)?;
+        approver.require_auth();
+        Self::require_grant_party(&grant, &approver)?;
+        Self::require_active(&grant)?;
+        Self::require_settlement_clear(&env, amendment.grant_id, &grant)?;
+        let settings = Self::grant_settings(&env, amendment.grant_id);
+        if !Self::amendment_matches(&amendment, &grant, &settings) {
+            return Err(EscrowError::AmendmentSuperseded);
+        }
+        if settings.expires_at != 0 && env.ledger().timestamp() > settings.expires_at {
+            return Err(EscrowError::GrantExpired);
+        }
+
+        if approver == grant.sponsor {
+            if amendment.sponsor_approved {
+                return Err(EscrowError::AlreadyApprovedByParty);
+            }
+            amendment.sponsor_approved = true;
+        } else {
+            if amendment.institution_approved {
+                return Err(EscrowError::AlreadyApprovedByParty);
+            }
+            amendment.institution_approved = true;
+        }
+        Self::put_amendment(&env, &amendment);
+
+        events::AmendmentApproved {
+            amendment_id,
+            party: approver,
+            approved_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Executes a fully approved amendment, transferring any funding delta.
+    ///
+    /// Permissionless: both parties already consented, and the on-chain terms
+    /// are bound to the proposal, so any caller can relay the execution.
+    pub fn execute_amendment(env: Env, amendment_id: u64) -> Result<(), EscrowError> {
+        Self::require_not_paused(&env)?;
+        let mut amendment = Self::get_amendment_or_err(&env, amendment_id)?;
+        Self::require_amendment_live(&env, &amendment)?;
+        if !amendment.sponsor_approved || !amendment.institution_approved {
+            return Err(EscrowError::AmendmentNotApproved);
+        }
+        let mut grant = Self::get_grant_or_err(&env, amendment.grant_id)?;
+        Self::require_active(&grant)?;
+        Self::require_settlement_clear(&env, amendment.grant_id, &grant)?;
+        let mut settings = Self::grant_settings(&env, amendment.grant_id);
+        if !Self::amendment_matches(&amendment, &grant, &settings) {
+            return Err(EscrowError::AmendmentSuperseded);
+        }
+        let now = env.ledger().timestamp();
+        if settings.expires_at != 0 && now > settings.expires_at {
+            return Err(EscrowError::GrantExpired);
+        }
+        Self::validate_amendment_terms(
+            &grant,
+            now,
+            &TermChange {
+                term_amount: amendment.new_term_amount,
+                terms_total: amendment.new_terms_total,
+                dispute_window: amendment.new_dispute_window,
+                expires_at: amendment.new_expires_at,
+            },
+        )?;
+
+        let old_locked = Self::locked_for(&grant, grant.next_term)?;
+        let remaining = amendment
+            .new_terms_total
+            .checked_sub(grant.next_term)
+            .ok_or(EscrowError::InvalidTermCount)?;
+        let new_locked = amendment
+            .new_term_amount
+            .checked_mul(i128::from(remaining))
+            .ok_or(EscrowError::Overflow)?;
+
+        if new_locked > old_locked {
+            let delta = new_locked
+                .checked_sub(old_locked)
+                .ok_or(EscrowError::Overflow)?;
+            // The sponsor must authorize the additional principal transfer at
+            // execution time; the earlier approval cannot authorize a token
+            // movement in a later transaction.
+            grant.sponsor.require_auth();
+            token::TokenClient::new(&env, &grant.token).transfer(
+                &grant.sponsor,
+                env.current_contract_address(),
+                &delta,
+            );
+        } else if old_locked > new_locked {
+            let delta = old_locked
+                .checked_sub(new_locked)
+                .ok_or(EscrowError::Overflow)?;
+            if delta > 0 {
+                Self::pay(&env, &grant.token, &grant.sponsor, delta);
+                grant.total_refunded = grant
+                    .total_refunded
+                    .checked_add(delta)
+                    .ok_or(EscrowError::Overflow)?;
+                Self::record_refund_flow(&env, delta)?;
+            }
+        }
+
+        let old_term_amount = grant.term_amount;
+        let old_terms_total = grant.terms_total;
+        grant.term_amount = amendment.new_term_amount;
+        grant.terms_total = amendment.new_terms_total;
+        grant.dispute_window = amendment.new_dispute_window;
+        settings.expires_at = amendment.new_expires_at;
+        Self::put_grant_settings(&env, amendment.grant_id, &settings);
+
+        let completed = grant.next_term == grant.terms_total;
+        if completed {
+            grant.status = GrantStatus::Completed;
+        }
+        Self::adjust_locked_for_amendment(&env, old_locked, new_locked)?;
+        if completed {
+            Self::change_active_grants(&env, -1)?;
+        }
+        Self::put_grant(&env, amendment.grant_id, &grant);
+
+        amendment.executed = true;
+        Self::put_amendment(&env, &amendment);
+        env.storage()
+            .instance()
+            .remove(&DataKey::ActiveAmendment(amendment.grant_id));
+
+        events::AmendmentExecuted {
+            amendment_id,
+            grant_id: amendment.grant_id,
+            sponsor: grant.sponsor.clone(),
+            institution: grant.institution.clone(),
+            old_term_amount,
+            new_term_amount: amendment.new_term_amount,
+            old_terms_total,
+            new_terms_total: amendment.new_terms_total,
+            old_dispute_window: amendment.old_dispute_window,
+            new_dispute_window: amendment.new_dispute_window,
+            old_expires_at: amendment.old_expires_at,
+            new_expires_at: amendment.new_expires_at,
+            executed_at: now,
+        }
+        .publish(&env);
+
+        if completed {
+            events::GrantCompleted {
+                grant_id: amendment.grant_id,
+                terms_total: grant.terms_total,
+            }
+            .publish(&env);
+            events::GrantLifecycleComplete {
+                grant_id: amendment.grant_id,
+                status: GrantStatus::Completed,
+                total_released: grant.total_released,
+                total_refunded: grant.total_refunded,
+                total_disputed: grant.total_disputed,
+            }
+            .publish(&env);
+        }
+        Ok(())
+    }
+
+    /// Withdraws a pending amendment. Either grant party may veto.
+    pub fn cancel_amendment(
+        env: Env,
+        actor: Address,
+        amendment_id: u64,
+    ) -> Result<(), EscrowError> {
+        Self::require_not_paused(&env)?;
+        let mut amendment = Self::get_amendment_or_err(&env, amendment_id)?;
+        if amendment.executed {
+            return Err(EscrowError::AmendmentAlreadyExecuted);
+        }
+        if amendment.cancelled || amendment.superseded {
+            return Err(EscrowError::AmendmentSuperseded);
+        }
+        let grant = Self::get_grant_or_err(&env, amendment.grant_id)?;
+        actor.require_auth();
+        Self::require_grant_party(&grant, &actor)?;
+        amendment.cancelled = true;
+        Self::put_amendment(&env, &amendment);
+        env.storage()
+            .instance()
+            .remove(&DataKey::ActiveAmendment(amendment.grant_id));
+
+        events::AmendmentCancelled {
+            amendment_id,
+            grant_id: amendment.grant_id,
+            actor,
+            cancelled_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        Ok(())
     }
 
     // ----- views ------------------------------------------------------------
@@ -1965,6 +2739,123 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
 ```
 "#
     )]
+    pub fn get_grant_settings(env: Env, grant_id: u64) -> Result<GrantSettings, EscrowError> {
+        Self::get_grant_or_err(&env, grant_id)?;
+        Ok(Self::grant_settings(&env, grant_id))
+    }
+
+    pub fn get_dispute(env: Env, grant_id: u64, term_index: u32) -> Result<Dispute, EscrowError> {
+        Self::get_dispute_or_err(&env, grant_id, term_index)
+    }
+
+    pub fn get_dispute_tiers(env: Env) -> Result<DisputeTierConfig, EscrowError> {
+        Self::tier_config(&env)
+    }
+
+    pub fn get_mediator(env: Env) -> Option<Address> {
+        match Self::tier_config(&env) {
+            Ok(config) => config.mediator,
+            Err(_) => None,
+        }
+    }
+
+    pub fn get_multisig_config(env: Env) -> Result<MultiSigConfig, EscrowError> {
+        Self::multisig(&env)
+    }
+
+    pub fn signers(env: Env) -> Vec<Address> {
+        match Self::multisig(&env) {
+            Ok(config) => config.signers,
+            Err(_) => Vec::new(&env),
+        }
+    }
+
+    pub fn threshold(env: Env) -> u32 {
+        match Self::multisig(&env) {
+            Ok(config) => config.threshold,
+            Err(_) => 0,
+        }
+    }
+
+    pub fn is_signer(env: Env, who: Address) -> bool {
+        match Self::multisig(&env) {
+            Ok(config) => Self::contains(&config.signers, &who),
+            Err(_) => false,
+        }
+    }
+
+    pub fn get_proposal(env: Env, proposal_id: u64) -> Result<MultiSigProposal, EscrowError> {
+        Self::get_proposal_or_err(&env, proposal_id)
+    }
+
+    pub fn next_proposal_id(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get(&DataKey::NextProposalId)
+            .unwrap_or(0)
+    }
+
+    pub fn is_paused(env: Env) -> bool {
+        Self::paused(&env)
+    }
+
+    pub fn get_amendment(env: Env, amendment_id: u64) -> Result<Amendment, EscrowError> {
+        Self::get_amendment_or_err(&env, amendment_id)
+    }
+
+    pub fn active_amendment(env: Env, grant_id: u64) -> Option<u64> {
+        env.storage()
+            .instance()
+            .get(&DataKey::ActiveAmendment(grant_id))
+    }
+
+    pub fn next_amendment_id(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get(&DataKey::NextAmendmentId)
+            .unwrap_or(0)
+    }
+
+    /// Total value still held for active grants, in token smallest units.
+    pub fn total_locked_value(env: Env) -> i128 {
+        Self::load_analytics(&env).total_locked
+    }
+
+    /// Cumulative value transferred to institutions, in token smallest units.
+    pub fn total_released_value(env: Env) -> i128 {
+        Self::load_analytics(&env).total_released
+    }
+
+    /// Cumulative value refunded to sponsors, in token smallest units.
+    pub fn total_refunded_value(env: Env) -> i128 {
+        Self::load_analytics(&env).total_refunded
+    }
+
+    /// Number of grants currently `Active`.
+    pub fn active_grant_count(env: Env) -> u32 {
+        Self::load_analytics(&env).active_grants
+    }
+
+    /// Number of terms released across all grants.
+    pub fn released_term_count(env: Env) -> u64 {
+        Self::load_analytics(&env).released_terms
+    }
+
+    /// Average seconds between attestation and release across all released
+    /// terms, rounded down. Returns 0 when nothing has been released.
+    pub fn average_time_to_release(env: Env) -> u64 {
+        let analytics = Self::load_analytics(&env);
+        analytics
+            .release_time_sum
+            .checked_div(analytics.released_terms)
+            .unwrap_or(0)
+    }
+
+    /// Snapshot of all aggregate counters in one read.
+    pub fn analytics(env: Env) -> Analytics {
+        Self::load_analytics(&env)
+    }
+
     pub fn get_config(env: Env) -> Result<Config, EscrowError> {
         Self::config(&env)
     }
@@ -2247,6 +3138,833 @@ assert_eq!(escrow.next_grant_id(), 0);
             Ok(Ok(_)) => Ok(()),
             _ => Err(EscrowError::InvalidToken),
         }
+    }
+
+    fn initialize_state(
+        env: &Env,
+        admin: Address,
+        registry: Address,
+        dispute_window: u64,
+        signers: Vec<Address>,
+        threshold: u32,
+    ) -> Result<(), EscrowError> {
+        if env.storage().instance().has(&DataKey::Config) {
+            return Err(EscrowError::AlreadyInitialized);
+        }
+        if dispute_window == 0 {
+            return Err(EscrowError::InvalidDisputeWindow);
+        }
+        Self::validate_signers(&signers, threshold)?;
+
+        env.storage().instance().set(
+            &DataKey::Config,
+            &Config {
+                admin: admin.clone(),
+                registry: registry.clone(),
+                dispute_window,
+                max_batch_size: MAX_SWEEP,
+            },
+        );
+        env.storage().instance().set(&DataKey::NextGrantId, &0u64);
+        env.storage()
+            .instance()
+            .set(&DataKey::Version, &String::from_str(env, CONTRACT_VERSION));
+        Self::put_multisig(
+            env,
+            &MultiSigConfig {
+                signers,
+                threshold,
+                epoch: 1,
+                proposal_ttl: DEFAULT_PROPOSAL_TTL,
+            },
+        );
+        Self::put_tier_config(env, &Self::default_tier_config());
+        Self::put_analytics(env, &Analytics::empty());
+        env.storage().instance().set(&DataKey::Paused, &false);
+        env.storage()
+            .instance()
+            .set(&DataKey::NextProposalId, &0u64);
+        env.storage()
+            .instance()
+            .set(&DataKey::NextAmendmentId, &0u64);
+        Self::bump_instance(env);
+
+        events::EscrowInitialized {
+            admin,
+            registry,
+            dispute_window,
+            initialized_at: env.ledger().timestamp(),
+        }
+        .publish(env);
+        Ok(())
+    }
+
+    fn default_tier_config() -> DisputeTierConfig {
+        DisputeTierConfig {
+            tier1_timeout: DEFAULT_TIER1_TIMEOUT,
+            tier2_timeout: DEFAULT_TIER2_TIMEOUT,
+            tier3_timeout: DEFAULT_TIER3_TIMEOUT,
+            tier1_outcome_release: false,
+            tier1_max_auto_amount: i128::MAX,
+            mediator: None,
+        }
+    }
+
+    fn validate_signers(signers: &Vec<Address>, threshold: u32) -> Result<(), EscrowError> {
+        if signers.is_empty() || signers.len() > MAX_SIGNERS {
+            return Err(EscrowError::InvalidSignerSet);
+        }
+        if threshold == 0 || threshold > signers.len() {
+            return Err(EscrowError::InvalidThreshold);
+        }
+        let mut i = 0;
+        while i < signers.len() {
+            let mut j = i + 1;
+            while j < signers.len() {
+                if signers.get(i) == signers.get(j) {
+                    return Err(EscrowError::InvalidSignerSet);
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        Ok(())
+    }
+
+    // ----- multi-signature internals ---------------------------------------
+
+    fn apply_operation(
+        env: &Env,
+        executor: &Address,
+        operation: &Operation,
+        proposal_id: u64,
+    ) -> Result<(), EscrowError> {
+        let now = env.ledger().timestamp();
+        match operation {
+            Operation::ResolveDispute(grant_id, term_index, release) => {
+                Self::require_not_paused(env)?;
+                Self::execute_tier3_resolution(env, *grant_id, *term_index, *release, executor)
+            }
+            Operation::Pause => {
+                if Self::paused(env) {
+                    return Err(EscrowError::InvalidOperation);
+                }
+                env.storage().instance().set(&DataKey::Paused, &true);
+                Self::bump_instance(env);
+                events::CircuitBreakerChanged {
+                    paused: true,
+                    proposal_id,
+                    changed_at: now,
+                }
+                .publish(env);
+                Ok(())
+            }
+            Operation::Unpause => {
+                if !Self::paused(env) {
+                    return Err(EscrowError::InvalidOperation);
+                }
+                env.storage().instance().set(&DataKey::Paused, &false);
+                Self::bump_instance(env);
+                events::CircuitBreakerChanged {
+                    paused: false,
+                    proposal_id,
+                    changed_at: now,
+                }
+                .publish(env);
+                Ok(())
+            }
+            Operation::AddSigner(signer) => {
+                let mut multisig = Self::multisig(env)?;
+                if Self::contains(&multisig.signers, signer) {
+                    return Err(EscrowError::DuplicateSigner);
+                }
+                if multisig.signers.len() >= MAX_SIGNERS {
+                    return Err(EscrowError::InvalidSignerSet);
+                }
+                multisig.signers.push_back(signer.clone());
+                multisig.epoch = multisig.epoch.checked_add(1).ok_or(EscrowError::Overflow)?;
+                Self::put_multisig(env, &multisig);
+                events::SignerAdded {
+                    signer: signer.clone(),
+                    threshold: multisig.threshold,
+                    epoch: multisig.epoch,
+                    added_at: now,
+                }
+                .publish(env);
+                Ok(())
+            }
+            Operation::RemoveSigner(signer) => {
+                let mut multisig = Self::multisig(env)?;
+                let index =
+                    Self::index_of(&multisig.signers, signer).ok_or(EscrowError::SignerNotFound)?;
+                if multisig.signers.len() <= 1 {
+                    return Err(EscrowError::InvalidSignerSet);
+                }
+                let mut remaining = Vec::new(env);
+                let mut i = 0;
+                while i < multisig.signers.len() {
+                    if i != index {
+                        if let Some(existing) = multisig.signers.get(i) {
+                            remaining.push_back(existing);
+                        }
+                    }
+                    i += 1;
+                }
+                if multisig.threshold > remaining.len() {
+                    return Err(EscrowError::InvalidThreshold);
+                }
+                multisig.signers = remaining;
+                multisig.epoch = multisig.epoch.checked_add(1).ok_or(EscrowError::Overflow)?;
+                Self::put_multisig(env, &multisig);
+                events::SignerRemoved {
+                    signer: signer.clone(),
+                    threshold: multisig.threshold,
+                    epoch: multisig.epoch,
+                    removed_at: now,
+                }
+                .publish(env);
+                Ok(())
+            }
+            Operation::SetThreshold(new_threshold) => {
+                let mut multisig = Self::multisig(env)?;
+                if *new_threshold == 0 || *new_threshold > multisig.signers.len() {
+                    return Err(EscrowError::InvalidThreshold);
+                }
+                let old_threshold = multisig.threshold;
+                multisig.threshold = *new_threshold;
+                multisig.epoch = multisig.epoch.checked_add(1).ok_or(EscrowError::Overflow)?;
+                Self::put_multisig(env, &multisig);
+                events::ThresholdUpdated {
+                    old_threshold,
+                    new_threshold: *new_threshold,
+                    epoch: multisig.epoch,
+                    updated_at: now,
+                }
+                .publish(env);
+                Ok(())
+            }
+            Operation::SetMediator(mediator) => {
+                let mut tiers = Self::tier_config(env)?;
+                let old_mediator = tiers.mediator.clone();
+                tiers.mediator = mediator.clone();
+                Self::put_tier_config(env, &tiers);
+                events::MediatorUpdated {
+                    old_mediator,
+                    new_mediator: mediator.clone(),
+                    updated_at: now,
+                }
+                .publish(env);
+                Ok(())
+            }
+            Operation::SetDisputeTiers(config) => {
+                Self::validate_tier_config(config)?;
+                Self::put_tier_config(env, config);
+                events::DisputeTiersUpdated {
+                    config: config.clone(),
+                    updated_at: now,
+                }
+                .publish(env);
+                Ok(())
+            }
+        }
+    }
+
+    fn execute_tier3_resolution(
+        env: &Env,
+        grant_id: u64,
+        term_index: u32,
+        release: bool,
+        executor: &Address,
+    ) -> Result<(), EscrowError> {
+        let dispute = Self::get_dispute_or_err(env, grant_id, term_index)?;
+        if dispute.resolved {
+            return Err(EscrowError::DisputeAlreadyResolved);
+        }
+        if dispute.tier != DisputeTier::Tier3 {
+            return Err(EscrowError::InvalidDisputeTier);
+        }
+        if env.ledger().timestamp() >= dispute.deadline {
+            return Err(EscrowError::TierDeadlineExpired);
+        }
+        Self::settle_dispute(
+            env,
+            grant_id,
+            term_index,
+            release,
+            Some(DisputeTier::Tier3),
+            Some(executor.clone()),
+        )
+    }
+
+    fn require_signer(env: &Env, who: &Address) -> Result<MultiSigConfig, EscrowError> {
+        who.require_auth();
+        let multisig = Self::multisig(env)?;
+        if !Self::contains(&multisig.signers, who) {
+            return Err(EscrowError::NotASigner);
+        }
+        Ok(multisig)
+    }
+
+    fn require_proposal_live(
+        env: &Env,
+        proposal: &MultiSigProposal,
+        multisig: &MultiSigConfig,
+    ) -> Result<(), EscrowError> {
+        if proposal.executed {
+            return Err(EscrowError::ProposalAlreadyExecuted);
+        }
+        if proposal.cancelled {
+            return Err(EscrowError::ProposalCancelled);
+        }
+        if proposal.epoch != multisig.epoch {
+            return Err(EscrowError::ProposalStale);
+        }
+        if env.ledger().timestamp() > proposal.deadline {
+            return Err(EscrowError::ProposalExpired);
+        }
+        Ok(())
+    }
+
+    fn multisig(env: &Env) -> Result<MultiSigConfig, EscrowError> {
+        let key = DataKey::MultiSigConfig;
+        if let Some(config) = env.storage().persistent().get::<_, MultiSigConfig>(&key) {
+            env.storage()
+                .persistent()
+                .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+            return Ok(config);
+        }
+        // Deployments created before multi-signature support have only
+        // `Config.admin`; treat it as a 1-of-1 authority until governance
+        // writes an explicit signer set.
+        let config = Self::config(env)?;
+        let mut signers = Vec::new(env);
+        signers.push_back(config.admin);
+        Ok(MultiSigConfig {
+            signers,
+            threshold: 1,
+            epoch: 1,
+            proposal_ttl: DEFAULT_PROPOSAL_TTL,
+        })
+    }
+
+    fn put_multisig(env: &Env, multisig: &MultiSigConfig) {
+        let key = DataKey::MultiSigConfig;
+        env.storage().persistent().set(&key, multisig);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Self::sync_admin(env, multisig);
+        Self::bump_instance(env);
+    }
+
+    fn sync_admin(env: &Env, multisig: &MultiSigConfig) {
+        if let (Some(first), Some(mut config)) = (
+            multisig.signers.first(),
+            env.storage().instance().get::<_, Config>(&DataKey::Config),
+        ) {
+            if config.admin != first {
+                config.admin = first;
+                env.storage().instance().set(&DataKey::Config, &config);
+            }
+        }
+    }
+
+    fn contains(list: &Vec<Address>, who: &Address) -> bool {
+        let mut i = 0;
+        while i < list.len() {
+            if let Some(existing) = list.get(i) {
+                if &existing == who {
+                    return true;
+                }
+            }
+            i += 1;
+        }
+        false
+    }
+
+    fn index_of(list: &Vec<Address>, who: &Address) -> Option<u32> {
+        let mut i = 0;
+        while i < list.len() {
+            if let Some(existing) = list.get(i) {
+                if &existing == who {
+                    return Some(i);
+                }
+            }
+            i += 1;
+        }
+        None
+    }
+
+    fn put_proposal(env: &Env, proposal: &MultiSigProposal) {
+        let key = DataKey::Proposal(proposal.id);
+        env.storage().persistent().set(&key, proposal);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+    }
+
+    fn get_proposal_or_err(env: &Env, proposal_id: u64) -> Result<MultiSigProposal, EscrowError> {
+        let key = DataKey::Proposal(proposal_id);
+        let proposal: MultiSigProposal = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(EscrowError::ProposalNotFound)?;
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Ok(proposal)
+    }
+
+    // ----- dispute internals -----------------------------------------------
+
+    fn settle_dispute(
+        env: &Env,
+        grant_id: u64,
+        term_index: u32,
+        release: bool,
+        tier: Option<DisputeTier>,
+        actor: Option<Address>,
+    ) -> Result<(), EscrowError> {
+        let config = Self::config(env)?;
+        let mut grant = Self::get_grant_or_err(env, grant_id)?;
+        Self::require_active(&grant)?;
+        Self::require_in_range(&grant, term_index)?;
+
+        let mut term = Self::load_term(env, grant_id, term_index);
+        if term.status != TermStatus::Disputed {
+            return Err(EscrowError::TermNotDisputed);
+        }
+        let now = env.ledger().timestamp();
+
+        if release {
+            let payout = RegistryClient::new(env, &config.registry).payout_of(&grant.institution);
+            Self::pay(env, &grant.token, &payout, grant.term_amount);
+            grant.total_released = grant
+                .total_released
+                .checked_add(grant.term_amount)
+                .ok_or(EscrowError::Overflow)?;
+            term.status = TermStatus::Released;
+            Self::record_release(env, grant.term_amount, now, term.attested_at)?;
+        } else {
+            Self::pay(env, &grant.token, &grant.sponsor, grant.term_amount);
+            grant.total_refunded = grant
+                .total_refunded
+                .checked_add(grant.term_amount)
+                .ok_or(EscrowError::Overflow)?;
+            term.status = TermStatus::Refunded;
+            Self::record_refund(env, grant.term_amount)?;
+            events::TermRefunded {
+                grant_id,
+                term_index,
+                sponsor: grant.sponsor.clone(),
+                amount: grant.term_amount,
+            }
+            .publish(env);
+        }
+        Self::put_term(env, grant_id, term_index, &term);
+        Self::mark_dispute_resolved(env, grant_id, term_index);
+        Self::advance(env, grant_id, &mut grant)?;
+
+        events::DisputeResolved {
+            grant_id,
+            term_index,
+            released: release,
+            amount: grant.term_amount,
+        }
+        .publish(env);
+
+        if let Some(resolved_tier) = tier {
+            events::DisputeTierResolved {
+                grant_id,
+                term_index,
+                tier: resolved_tier,
+                released: release,
+                amount: grant.term_amount,
+                resolved_by: actor,
+                resolved_at: now,
+            }
+            .publish(env);
+        }
+        Ok(())
+    }
+
+    fn mark_dispute_resolved(env: &Env, grant_id: u64, term_index: u32) {
+        let key = DataKey::Dispute(grant_id, term_index);
+        if let Some(mut dispute) = env.storage().persistent().get::<_, Dispute>(&key) {
+            dispute.resolved = true;
+            Self::put_dispute(env, grant_id, term_index, &dispute);
+        }
+    }
+
+    fn put_dispute(env: &Env, grant_id: u64, term_index: u32, dispute: &Dispute) {
+        let key = DataKey::Dispute(grant_id, term_index);
+        env.storage().persistent().set(&key, dispute);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+    }
+
+    fn get_dispute_or_err(
+        env: &Env,
+        grant_id: u64,
+        term_index: u32,
+    ) -> Result<Dispute, EscrowError> {
+        let key = DataKey::Dispute(grant_id, term_index);
+        let dispute: Dispute = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(EscrowError::DisputeNotFound)?;
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Ok(dispute)
+    }
+
+    fn tier_config(env: &Env) -> Result<DisputeTierConfig, EscrowError> {
+        let key = DataKey::DisputeTierConfig;
+        match env.storage().persistent().get(&key) {
+            Some(config) => {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+                Ok(config)
+            }
+            None => Ok(Self::default_tier_config()),
+        }
+    }
+
+    fn put_tier_config(env: &Env, config: &DisputeTierConfig) {
+        let key = DataKey::DisputeTierConfig;
+        env.storage().persistent().set(&key, config);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Self::bump_instance(env);
+    }
+
+    fn validate_tier_config(config: &DisputeTierConfig) -> Result<(), EscrowError> {
+        if config.tier1_timeout == 0
+            || config.tier2_timeout == 0
+            || config.tier3_timeout == 0
+            || config.tier1_max_auto_amount < 0
+        {
+            return Err(EscrowError::InvalidTierConfig);
+        }
+        Ok(())
+    }
+
+    fn require_grant_party(grant: &Grant, actor: &Address) -> Result<(), EscrowError> {
+        if actor == &grant.sponsor || actor == &grant.institution {
+            Ok(())
+        } else {
+            Err(EscrowError::NotGrantParty)
+        }
+    }
+
+    // ----- amendment internals ---------------------------------------------
+
+    fn validate_amendment_terms(
+        grant: &Grant,
+        now: u64,
+        change: &TermChange,
+    ) -> Result<(), EscrowError> {
+        if change.term_amount <= 0 {
+            return Err(EscrowError::InvalidAmount);
+        }
+        if change.terms_total == 0 || change.terms_total < grant.next_term {
+            return Err(EscrowError::InvalidTermCount);
+        }
+        if change.dispute_window == 0 {
+            return Err(EscrowError::InvalidDisputeWindow);
+        }
+        if change.expires_at != 0 && change.expires_at <= now {
+            return Err(EscrowError::InvalidExpiry);
+        }
+        change
+            .term_amount
+            .checked_mul(i128::from(change.terms_total))
+            .ok_or(EscrowError::Overflow)?;
+        Ok(())
+    }
+
+    fn amendment_matches(amendment: &Amendment, grant: &Grant, settings: &GrantSettings) -> bool {
+        amendment.old_term_amount == grant.term_amount
+            && amendment.old_terms_total == grant.terms_total
+            && amendment.old_dispute_window == grant.dispute_window
+            && amendment.old_expires_at == settings.expires_at
+    }
+
+    fn require_amendment_live(env: &Env, amendment: &Amendment) -> Result<(), EscrowError> {
+        if amendment.executed {
+            return Err(EscrowError::AmendmentAlreadyExecuted);
+        }
+        if amendment.cancelled {
+            return Err(EscrowError::AmendmentCancelled);
+        }
+        if amendment.superseded {
+            return Err(EscrowError::AmendmentSuperseded);
+        }
+        if env.ledger().timestamp() > amendment.deadline {
+            return Err(EscrowError::AmendmentExpired);
+        }
+        if Self::load_active_amendment(env, amendment.grant_id) != Some(amendment.id) {
+            return Err(EscrowError::AmendmentSuperseded);
+        }
+        Ok(())
+    }
+
+    fn load_active_amendment(env: &Env, grant_id: u64) -> Option<u64> {
+        env.storage()
+            .instance()
+            .get(&DataKey::ActiveAmendment(grant_id))
+    }
+
+    fn put_amendment(env: &Env, amendment: &Amendment) {
+        let key = DataKey::Amendment(amendment.id);
+        env.storage().persistent().set(&key, amendment);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+    }
+
+    fn get_amendment_or_err(env: &Env, amendment_id: u64) -> Result<Amendment, EscrowError> {
+        let key = DataKey::Amendment(amendment_id);
+        let amendment: Amendment = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(EscrowError::AmendmentNotFound)?;
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Ok(amendment)
+    }
+
+    // ----- analytics internals ---------------------------------------------
+
+    fn load_analytics(env: &Env) -> Analytics {
+        let key = DataKey::Analytics;
+        match env.storage().persistent().get(&key) {
+            Some(analytics) => {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+                analytics
+            }
+            None => Analytics::empty(),
+        }
+    }
+
+    fn put_analytics(env: &Env, analytics: &Analytics) {
+        let key = DataKey::Analytics;
+        env.storage().persistent().set(&key, analytics);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+    }
+
+    fn add_locked(env: &Env, amount: i128) -> Result<(), EscrowError> {
+        let mut analytics = Self::load_analytics(env);
+        analytics.total_locked = analytics
+            .total_locked
+            .checked_add(amount)
+            .ok_or(EscrowError::Overflow)?;
+        Self::put_analytics(env, &analytics);
+        Ok(())
+    }
+
+    fn record_release(
+        env: &Env,
+        amount: i128,
+        released_at: u64,
+        attested_at: u64,
+    ) -> Result<(), EscrowError> {
+        let mut analytics = Self::load_analytics(env);
+        analytics.total_locked = analytics
+            .total_locked
+            .checked_sub(amount)
+            .ok_or(EscrowError::Overflow)?;
+        analytics.total_released = analytics
+            .total_released
+            .checked_add(amount)
+            .ok_or(EscrowError::Overflow)?;
+        analytics.released_terms = analytics
+            .released_terms
+            .checked_add(1)
+            .ok_or(EscrowError::Overflow)?;
+        analytics.release_time_sum = analytics
+            .release_time_sum
+            .checked_add(released_at.saturating_sub(attested_at))
+            .ok_or(EscrowError::Overflow)?;
+        Self::put_analytics(env, &analytics);
+        Ok(())
+    }
+
+    fn record_release_batch(
+        env: &Env,
+        amount: i128,
+        terms: u64,
+        release_time_sum: u64,
+    ) -> Result<(), EscrowError> {
+        if amount == 0 && terms == 0 && release_time_sum == 0 {
+            return Ok(());
+        }
+        let mut analytics = Self::load_analytics(env);
+        analytics.total_locked = analytics
+            .total_locked
+            .checked_sub(amount)
+            .ok_or(EscrowError::Overflow)?;
+        analytics.total_released = analytics
+            .total_released
+            .checked_add(amount)
+            .ok_or(EscrowError::Overflow)?;
+        analytics.released_terms = analytics
+            .released_terms
+            .checked_add(terms)
+            .ok_or(EscrowError::Overflow)?;
+        analytics.release_time_sum = analytics
+            .release_time_sum
+            .checked_add(release_time_sum)
+            .ok_or(EscrowError::Overflow)?;
+        Self::put_analytics(env, &analytics);
+        Ok(())
+    }
+
+    fn record_partial_release(env: &Env, amount: i128) -> Result<(), EscrowError> {
+        let mut analytics = Self::load_analytics(env);
+        analytics.total_locked = analytics
+            .total_locked
+            .checked_sub(amount)
+            .ok_or(EscrowError::Overflow)?;
+        analytics.total_released = analytics
+            .total_released
+            .checked_add(amount)
+            .ok_or(EscrowError::Overflow)?;
+        Self::put_analytics(env, &analytics);
+        Ok(())
+    }
+
+    fn record_refund(env: &Env, amount: i128) -> Result<(), EscrowError> {
+        let mut analytics = Self::load_analytics(env);
+        analytics.total_locked = analytics
+            .total_locked
+            .checked_sub(amount)
+            .ok_or(EscrowError::Overflow)?;
+        analytics.total_refunded = analytics
+            .total_refunded
+            .checked_add(amount)
+            .ok_or(EscrowError::Overflow)?;
+        Self::put_analytics(env, &analytics);
+        Ok(())
+    }
+
+    fn record_refund_flow(env: &Env, amount: i128) -> Result<(), EscrowError> {
+        let mut analytics = Self::load_analytics(env);
+        analytics.total_refunded = analytics
+            .total_refunded
+            .checked_add(amount)
+            .ok_or(EscrowError::Overflow)?;
+        Self::put_analytics(env, &analytics);
+        Ok(())
+    }
+
+    fn adjust_locked_for_amendment(
+        env: &Env,
+        old_locked: i128,
+        new_locked: i128,
+    ) -> Result<(), EscrowError> {
+        let mut analytics = Self::load_analytics(env);
+        let without_old = analytics
+            .total_locked
+            .checked_sub(old_locked)
+            .ok_or(EscrowError::Overflow)?;
+        analytics.total_locked = without_old
+            .checked_add(new_locked)
+            .ok_or(EscrowError::Overflow)?;
+        Self::put_analytics(env, &analytics);
+        Ok(())
+    }
+
+    fn change_active_grants(env: &Env, delta: i32) -> Result<(), EscrowError> {
+        let mut analytics = Self::load_analytics(env);
+        if delta >= 0 {
+            analytics.active_grants = analytics
+                .active_grants
+                .checked_add(delta as u32)
+                .ok_or(EscrowError::Overflow)?;
+        } else {
+            analytics.active_grants = analytics
+                .active_grants
+                .checked_sub((-delta) as u32)
+                .ok_or(EscrowError::Overflow)?;
+        }
+        Self::put_analytics(env, &analytics);
+        Ok(())
+    }
+
+    fn locked_for(grant: &Grant, next_term: u32) -> Result<i128, EscrowError> {
+        let remaining = grant
+            .terms_total
+            .checked_sub(next_term)
+            .ok_or(EscrowError::Overflow)?;
+        grant
+            .term_amount
+            .checked_mul(i128::from(remaining))
+            .ok_or(EscrowError::Overflow)
+    }
+
+    // ----- shared storage and guards ---------------------------------------
+
+    fn paused(env: &Env) -> bool {
+        env.storage()
+            .instance()
+            .get::<_, bool>(&DataKey::Paused)
+            .unwrap_or(false)
+    }
+
+    fn require_not_paused(env: &Env) -> Result<(), EscrowError> {
+        if Self::paused(env) {
+            Err(EscrowError::ContractPaused)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn require_settlement_clear(
+        env: &Env,
+        grant_id: u64,
+        grant: &Grant,
+    ) -> Result<(), EscrowError> {
+        if grant.next_term < grant.terms_total {
+            let current = Self::load_term(env, grant_id, grant.next_term);
+            if current.status != TermStatus::Pending {
+                return Err(EscrowError::SettlementInFlight);
+            }
+        }
+        Ok(())
+    }
+
+    fn grant_settings(env: &Env, grant_id: u64) -> GrantSettings {
+        let key = DataKey::GrantSettings(grant_id);
+        match env.storage().persistent().get::<_, GrantSettings>(&key) {
+            Some(settings) => {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+                settings
+            }
+            None => GrantSettings { expires_at: 0 },
+        }
+    }
+
+    fn put_grant_settings(env: &Env, grant_id: u64, settings: &GrantSettings) {
+        let key = DataKey::GrantSettings(grant_id);
+        env.storage().persistent().set(&key, settings);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
     }
 
     fn config(env: &Env) -> Result<Config, EscrowError> {
@@ -2786,7 +4504,7 @@ assert_eq!(escrow.next_grant_id(), 0);
     }
 
     /// Moves the grant to its next term, completing it when none remain.
-    fn advance(env: &Env, grant_id: u64, grant: &mut Grant) {
+    fn advance(env: &Env, grant_id: u64, grant: &mut Grant) -> Result<(), EscrowError> {
         // INVARIANT[INV-ESC-002]: the only writer of next_term, incremented by
         // exactly one after a settlement.
         // INVARIANT[INV-ESC-004]: next_term never decreases and stops at
@@ -2808,8 +4526,10 @@ assert_eq!(escrow.next_grant_id(), 0);
                 total_disputed: grant.total_disputed,
             }
             .publish(env);
+            Self::change_active_grants(env, -1)?;
         }
         Self::put_grant(env, grant_id, grant);
+        Ok(())
     }
 
     fn recovery_delay(config: &Config) -> u64 {

@@ -31,7 +31,9 @@ const MAINNET_MEMORY_LIMIT: u64 = 41_943_040;
 const GET_TERMS_CPU_CEILING: u64 = 10_000_000;
 const GET_TERMS_MEMORY_CEILING: u64 = 2_500_000;
 const SWEEP_CPU_CEILING: u64 = 26_000_000;
-const SWEEP_MEMORY_CEILING: u64 = 5_000_000;
+// The escrow analytics aggregate adds one persistent read and write per
+// batch; the ceiling keeps the original headroom over the observed cost.
+const SWEEP_MEMORY_CEILING: u64 = 5_100_000;
 
 struct Fixture {
     env: Env,

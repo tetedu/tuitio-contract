@@ -1158,6 +1158,10 @@ Generated from `tuition_escrow.wasm`.
 | Types | 8 |
 | Error enums | 1 |
 | Events | 11 |
+| Entrypoints | 62 |
+| Types | 16 |
+| Error enums | 1 |
+| Events | 30 |
 
 <a id="entrypoints-tuition-escrow"></a>
 ### Entrypoints
@@ -1172,6 +1176,29 @@ accept_admin() -> Result<(), EscrowError>
 Completes the handover: the pending admin becomes the admin.
 
 Authorises: the pending admin.
+<a id="entry-tuition-escrow-active-amendment"></a>
+#### `tuition_escrow.active_amendment`
+
+```text
+active_amendment(grant_id: u64) -> Option<u64>
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| `grant_id` | `u64` | — |
+
+**Returns**
+
+Option&lt;`u64`&gt;
+
+<a id="entry-tuition-escrow-active-grant-count"></a>
+#### `tuition_escrow.active_grant_count`
+
+```text
+active_grant_count() -> u32
+```
+
+Number of grants currently `Active`.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1194,6 +1221,16 @@ Applies the pending upgrade once its timelock has elapsed. Only the code
 changes: storage, and any tokens the contract holds, are untouched.
 
 Authorises: the contract admin.
+`u32`
+
+<a id="entry-tuition-escrow-analytics"></a>
+#### `tuition_escrow.analytics`
+
+```text
+analytics() -> Analytics
+```
+
+Snapshot of all aggregate counters in one read.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1204,6 +1241,51 @@ Authorises: the contract admin.
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+[`Analytics`](#type-tuition-escrow-analytics)
+
+<a id="entry-tuition-escrow-approve-amendment"></a>
+#### `tuition_escrow.approve_amendment`
+
+```text
+approve_amendment(approver: address, amendment_id: u64) -> Result<(), EscrowError>
+```
+
+Records one grant party's approval of an amendment.
+
+Authorises: `approver`, who must be the grant's sponsor or institution.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `approver` | `address` | — |
+| `amendment_id` | `u64` | — |
+
+**Returns**
+
+Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-approve-operation"></a>
+#### `tuition_escrow.approve_operation`
+
+```text
+approve_operation(approver: address, proposal_id: u64) -> Result<(), EscrowError>
+```
+
+Adds a distinct signer's approval to a proposal.
+
+Authorises: `approver`, who must be an authorized signer.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `approver` | `address` | — |
+| `proposal_id` | `u64` | — |
+
+**Returns**
+
+Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-attest-term"></a>
 #### `tuition_escrow.attest_term`
@@ -1235,6 +1317,25 @@ Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no v
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-average-time-to-release"></a>
+#### `tuition_escrow.average_time_to_release`
+
+```text
+average_time_to_release() -> u64
+```
+
+Average seconds between attestation and release across all released
+terms, rounded down. Returns 0 when nothing has been released.
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+`u64`
 
 <a id="entry-tuition-escrow-beneficiary-grants"></a>
 #### `tuition_escrow.beneficiary_grants`
@@ -1270,12 +1371,26 @@ Authorises: the current escrow `admin`.
 | Parameter | Type | Description |
 |---|---|---|
 | — | — | No parameters. |
+<a id="entry-tuition-escrow-cancel-amendment"></a>
+#### `tuition_escrow.cancel_amendment`
+
+```text
+cancel_amendment(actor: address, amendment_id: u64) -> Result<(), EscrowError>
+```
+
+Withdraws a pending amendment. Either grant party may veto.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `actor` | `address` | — |
+| `amendment_id` | `u64` | — |
 
 **Returns**
 
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-cancel-grant"></a>
 #### `tuition_escrow.cancel_grant`
@@ -1316,6 +1431,22 @@ Authorises: the contract admin.
 | Parameter | Type | Description |
 |---|---|---|
 | — | — | No parameters. |
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-cancel-operation"></a>
+#### `tuition_escrow.cancel_operation`
+
+```text
+cancel_operation(canceller: address, proposal_id: u64) -> Result<(), EscrowError>
+```
+
+Withdraws a proposal. Any authorized signer may cancel, which cannot
+bypass the threshold: it only prevents execution.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `canceller` | `address` | — |
+| `proposal_id` | `u64` | — |
 
 **Returns**
 
@@ -1323,6 +1454,7 @@ Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no v
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-create-grant"></a>
 #### `tuition_escrow.create_grant`
@@ -1365,6 +1497,7 @@ Authorises: `sponsor`.
 Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-create-grant-from-template"></a>
 #### `tuition_escrow.create_grant_from_template`
@@ -1390,6 +1523,7 @@ Authorises: `sponsor`.
 Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-create-multi-token-grant"></a>
 #### `tuition_escrow.create_multi_token_grant`
@@ -1419,6 +1553,7 @@ Authorises: `sponsor`.
 Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-create-template"></a>
 #### `tuition_escrow.create_template`
@@ -1443,6 +1578,7 @@ Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-dispute-term"></a>
 #### `tuition_escrow.dispute_term`
@@ -1466,6 +1602,118 @@ Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no v
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-escalate-to-admin"></a>
+#### `tuition_escrow.escalate_to_admin`
+
+```text
+escalate_to_admin(actor: address, grant_id: u64, term_index: u32) -> Result<(), EscrowError>
+```
+
+Moves a dispute to the N-of-M authority.
+
+From tier 1 this is allowed only after the tier-1 deadline and only when
+no mediator is configured. From tier 2 it is allowed after the mediator
+deadline, by either grant party or the assigned mediator.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `actor` | `address` | — |
+| `grant_id` | `u64` | — |
+| `term_index` | `u32` | — |
+
+**Returns**
+
+Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-escalate-to-mediator"></a>
+#### `tuition_escrow.escalate_to_mediator`
+
+```text
+escalate_to_mediator(actor: address, grant_id: u64, term_index: u32) -> Result<(), EscrowError>
+```
+
+Moves a tier-1 dispute to the designated mediator.
+
+Authorises: the grant's sponsor or institution. The tier-1 deadline must
+have elapsed, and a mediator must be configured.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `actor` | `address` | — |
+| `grant_id` | `u64` | — |
+| `term_index` | `u32` | — |
+
+**Returns**
+
+Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-execute-amendment"></a>
+#### `tuition_escrow.execute_amendment`
+
+```text
+execute_amendment(amendment_id: u64) -> Result<(), EscrowError>
+```
+
+Executes a fully approved amendment, transferring any funding delta.
+
+Permissionless: both parties already consented, and the on-chain terms
+are bound to the proposal, so any caller can relay the execution.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `amendment_id` | `u64` | — |
+
+**Returns**
+
+Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-execute-operation"></a>
+#### `tuition_escrow.execute_operation`
+
+```text
+execute_operation(executor: address, proposal_id: u64) -> Result<(), EscrowError>
+```
+
+Executes a proposal once at least `threshold` distinct signers approved.
+
+Authorises: `executor`, who must be an authorized signer in the current
+epoch.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `executor` | `address` | — |
+| `proposal_id` | `u64` | — |
+
+**Returns**
+
+Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-get-amendment"></a>
+#### `tuition_escrow.get_amendment`
+
+```text
+get_amendment(amendment_id: u64) -> Result<Amendment, EscrowError>
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| `amendment_id` | `u64` | — |
+
+**Returns**
+
+Result&lt;[`Amendment`](#type-tuition-escrow-amendment), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-get-config"></a>
 #### `tuition_escrow.get_config`
@@ -1484,6 +1732,42 @@ Result&lt;[`Config`](#type-tuition-escrow-config), [`EscrowError`](#errors-tuiti
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-get-dispute"></a>
+#### `tuition_escrow.get_dispute`
+
+```text
+get_dispute(grant_id: u64, term_index: u32) -> Result<Dispute, EscrowError>
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| `grant_id` | `u64` | — |
+| `term_index` | `u32` | — |
+
+**Returns**
+
+Result&lt;[`Dispute`](#type-tuition-escrow-dispute), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-get-dispute-tiers"></a>
+#### `tuition_escrow.get_dispute_tiers`
+
+```text
+get_dispute_tiers() -> Result<DisputeTierConfig, EscrowError>
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+Result&lt;[`DisputeTierConfig`](#type-tuition-escrow-disputetierconfig), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-get-grant"></a>
 #### `tuition_escrow.get_grant`
@@ -1501,6 +1785,24 @@ get_grant(grant_id: u64) -> Result<Grant, EscrowError>
 Result&lt;[`Grant`](#type-tuition-escrow-grant), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-get-grant-settings"></a>
+#### `tuition_escrow.get_grant_settings`
+
+```text
+get_grant_settings(grant_id: u64) -> Result<GrantSettings, EscrowError>
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| `grant_id` | `u64` | — |
+
+**Returns**
+
+Result&lt;[`GrantSettings`](#type-tuition-escrow-grantsettings), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-get-max-batch-size"></a>
 #### `tuition_escrow.get_max_batch_size`
@@ -1533,6 +1835,56 @@ Result&lt;`u32`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 Result&lt;[`GrantRateLimitConfig`](#type-tuition-escrow-grantratelimitconfig), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-get-mediator"></a>
+#### `tuition_escrow.get_mediator`
+
+```text
+get_mediator() -> Option<address>
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+Option&lt;`address`&gt;
+
+<a id="entry-tuition-escrow-get-multisig-config"></a>
+#### `tuition_escrow.get_multisig_config`
+
+```text
+get_multisig_config() -> Result<MultiSigConfig, EscrowError>
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+Result&lt;[`MultiSigConfig`](#type-tuition-escrow-multisigconfig), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-get-proposal"></a>
+#### `tuition_escrow.get_proposal`
+
+```text
+get_proposal(proposal_id: u64) -> Result<MultiSigProposal, EscrowError>
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| `proposal_id` | `u64` | — |
+
+**Returns**
+
+Result&lt;[`MultiSigProposal`](#type-tuition-escrow-multisigproposal), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-get-term"></a>
 #### `tuition_escrow.get_term`
@@ -1552,6 +1904,7 @@ Result&lt;[`Term`](#type-tuition-escrow-term), [`EscrowError`](#errors-tuition-e
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-get-terms"></a>
 #### `tuition_escrow.get_terms`
@@ -1577,6 +1930,7 @@ The position in the returned vector is the term index.
 Result&lt;Vec&lt;[`Term`](#type-tuition-escrow-term)&gt;, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-grants-by-sponsor"></a>
 #### `tuition_escrow.grants_by_sponsor`
@@ -1616,12 +1970,11 @@ Vec&lt;`u64`&gt;
 initialize(admin: address, registry: address, dispute_window: u64) -> Result<(), EscrowError>
 ```
 
-Configures the escrow. Callable once.
+Configures the escrow with a single signer. Callable once.
 
-`admin` resolves disputes and is deliberately a separate role from the
-registry admin. `dispute_window` is in seconds and must be non-zero —
-a zero window would let an institution attest and release atomically,
-removing the sponsor's only check.
+This legacy entry point preserves deployment compatibility: `admin`
+becomes the sole signer of a 1-of-1 authority. Use
+[`Self::initialize_multisig`] for an N-of-M deployment.
 
 Authorises: `admin`.
 
@@ -1637,6 +1990,63 @@ Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no v
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-initialize-multisig"></a>
+#### `tuition_escrow.initialize_multisig`
+
+```text
+initialize_multisig(registry: address, dispute_window: u64, signers: Vec<address>, threshold: u32) -> Result<(), EscrowError>
+```
+
+Configures the escrow with an N-of-M signer set. Callable once.
+
+`threshold` must be non-zero and no larger than the number of distinct
+`signers`. The first signer is mirrored into the legacy `Config.admin`
+field so older clients keep reading a meaningful address.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `registry` | `address` | — |
+| `dispute_window` | `u64` | — |
+| `signers` | Vec&lt;`address`&gt; | — |
+| `threshold` | `u32` | — |
+
+**Returns**
+
+Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-is-paused"></a>
+#### `tuition_escrow.is_paused`
+
+```text
+is_paused() -> bool
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+`bool`
+
+<a id="entry-tuition-escrow-is-signer"></a>
+#### `tuition_escrow.is_signer`
+
+```text
+is_signer(who: address) -> bool
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| `who` | `address` | — |
+
+**Returns**
+
+`bool`
 
 <a id="entry-tuition-escrow-locked-amount"></a>
 #### `tuition_escrow.locked_amount`
@@ -1657,6 +2067,22 @@ Result&lt;`i128`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-next-amendment-id"></a>
+#### `tuition_escrow.next_amendment_id`
+
+```text
+next_amendment_id() -> u64
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+`u64`
 
 <a id="entry-tuition-escrow-next-grant-id"></a>
 #### `tuition_escrow.next_grant_id`
@@ -1681,6 +2107,13 @@ pending_admin() -> Option<address>
 ```
 
 The admin proposed by `propose_admin`, if any.
+
+<a id="entry-tuition-escrow-next-proposal-id"></a>
+#### `tuition_escrow.next_proposal_id`
+
+```text
+next_proposal_id() -> u64
+```
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1755,6 +2188,59 @@ Authorises: the contract admin.
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+`u64`
+
+<a id="entry-tuition-escrow-propose-amendment"></a>
+#### `tuition_escrow.propose_amendment`
+
+```text
+propose_amendment(proposer: address, grant_id: u64, term_amount: Option<i128>, terms_total: Option<u32>, dispute_window: Option<u64>, expires_at: Option<u64>) -> Result<u64, EscrowError>
+```
+
+Proposes a grant amendment. Either party may propose; the proposal
+records that party's approval immediately.
+
+Omitted fields keep their current value. Only active grants whose
+current term is `Pending` may be amended, so a settlement in flight can
+never have its economics rewritten underneath it.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `proposer` | `address` | — |
+| `grant_id` | `u64` | — |
+| `term_amount` | Option&lt;`i128`&gt; | — |
+| `terms_total` | Option&lt;`u32`&gt; | — |
+| `dispute_window` | Option&lt;`u64`&gt; | — |
+| `expires_at` | Option&lt;`u64`&gt; | — |
+
+**Returns**
+
+Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-propose-operation"></a>
+#### `tuition_escrow.propose_operation`
+
+```text
+propose_operation(proposer: address, operation: Operation) -> Result<u64, EscrowError>
+```
+
+Creates a privileged-operation proposal. The proposer's approval is
+recorded immediately.
+
+Authorises: `proposer`, who must be an authorized signer.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `proposer` | `address` | — |
+| `operation` | [`Operation`](#type-tuition-escrow-operation) | — |
+
+**Returns**
+
+Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-prune"></a>
 #### `tuition_escrow.prune`
@@ -1779,6 +2265,7 @@ Permissionless and limited to `MAX_PRUNE` ids per call.
 Result&lt;`u32`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-release-partial"></a>
 #### `tuition_escrow.release_partial`
@@ -1806,6 +2293,7 @@ Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no v
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-release-term"></a>
 #### `tuition_escrow.release_term`
@@ -1836,6 +2324,24 @@ Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no v
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-released-term-count"></a>
+#### `tuition_escrow.released_term_count`
+
+```text
+released_term_count() -> u64
+```
+
+Number of terms released across all grants.
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+`u64`
 
 <a id="entry-tuition-escrow-resolve-dispute"></a>
 #### `tuition_escrow.resolve_dispute`
@@ -1860,6 +2366,80 @@ Authorises: the escrow `admin`.
 Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-resolve-tier1"></a>
+#### `tuition_escrow.resolve_tier1`
+
+```text
+resolve_tier1(grant_id: u64, term_index: u32) -> Result<(), EscrowError>
+```
+
+Permissionless tier-1 automatic resolution.
+
+Applies the configured outcome once the tier-1 deadline has elapsed, but
+only when the term amount is within the automatic-resolution ceiling. A
+release outcome additionally requires the institution to remain verified
+and payable. Anything else must be escalated.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `grant_id` | `u64` | — |
+| `term_index` | `u32` | — |
+
+**Returns**
+
+Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-resolve-tier2"></a>
+#### `tuition_escrow.resolve_tier2`
+
+```text
+resolve_tier2(mediator: address, grant_id: u64, term_index: u32, release: bool) -> Result<(), EscrowError>
+```
+
+Resolves a tier-2 dispute by the assigned mediator.
+
+Authorises: the mediator stored when the dispute entered tier 2. The
+resolution must happen before the tier-2 deadline.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `mediator` | `address` | — |
+| `grant_id` | `u64` | — |
+| `term_index` | `u32` | — |
+| `release` | `bool` | — |
+
+**Returns**
+
+Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-resolve-tier3-default"></a>
+#### `tuition_escrow.resolve_tier3_default`
+
+```text
+resolve_tier3_default(grant_id: u64, term_index: u32) -> Result<(), EscrowError>
+```
+
+Permissionless refund after the tier-3 multi-signature deadline passes.
+
+This is the conservative default for an unresolved final-tier dispute:
+funds return to the sponsor rather than remaining frozen indefinitely.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `grant_id` | `u64` | — |
+| `term_index` | `u32` | — |
+
+**Returns**
+
+Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no value on success.
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-set-max-batch-size"></a>
 #### `tuition_escrow.set_max_batch_size`
@@ -1905,6 +2485,7 @@ Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no v
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-settleable"></a>
 #### `tuition_escrow.settleable`
@@ -1934,6 +2515,22 @@ returns can be handed straight back to `sweep` in one call.
 Result&lt;Vec&lt;`u64`&gt;, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-signers"></a>
+#### `tuition_escrow.signers`
+
+```text
+signers() -> Vec<address>
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+Vec&lt;`address`&gt;
 
 <a id="entry-tuition-escrow-sponsor-grant-count"></a>
 #### `tuition_escrow.sponsor_grant_count`
@@ -1989,6 +2586,7 @@ does trap, the whole transaction reverts. Keepers sh
 Result&lt;`u32`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="entry-tuition-escrow-term-counts"></a>
 #### `tuition_escrow.term_counts`
@@ -2018,6 +2616,73 @@ written as `Refunded` and therefore still count as `pending`.
 Result&lt;[`TermCounts`](#type-tuition-escrow-termcounts), [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
+
+<a id="entry-tuition-escrow-threshold"></a>
+#### `tuition_escrow.threshold`
+
+```text
+threshold() -> u32
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+`u32`
+
+<a id="entry-tuition-escrow-total-locked-value"></a>
+#### `tuition_escrow.total_locked_value`
+
+```text
+total_locked_value() -> i128
+```
+
+Total value still held for active grants, in token smallest units.
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+`i128`
+
+<a id="entry-tuition-escrow-total-refunded-value"></a>
+#### `tuition_escrow.total_refunded_value`
+
+```text
+total_refunded_value() -> i128
+```
+
+Cumulative value refunded to sponsors, in token smallest units.
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+`i128`
+
+<a id="entry-tuition-escrow-total-released-value"></a>
+#### `tuition_escrow.total_released_value`
+
+```text
+total_released_value() -> i128
+```
+
+Cumulative value transferred to institutions, in token smallest units.
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+`i128`
 
 <a id="entry-tuition-escrow-version"></a>
 #### `tuition_escrow.version`
@@ -2038,9 +2703,50 @@ Result&lt;`string`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `InvalidToken`](#error-tuition-escrow-escrowerror-22), [23 `NoPendingAdmin`](#error-tuition-escrow-escrowerror-23), [24 `NoPendingUpgrade`](#error-tuition-escrow-escrowerror-24), [25 `UpgradeTimelockActive`](#error-tuition-escrow-escrowerror-25)
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `InvalidRateLimit`](#error-tuition-escrow-escrowerror-20), [21 `RateLimitExceeded`](#error-tuition-escrow-escrowerror-21)
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21), [22 `ContractPaused`](#error-tuition-escrow-escrowerror-22), [23 `NotASigner`](#error-tuition-escrow-escrowerror-23), [24 `InvalidThreshold`](#error-tuition-escrow-escrowerror-24), [25 `DuplicateSigner`](#error-tuition-escrow-escrowerror-25), [26 `SignerNotFound`](#error-tuition-escrow-escrowerror-26), [27 `ProposalNotFound`](#error-tuition-escrow-escrowerror-27), [28 `ProposalExpired`](#error-tuition-escrow-escrowerror-28), [29 `ProposalAlreadyExecuted`](#error-tuition-escrow-escrowerror-29), [30 `ProposalCancelled`](#error-tuition-escrow-escrowerror-30), [31 `ProposalStale`](#error-tuition-escrow-escrowerror-31), [32 `AlreadyApproved`](#error-tuition-escrow-escrowerror-32), [33 `ThresholdNotMet`](#error-tuition-escrow-escrowerror-33), [34 `InvalidOperation`](#error-tuition-escrow-escrowerror-34), [35 `MultiSigRequired`](#error-tuition-escrow-escrowerror-35), [36 `NotMediator`](#error-tuition-escrow-escrowerror-36), [37 `NoMediatorConfigured`](#error-tuition-escrow-escrowerror-37), [38 `MediatorRequired`](#error-tuition-escrow-escrowerror-38), [39 `InvalidDisputeTier`](#error-tuition-escrow-escrowerror-39), [40 `TierDeadlineNotReached`](#error-tuition-escrow-escrowerror-40), [41 `TierDeadlineExpired`](#error-tuition-escrow-escrowerror-41), [42 `Tier1RequiresReview`](#error-tuition-escrow-escrowerror-42), [43 `DisputeAlreadyResolved`](#error-tuition-escrow-escrowerror-43), [44 `DisputeNotEscalatable`](#error-tuition-escrow-escrowerror-44), [45 `AmendmentNotFound`](#error-tuition-escrow-escrowerror-45), [46 `AmendmentAlreadyExecuted`](#error-tuition-escrow-escrowerror-46), [47 `AmendmentExpired`](#error-tuition-escrow-escrowerror-47), [48 `AmendmentSuperseded`](#error-tuition-escrow-escrowerror-48), [49 `AmendmentNotApproved`](#error-tuition-escrow-escrowerror-49), [50 `AlreadyApprovedByParty`](#error-tuition-escrow-escrowerror-50), [51 `NotGrantParty`](#error-tuition-escrow-escrowerror-51), [52 `InvalidExpiry`](#error-tuition-escrow-escrowerror-52), [53 `GrantExpired`](#error-tuition-escrow-escrowerror-53), [54 `InvalidSignerSet`](#error-tuition-escrow-escrowerror-54), [55 `InvalidTierConfig`](#error-tuition-escrow-escrowerror-55), [56 `DisputeNotFound`](#error-tuition-escrow-escrowerror-56), [57 `AmendmentCancelled`](#error-tuition-escrow-escrowerror-57)
 
 <a id="types-tuition-escrow"></a>
 ### Types
+
+<a id="type-tuition-escrow-amendment"></a>
+#### Struct `Amendment`
+
+A mutual-consent grant amendment.
+
+| Field | Type | Description |
+|---|---|---|
+| `cancelled` | `bool` | — |
+| `created_at` | `u64` | — |
+| `deadline` | `u64` | — |
+| `executed` | `bool` | — |
+| `grant_id` | `u64` | — |
+| `id` | `u64` | — |
+| `institution_approved` | `bool` | — |
+| `new_dispute_window` | `u64` | — |
+| `new_expires_at` | `u64` | — |
+| `new_term_amount` | `i128` | — |
+| `new_terms_total` | `u32` | — |
+| `old_dispute_window` | `u64` | — |
+| `old_expires_at` | `u64` | — |
+| `old_term_amount` | `i128` | — |
+| `old_terms_total` | `u32` | — |
+| `proposer` | `address` | — |
+| `sponsor_approved` | `bool` | — |
+| `superseded` | `bool` | — |
+
+<a id="type-tuition-escrow-analytics"></a>
+#### Struct `Analytics`
+
+Aggregate escrow statistics maintained with every lifecycle transition.
+
+| Field | Type | Description |
+|---|---|---|
+| `active_grants` | `u32` | Number of grants currently `Active`. |
+| `release_time_sum` | `u64` | Sum of `released_at - attested_at` over released terms, in seconds. |
+| `released_terms` | `u64` | Number of terms released, used to average time-to-release. |
+| `total_locked` | `i128` | Sum of `term_amount * (terms_total - next_term)` over active grants. |
+| `total_refunded` | `i128` | Cumulative value refunded to sponsors. |
+| `total_released` | `i128` | Cumulative value released to institutions. |
 
 <a id="type-tuition-escrow-config"></a>
 #### Struct `Config`
@@ -2053,6 +2759,34 @@ Protocol configuration, set once at initialization.
 | `dispute_window` | `u64` | Default seconds a sponsor has to dispute after an attestation, used when<br>a grant does not specify a custom window. |
 | `max_batch_size` | `u32` | Maximum number of grants processed by a single batched call. |
 | `registry` | `address` | `institution-registry` contract consulted for payee legitimacy. |
+
+<a id="type-tuition-escrow-dispute"></a>
+#### Struct `Dispute`
+
+On-chain dispute state for one term.
+
+| Field | Type | Description |
+|---|---|---|
+| `deadline` | `u64` | Deadline of the current tier. Semantics depend on `tier`. |
+| `escalated_at` | `u64` | — |
+| `mediator` | Option&lt;`address`&gt; | Mediator assigned when the dispute entered tier 2. |
+| `opened_at` | `u64` | — |
+| `resolved` | `bool` | — |
+| `tier` | [`DisputeTier`](#type-tuition-escrow-disputetier) | — |
+
+<a id="type-tuition-escrow-disputetierconfig"></a>
+#### Struct `DisputeTierConfig`
+
+Timeouts and automatic-resolution rules for the three dispute tiers.
+
+| Field | Type | Description |
+|---|---|---|
+| `mediator` | Option&lt;`address`&gt; | Designated tier-2 mediator, if one is configured. |
+| `tier1_max_auto_amount` | `i128` | Largest term amount tier 1 may resolve without human review. |
+| `tier1_outcome_release` | `bool` | Outcome of a tier-1 automatic resolution: true releases, false refunds. |
+| `tier1_timeout` | `u64` | Seconds after a dispute opens before tier 1 may auto-resolve. |
+| `tier2_timeout` | `u64` | Seconds a mediator has to resolve after entering tier 2. |
+| `tier3_timeout` | `u64` | Seconds the multi-signature authority has to resolve after tier 3. |
 
 <a id="type-tuition-escrow-grant"></a>
 #### Struct `Grant`
@@ -2111,6 +2845,46 @@ The most recent grant-creation count for one sponsor.
 | `count` | `u32` | — |
 | `generation` | `u64` | — |
 | `window_index` | `u32` | — |
+<a id="type-tuition-escrow-grantsettings"></a>
+#### Struct `GrantSettings`
+
+Per-grant settings added after the original grant layout was deployed.
+
+The grant's dispute window lives on [`Grant`]. This record only carries the
+optional expiry timestamp, so existing grant records keep decoding.
+
+| Field | Type | Description |
+|---|---|---|
+| `expires_at` | `u64` | Unix timestamp after which no new term may be attested; 0 means none. |
+
+<a id="type-tuition-escrow-multisigconfig"></a>
+#### Struct `MultiSigConfig`
+
+On-chain N-of-M authorization state.
+
+| Field | Type | Description |
+|---|---|---|
+| `epoch` | `u32` | Bumped whenever the signer set or threshold changes. Proposals are<br>bound to the epoch in which they were created. |
+| `proposal_ttl` | `u64` | Seconds a proposal stays executable after creation. |
+| `signers` | Vec&lt;`address`&gt; | — |
+| `threshold` | `u32` | — |
+
+<a id="type-tuition-escrow-multisigproposal"></a>
+#### Struct `MultiSigProposal`
+
+A pending multi-signature proposal.
+
+| Field | Type | Description |
+|---|---|---|
+| `approvals` | Vec&lt;`address`&gt; | — |
+| `cancelled` | `bool` | — |
+| `created_at` | `u64` | — |
+| `deadline` | `u64` | — |
+| `epoch` | `u32` | — |
+| `executed` | `bool` | — |
+| `id` | `u64` | — |
+| `operation` | [`Operation`](#type-tuition-escrow-operation) | — |
+| `proposer` | `address` | — |
 
 <a id="type-tuition-escrow-term"></a>
 #### Struct `Term`
@@ -2139,6 +2913,17 @@ the full per-term timeline. The five fields always sum to `grant.terms_total`.
 | `pending` | `u32` | — |
 | `refunded` | `u32` | — |
 | `released` | `u32` | — |
+
+<a id="type-tuition-escrow-disputetier"></a>
+#### Enum `DisputeTier`
+
+Escalation stage of a disputed term.
+
+| Value | Name | Description |
+|---:|---|---|
+| 0 | `Tier1` | Automatic, time-based resolution. |
+| 1 | `Tier2` | Designated mediator resolution. |
+| 2 | `Tier3` | N-of-M admin multi-signature resolution. |
 
 <a id="type-tuition-escrow-grantstatus"></a>
 #### Enum `GrantStatus`
@@ -2207,6 +2992,33 @@ Terms settle strictly in order. A term moves
 | `PendingUpgrade` | `()` | Upgrade proposed by the admin and awaiting its timelock. |
 | `SponsorGrantCount` | `address` | Monotonic count of grants created by a sponsor. |
 | `SponsorGrantAt` | (`address`, `u32`) | Grant id by (sponsor, creation position), so a sponsor's grants can be<br>walked on-chain without loading every grant in the contract. |
+| `GrantSettings` | `u64` | Optional expiry timestamp for a grant. |
+| `Dispute` | (`u64`, `u32`) | Dispute state for a (grant id, term index). |
+| `DisputeTierConfig` | `()` | Timeout and automatic-resolution configuration. |
+| `MultiSigConfig` | `()` | N-of-M signer set and threshold. |
+| `Proposal` | `u64` | Multi-signature proposal by id. |
+| `NextProposalId` | `()` | — |
+| `Paused` | `()` | Circuit breaker state. |
+| `Amendment` | `u64` | Amendment by id. |
+| `ActiveAmendment` | `u64` | Id of the open amendment for a grant, if any. |
+| `NextAmendmentId` | `()` | — |
+| `Analytics` | `()` | Aggregate escrow statistics. |
+
+<a id="type-tuition-escrow-operation"></a>
+#### Union `Operation`
+
+A privileged operation executed through the multi-signature authority.
+
+| Variant | Payload | Description |
+|---|---|---|
+| `ResolveDispute` | (`u64`, `u32`, `bool`) | (grant_id, term_index, release) |
+| `Pause` | `()` | — |
+| `Unpause` | `()` | — |
+| `AddSigner` | `address` | — |
+| `RemoveSigner` | `address` | — |
+| `SetThreshold` | `u32` | — |
+| `SetMediator` | Option&lt;`address`&gt; | — |
+| `SetDisputeTiers` | [`DisputeTierConfig`](#type-tuition-escrow-disputetierconfig) | — |
 
 <a id="errors-tuition-escrow"></a>
 ### Errors
@@ -2243,6 +3055,42 @@ Terms settle strictly in order. A term moves
 | <a id="error-tuition-escrow-escrowerror-25"></a>25 | `UpgradeTimelockActive` | The pending upgrade's timelock has not yet elapsed. |
 | <a id="error-tuition-escrow-escrowerror-20"></a>20 | `InvalidRateLimit` | A rate-limit setting was zero. |
 | <a id="error-tuition-escrow-escrowerror-21"></a>21 | `RateLimitExceeded` | The sponsor reached the grant-creation limit for the current ledger window. |
+| <a id="error-tuition-escrow-escrowerror-22"></a>22 | `ContractPaused` | The circuit breaker is engaged. |
+| <a id="error-tuition-escrow-escrowerror-23"></a>23 | `NotASigner` | Caller is not an authorized multi-signature signer. |
+| <a id="error-tuition-escrow-escrowerror-24"></a>24 | `InvalidThreshold` | The threshold was zero or exceeded the signer count. |
+| <a id="error-tuition-escrow-escrowerror-25"></a>25 | `DuplicateSigner` | The signer is already in the authorized set. |
+| <a id="error-tuition-escrow-escrowerror-26"></a>26 | `SignerNotFound` | The signer is not in the authorized set. |
+| <a id="error-tuition-escrow-escrowerror-27"></a>27 | `ProposalNotFound` | No proposal exists under the supplied id. |
+| <a id="error-tuition-escrow-escrowerror-28"></a>28 | `ProposalExpired` | The proposal's execution window has elapsed. |
+| <a id="error-tuition-escrow-escrowerror-29"></a>29 | `ProposalAlreadyExecuted` | The proposal has already been executed. |
+| <a id="error-tuition-escrow-escrowerror-30"></a>30 | `ProposalCancelled` | The proposal was cancelled. |
+| <a id="error-tuition-escrow-escrowerror-31"></a>31 | `ProposalStale` | The proposal belongs to an earlier signer epoch. |
+| <a id="error-tuition-escrow-escrowerror-32"></a>32 | `AlreadyApproved` | This signer already approved the proposal. |
+| <a id="error-tuition-escrow-escrowerror-33"></a>33 | `ThresholdNotMet` | The proposal has fewer approvals than the configured threshold. |
+| <a id="error-tuition-escrow-escrowerror-34"></a>34 | `InvalidOperation` | The operation is not valid for the current state. |
+| <a id="error-tuition-escrow-escrowerror-35"></a>35 | `MultiSigRequired` | The operation requires the multi-signature authority. |
+| <a id="error-tuition-escrow-escrowerror-36"></a>36 | `NotMediator` | Caller is not the mediator assigned to this dispute. |
+| <a id="error-tuition-escrow-escrowerror-37"></a>37 | `NoMediatorConfigured` | No mediator is configured, so tier 2 cannot be entered. |
+| <a id="error-tuition-escrow-escrowerror-38"></a>38 | `MediatorRequired` | A mediator is configured, so tier 2 must be attempted first. |
+| <a id="error-tuition-escrow-escrowerror-39"></a>39 | `InvalidDisputeTier` | The dispute is not at the tier this operation requires. |
+| <a id="error-tuition-escrow-escrowerror-40"></a>40 | `TierDeadlineNotReached` | The current tier's deadline has not been reached. |
+| <a id="error-tuition-escrow-escrowerror-41"></a>41 | `TierDeadlineExpired` | The current tier's deadline has elapsed. |
+| <a id="error-tuition-escrow-escrowerror-42"></a>42 | `Tier1RequiresReview` | Tier 1 cannot resolve this dispute without human review. |
+| <a id="error-tuition-escrow-escrowerror-43"></a>43 | `DisputeAlreadyResolved` | The dispute is already resolved. |
+| <a id="error-tuition-escrow-escrowerror-44"></a>44 | `DisputeNotEscalatable` | The dispute cannot be escalated from its current tier. |
+| <a id="error-tuition-escrow-escrowerror-45"></a>45 | `AmendmentNotFound` | No amendment exists under the supplied id. |
+| <a id="error-tuition-escrow-escrowerror-46"></a>46 | `AmendmentAlreadyExecuted` | The amendment has already been executed. |
+| <a id="error-tuition-escrow-escrowerror-47"></a>47 | `AmendmentExpired` | The amendment's execution window has elapsed. |
+| <a id="error-tuition-escrow-escrowerror-48"></a>48 | `AmendmentSuperseded` | The amendment was superseded by a newer proposal. |
+| <a id="error-tuition-escrow-escrowerror-49"></a>49 | `AmendmentNotApproved` | Both grant parties have not approved the amendment. |
+| <a id="error-tuition-escrow-escrowerror-50"></a>50 | `AlreadyApprovedByParty` | This party already approved the amendment. |
+| <a id="error-tuition-escrow-escrowerror-51"></a>51 | `NotGrantParty` | Caller is not the grant's sponsor or institution. |
+| <a id="error-tuition-escrow-escrowerror-52"></a>52 | `InvalidExpiry` | The supplied deadline is in the past. |
+| <a id="error-tuition-escrow-escrowerror-53"></a>53 | `GrantExpired` | The grant's deadline has elapsed. |
+| <a id="error-tuition-escrow-escrowerror-54"></a>54 | `InvalidSignerSet` | The signer set is empty, duplicated, or too large. |
+| <a id="error-tuition-escrow-escrowerror-55"></a>55 | `InvalidTierConfig` | A tier timeout was zero or the automatic amount was negative. |
+| <a id="error-tuition-escrow-escrowerror-56"></a>56 | `DisputeNotFound` | No dispute record exists for the term. |
+| <a id="error-tuition-escrow-escrowerror-57"></a>57 | `AmendmentCancelled` | The amendment was cancelled by a grant party. |
 
 <a id="events-tuition-escrow"></a>
 ### Events
@@ -2270,6 +3118,118 @@ Topics: `admin_proposed`
 |---|---|---|---|
 | `admin` | `address` | `topic_list` | — |
 | `new_admin` | `address` | `data` | — |
+<a id="event-tuition-escrow-amendmentapproved"></a>
+#### Event `AmendmentApproved`
+
+A grant party approved an amendment.
+
+Topics: `amendment_approved`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `amendment_id` | `u64` | `topic_list` | — |
+| `party` | `address` | `topic_list` | — |
+| `approved_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-amendmentcancelled"></a>
+#### Event `AmendmentCancelled`
+
+An amendment was withdrawn before execution.
+
+Topics: `amendment_cancelled`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `amendment_id` | `u64` | `topic_list` | — |
+| `grant_id` | `u64` | `topic_list` | — |
+| `actor` | `address` | `data` | — |
+| `cancelled_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-amendmentexecuted"></a>
+#### Event `AmendmentExecuted`
+
+An amendment was executed with both parties' consent.
+
+Topics: `amendment_executed`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `amendment_id` | `u64` | `topic_list` | — |
+| `grant_id` | `u64` | `topic_list` | — |
+| `sponsor` | `address` | `data` | — |
+| `institution` | `address` | `data` | — |
+| `old_term_amount` | `i128` | `data` | — |
+| `new_term_amount` | `i128` | `data` | — |
+| `old_terms_total` | `u32` | `data` | — |
+| `new_terms_total` | `u32` | `data` | — |
+| `old_dispute_window` | `u64` | `data` | — |
+| `new_dispute_window` | `u64` | `data` | — |
+| `old_expires_at` | `u64` | `data` | — |
+| `new_expires_at` | `u64` | `data` | — |
+| `executed_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-amendmentproposed"></a>
+#### Event `AmendmentProposed`
+
+An amendment was proposed. Carries the complete new terms so indexers can
+reconstruct what the parties are being asked to approve.
+
+Topics: `amendment_proposed`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `amendment_id` | `u64` | `topic_list` | — |
+| `grant_id` | `u64` | `topic_list` | — |
+| `proposer` | `address` | `data` | — |
+| `term_amount` | `i128` | `data` | — |
+| `terms_total` | `u32` | `data` | — |
+| `dispute_window` | `u64` | `data` | — |
+| `expires_at` | `u64` | `data` | — |
+| `proposed_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-amendmentsuperseded"></a>
+#### Event `AmendmentSuperseded`
+
+A newer amendment replaced a pending one.
+
+Topics: `amendment_superseded`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `amendment_id` | `u64` | `topic_list` | — |
+| `grant_id` | `u64` | `topic_list` | — |
+| `superseded_by` | `u64` | `data` | — |
+| `superseded_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-circuitbreakerchanged"></a>
+#### Event `CircuitBreakerChanged`
+
+The circuit breaker was engaged or released.
+
+Topics: `circuit_breaker_changed`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `paused` | `bool` | `topic_list` | — |
+| `proposal_id` | `u64` | `data` | — |
+| `changed_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-disputeescalated"></a>
+#### Event `DisputeEscalated`
+
+A dispute moved to a higher tier.
+
+Topics: `dispute_escalated`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `grant_id` | `u64` | `topic_list` | — |
+| `term_index` | `u32` | `topic_list` | — |
+| `from_tier` | [`DisputeTier`](#type-tuition-escrow-disputetier) | `data` | — |
+| `to_tier` | [`DisputeTier`](#type-tuition-escrow-disputetier) | `data` | — |
+| `actor` | `address` | `data` | — |
+| `deadline` | `u64` | `data` | — |
+| `escalated_at` | `u64` | `data` | — |
 
 <a id="event-tuition-escrow-disputeresolved"></a>
 #### Event `DisputeResolved`
@@ -2284,6 +3244,35 @@ Topics: `dispute_resolved`
 | `term_index` | `u32` | `topic_list` | — |
 | `released` | `bool` | `data` | True when funds went to the institution, false when refunded to sponsor. |
 | `amount` | `i128` | `data` | — |
+
+<a id="event-tuition-escrow-disputetierresolved"></a>
+#### Event `DisputeTierResolved`
+
+A dispute was resolved at a specific tier.
+
+Topics: `dispute_tier_resolved`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `grant_id` | `u64` | `topic_list` | — |
+| `term_index` | `u32` | `topic_list` | — |
+| `tier` | [`DisputeTier`](#type-tuition-escrow-disputetier) | `data` | — |
+| `released` | `bool` | `data` | — |
+| `amount` | `i128` | `data` | — |
+| `resolved_by` | Option&lt;`address`&gt; | `data` | Mediator for tier 2, executor for tier 3, `None` for automatic tier 1. |
+| `resolved_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-disputetiersupdated"></a>
+#### Event `DisputeTiersUpdated`
+
+Dispute tier timeouts and automatic-resolution rules changed.
+
+Topics: `dispute_tiers_updated`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `config` | [`DisputeTierConfig`](#type-tuition-escrow-disputetierconfig) | `data` | — |
+| `updated_at` | `u64` | `data` | — |
 
 <a id="event-tuition-escrow-escrowinitialized"></a>
 #### Event `EscrowInitialized`
@@ -2388,6 +3377,115 @@ Topics: `sweep_skipped`
 |---|---|---|---|
 | `grant_id` | `u64` | `topic_list` | — |
 | `reason` | [`SkipReason`](#type-tuition-escrow-skipreason) | `data` | — |
+<a id="event-tuition-escrow-mediatorupdated"></a>
+#### Event `MediatorUpdated`
+
+The designated tier-2 mediator changed.
+
+Topics: `mediator_updated`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `old_mediator` | Option&lt;`address`&gt; | `data` | — |
+| `new_mediator` | Option&lt;`address`&gt; | `data` | — |
+| `updated_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-multisiginitialized"></a>
+#### Event `MultiSigInitialized`
+
+The authorized signer set and threshold were configured at deployment.
+
+Topics: `multi_sig_initialized`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `signers` | Vec&lt;`address`&gt; | `data` | — |
+| `threshold` | `u32` | `data` | — |
+| `initialized_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-operationapproved"></a>
+#### Event `OperationApproved`
+
+An authorized signer approved a pending proposal.
+
+Topics: `operation_approved`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `proposal_id` | `u64` | `topic_list` | — |
+| `approver` | `address` | `topic_list` | — |
+| `approvals` | `u32` | `data` | — |
+| `threshold` | `u32` | `data` | — |
+| `approved_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-operationcancelled"></a>
+#### Event `OperationCancelled`
+
+A proposal was withdrawn before execution.
+
+Topics: `operation_cancelled`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `proposal_id` | `u64` | `topic_list` | — |
+| `canceller` | `address` | `topic_list` | — |
+| `cancelled_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-operationexecuted"></a>
+#### Event `OperationExecuted`
+
+A proposal reached its threshold and was executed.
+
+Topics: `operation_executed`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `proposal_id` | `u64` | `topic_list` | — |
+| `executor` | `address` | `topic_list` | — |
+| `executed_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-operationproposed"></a>
+#### Event `OperationProposed`
+
+A privileged operation was proposed.
+
+Topics: `operation_proposed`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `proposal_id` | `u64` | `topic_list` | — |
+| `proposer` | `address` | `topic_list` | — |
+| `operation` | [`Operation`](#type-tuition-escrow-operation) | `data` | — |
+| `deadline` | `u64` | `data` | — |
+| `created_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-signeradded"></a>
+#### Event `SignerAdded`
+
+An authorized signer was added and the signer epoch advanced.
+
+Topics: `signer_added`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `signer` | `address` | `topic_list` | — |
+| `threshold` | `u32` | `data` | — |
+| `epoch` | `u32` | `data` | — |
+| `added_at` | `u64` | `data` | — |
+
+<a id="event-tuition-escrow-signerremoved"></a>
+#### Event `SignerRemoved`
+
+An authorized signer was removed and the signer epoch advanced.
+
+Topics: `signer_removed`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `signer` | `address` | `topic_list` | — |
+| `threshold` | `u32` | `data` | — |
+| `epoch` | `u32` | `data` | — |
+| `removed_at` | `u64` | `data` | — |
 
 <a id="event-tuition-escrow-termattested"></a>
 #### Event `TermAttested`
@@ -2494,5 +3592,18 @@ Topics: `upgraded`
 | Parameter | Type | Location | Description |
 |---|---|---|---|
 | `wasm_hash` | `BytesN<32>` | `topic_list` | — |
+<a id="event-tuition-escrow-thresholdupdated"></a>
+#### Event `ThresholdUpdated`
+
+The approval threshold changed and the signer epoch advanced.
+
+Topics: `threshold_updated`
+
+| Parameter | Type | Location | Description |
+|---|---|---|---|
+| `old_threshold` | `u32` | `data` | — |
+| `new_threshold` | `u32` | `data` | — |
+| `epoch` | `u32` | `data` | — |
+| `updated_at` | `u64` | `data` | — |
 
 ---
