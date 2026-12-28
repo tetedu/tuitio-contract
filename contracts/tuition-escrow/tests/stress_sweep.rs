@@ -133,6 +133,7 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
 
     let mut create_cpu = 0_u128;
     let mut create_memory = 0_u128;
+    f.escrow.set_grant_rate_limit(&120, &17_280);
     for expected_id in 0..GRANTS {
         let grant_id = f.escrow.create_grant(
             &f.sponsor,
@@ -199,7 +200,7 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
         assert_eq!(f.escrow.locked_amount(&grant_id), TERM_AMOUNT);
     }
 
-    // Second term: attest the whole book again and settle it in fresh batches.
+    // Second-term completion emits lifecycle events as well as release events.
     for &grant_id in &grant_ids {
         f.escrow.attest_term(&grant_id, &1, &None);
         let (cpu, memory) = invocation_budget(&f.env);
@@ -218,6 +219,7 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
         sweep_memory += u128::from(memory);
         swept_batches += 1;
     }
+    assert_eq!(swept_batches, 6 + 7);
 
     let total_paid = TERM_AMOUNT * i128::from(GRANTS) * i128::from(TERMS);
     assert_eq!(f.token.balance(&f.school_payout), total_paid);

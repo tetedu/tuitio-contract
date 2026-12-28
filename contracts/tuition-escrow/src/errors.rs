@@ -52,6 +52,11 @@ pub enum EscrowError {
     InvalidSchedule = 28,
     /// A scheduled term was released before its unlock timestamp.
     TermLocked = 29,
+    /// The sponsor has already created as many grants as the current window
+    /// allows.
+    RateLimitExceeded = 31,
+    /// `set_grant_rate_limit` was given a zero limit or a zero window.
+    InvalidRateLimit = 32,
     /// No template exists under the supplied id.
     TemplateNotFound = 20,
     /// The configured maximum batch size was zero or above the allowed ceiling.

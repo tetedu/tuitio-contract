@@ -278,6 +278,129 @@ fn grant_ids_increment() {
     assert_eq!(f.escrow.next_grant_id(), 2);
 }
 
+#[test]
+fn grant_creation_rate_limit_is_per_sponsor_and_resets_at_window_boundary() {
+    let f = setup();
+    f.escrow.set_grant_rate_limit(&1, &5);
+    let initial_sequence = f.env.ledger().sequence();
+    let next_window = (initial_sequence / 5 + 1) * 5;
+
+    assert_eq!(
+        f.escrow.create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &1,
+        ),
+        0
+    );
+
+    let other_sponsor = Address::generate(&f.env);
+    token::StellarAssetClient::new(&f.env, &f.token.address).mint(&other_sponsor, &SPONSOR_FUNDING);
+    assert_eq!(
+        f.escrow.create_grant(
+            &other_sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &1,
+        ),
+        1
+    );
+
+    let sponsor_balance = f.token.balance(&f.sponsor);
+    f.env
+        .ledger()
+        .with_mut(|ledger| ledger.sequence_number = next_window - 1);
+    let err = f
+        .escrow
+        .try_create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &1,
+        )
+        .err()
+        .unwrap()
+        .unwrap();
+    assert_eq!(err, EscrowError::RateLimitExceeded);
+    assert_eq!(f.escrow.next_grant_id(), 2);
+    assert_eq!(f.escrow.beneficiary_grants(&f.beneficiary).len(), 2);
+    assert_eq!(
+        f.escrow.try_get_grant(&2).err().unwrap().unwrap(),
+        EscrowError::GrantNotFound
+    );
+    assert_eq!(f.token.balance(&f.sponsor), sponsor_balance);
+
+    f.env
+        .ledger()
+        .with_mut(|ledger| ledger.sequence_number = next_window);
+    assert_eq!(
+        f.escrow.create_grant(
+            &f.sponsor,
+            &f.beneficiary,
+            &f.institution,
+            &f.token.address,
+            &TERM_AMOUNT,
+            &1,
+        ),
+        2
+    );
+}
+
+#[test]
+fn grant_rate_limit_defaults_are_validated_and_admin_updates_start_a_new_generation() {
+    let f = setup();
+    let defaults = f.escrow.get_grant_rate_limit();
+    assert_eq!(defaults.max_grants, 10);
+    assert_eq!(defaults.window_ledgers, 17_280);
+    assert_eq!(f.create(), 0);
+
+    assert_eq!(
+        f.escrow
+            .try_set_grant_rate_limit(&0, &5)
+            .err()
+            .unwrap()
+            .unwrap(),
+        EscrowError::InvalidRateLimit
+    );
+    assert_eq!(
+        f.escrow
+            .try_set_grant_rate_limit(&5, &0)
+            .err()
+            .unwrap()
+            .unwrap(),
+        EscrowError::InvalidRateLimit
+    );
+
+    f.escrow.set_grant_rate_limit(&1, &25);
+    let updated = f.escrow.get_grant_rate_limit();
+    assert_eq!(updated.max_grants, 1);
+    assert_eq!(updated.window_ledgers, 25);
+    assert_eq!(updated.generation, defaults.generation + 1);
+    assert_eq!(f.create(), 1);
+    assert_eq!(
+        f.escrow
+            .try_create_grant(
+                &f.sponsor,
+                &f.beneficiary,
+                &f.institution,
+                &f.token.address,
+                &TERM_AMOUNT,
+                &TERMS,
+            )
+            .err()
+            .unwrap()
+            .unwrap(),
+        EscrowError::RateLimitExceeded
+    );
+}
+
 // ----- attestation ----------------------------------------------------------
 
 #[test]

@@ -75,8 +75,9 @@ mod version_test;
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
 pub use types::{
-    Config, DataKey, Grant, GrantStatus, PendingUpgrade, Term, TermCounts, TermStatus,
-    CONTRACT_VERSION, MAX_EVIDENCE_HASH_LEN, MAX_PAGE,
+    Config, DataKey, Grant, GrantRateLimitConfig, GrantStatus, PendingUpgrade,
+    SponsorGrantRateLimit, Term, TermCounts, TermStatus, CONTRACT_VERSION, MAX_EVIDENCE_HASH_LEN,
+    MAX_PAGE,
 };
 
 use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, String, Vec};
@@ -96,6 +97,8 @@ const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
 /// Maximum grants a single prune call will inspect.
 const MAX_PRUNE: u32 = 20;
+const DEFAULT_MAX_GRANTS_PER_WINDOW: u32 = 10;
+const DEFAULT_GRANT_RATE_LIMIT_WINDOW_LEDGERS: u32 = DAY_IN_LEDGERS;
 
 /// Most terms one grant may carry, so a schedule cannot grow past what a
 /// single settlement pass can walk.
@@ -182,6 +185,14 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
         env.storage()
             .instance()
             .set(&DataKey::Version, &String::from_str(&env, CONTRACT_VERSION));
+        env.storage().instance().set(
+            &DataKey::GrantRateLimitConfig,
+            &GrantRateLimitConfig {
+                max_grants: DEFAULT_MAX_GRANTS_PER_WINDOW,
+                window_ledgers: DEFAULT_GRANT_RATE_LIMIT_WINDOW_LEDGERS,
+                generation: 0,
+            },
+        );
         Self::bump_instance(&env);
 
         events::EscrowInitialized {
@@ -359,12 +370,35 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
         // term n-1: release order and unlock order have to agree.
         let mut previous = 0u64;
         for index in 0..terms_total {
-            let unlock = unlock_times.get(index).ok_or(EscrowError::InvalidSchedule)?;
+            let unlock = unlock_times
+                .get(index)
+                .ok_or(EscrowError::InvalidSchedule)?;
             if unlock <= previous {
                 return Err(EscrowError::InvalidSchedule);
             }
             previous = unlock;
         }
+
+        let total = term_amount
+            .checked_mul(i128::from(terms_total))
+            .ok_or(EscrowError::Overflow)?;
+
+        let rate_limit = Self::grant_rate_limit_config(&env)?;
+        let window_index = env.ledger().sequence() / rate_limit.window_ledgers;
+        let rate_key = DataKey::SponsorGrantRateLimit(sponsor.clone());
+        let previous: Option<SponsorGrantRateLimit> = env.storage().persistent().get(&rate_key);
+        let next_count = match previous {
+            Some(previous)
+                if previous.generation == rate_limit.generation
+                    && previous.window_index == window_index =>
+            {
+                if previous.count >= rate_limit.max_grants {
+                    return Err(EscrowError::RateLimitExceeded);
+                }
+                previous.count + 1
+            }
+            _ => 1,
+        };
 
         let registry_client = RegistryClient::new(&env, &config.registry);
         if !registry_client.is_verified(&institution) {
@@ -1451,6 +1485,42 @@ assert_eq!(pruned, 1);
         )
     }
 
+    /// Changes the per-sponsor grant creation limit.
+    ///
+    /// Both values must be non-zero. Updating the settings starts a fresh
+    /// counting generation, so prior counters cannot unexpectedly block or
+    /// bypass the new limit.
+    ///
+    /// Authorises: escrow admin.
+    pub fn set_grant_rate_limit(
+        env: Env,
+        max_grants: u32,
+        window_ledgers: u32,
+    ) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        config.admin.require_auth();
+        if max_grants == 0 || window_ledgers == 0 {
+            return Err(EscrowError::InvalidRateLimit);
+        }
+        let mut rate_limit = Self::grant_rate_limit_config(&env)?;
+        rate_limit.generation = rate_limit
+            .generation
+            .checked_add(1)
+            .ok_or(EscrowError::Overflow)?;
+        rate_limit.max_grants = max_grants;
+        rate_limit.window_ledgers = window_ledgers;
+        env.storage()
+            .instance()
+            .set(&DataKey::GrantRateLimitConfig, &rate_limit);
+        Self::bump_instance(&env);
+        Ok(())
+    }
+
+    /// Returns the current grant creation limit.
+    pub fn get_grant_rate_limit(env: Env) -> Result<GrantRateLimitConfig, EscrowError> {
+        Self::grant_rate_limit_config(&env)
+    }
+
     // ----- views ------------------------------------------------------------
 
     #[cfg_attr(
@@ -2104,6 +2174,13 @@ assert_eq!(escrow.next_grant_id(), 0);
                 .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
         }
         attester
+    }
+
+    fn grant_rate_limit_config(env: &Env) -> Result<GrantRateLimitConfig, EscrowError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::GrantRateLimitConfig)
+            .ok_or(EscrowError::NotInitialized)
     }
 
     fn require_active(grant: &Grant) -> Result<(), EscrowError> {

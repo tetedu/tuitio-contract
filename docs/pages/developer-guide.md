@@ -161,6 +161,7 @@ mainnet is a separate manual process covered by the
 python3 scripts/check_wasm_size.py
 python3 scripts/verify_wasm_hashes.py --build-source --fetch-onchain
 python3 scripts/generate_api_reference.py --check
+python3 scripts/storage_layout.py --check
 ```
 
 The hash verifier rebuilds every recorded source commit, then fetches the
@@ -259,6 +260,22 @@ that is deleted on exit. The container is removed on success and on failure;
 failures print the last 200 container log lines. The quickstart image digest,
 protocol version and Stellar CLI version are pinned in the script and workflow,
 so update them together.
+### Storage schema snapshots
+
+`config/storage-layout.json` records each contract's `DataKey` variants,
+storage class, associated value type, and the fields or discriminants of
+contract types stored there. After changing those definitions, regenerate and
+review the snapshot:
+
+```bash
+python3 scripts/storage_layout.py --write
+python3 scripts/storage_layout.py --check
+```
+
+Pull-request CI compares the source-checked snapshot with the base revision.
+New keys and types are allowed; removing or changing an existing key or stored
+type is flagged as a breaking layout change and requires an explicit migration
+plan before it can be merged.
 
 ## Tests
 
