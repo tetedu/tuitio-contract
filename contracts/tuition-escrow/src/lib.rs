@@ -1135,64 +1135,14 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
         release: bool,
     ) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
-        // INVARIANT[INV-ESC-005]: only the escrow admin, a role distinct from the
-        // registry admin, resolves a dispute.
+        // INVARIANT[INV-ESC-005]: only the escrow admin, a role distinct from
+        // the registry admin, resolves a dispute.
         config.admin.require_auth();
-
-        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
-        Self::require_active(&grant)?;
-        Self::require_in_range(&grant, term_index)?;
-
-        let mut term = Self::load_term(&env, grant_id, term_index);
-        // INVARIANT[INV-ESC-003]: Disputed -> Released | Refunded, and both are final.
-        if term.status != TermStatus::Disputed {
-            return Err(EscrowError::TermNotDisputed);
-        }
-
-        Self::enter_token_transfer(&env)?;
-        // Read once: the outcome moves the same amount, in the term's own
-        // token, whichever way it goes.
-        let (token_id, amount) = Self::term_owed(&env, grant_id, term_index, &grant);
-        let counts_toward_totals = token_id == grant.token;
-        Self::update_portfolio(&env, &grant.sponsor, |p| {
-            p.pending_disputes = p.pending_disputes.saturating_sub(1);
-            if counts_toward_totals {
-                if release {
-                    p.total_released += amount;
-                } else {
-                    p.total_refunded += amount;
-                }
-            }
-        });
-        if release {
-            // INVARIANT[INV-ESC-006]: a released dispute pays the registry payout.
-            let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
-            Self::pay(&env, &token_id, &payout, amount);
-            if counts_toward_totals {
-                grant.total_released += amount;
-            }
-            term.status = TermStatus::Released;
-            Self::put_term(&env, grant_id, term_index, &term);
-            Self::advance(&env, grant_id, &mut grant)?;
-            Self::pay(&env, &grant.token, &payout, grant.term_amount);
-        } else {
-            Self::pay(&env, &token_id, &grant.sponsor, amount);
-            if counts_toward_totals {
-                grant.total_refunded += amount;
-            }
-            term.status = TermStatus::Refunded;
-            Self::put_term(&env, grant_id, term_index, &term);
-            Self::advance(&env, grant_id, &mut grant)?;
-            Self::pay(&env, &grant.token, &grant.sponsor, grant.term_amount);
-            events::TermRefunded {
-                grant_id,
-                term_index,
-                sponsor: grant.sponsor.clone(),
-                amount,
-            }
-            .publish(&env);
-        }
-        Self::exit_token_transfer(&env);
+        // settle_dispute is the single settlement implementation, shared with
+        // the tiered escalation paths. This function used to inline a second
+        // copy of it and then call it as well, so the term was already Released
+        // or Refunded by the time settle_dispute re-checked it and every
+        // resolution failed with TermNotDisputed.
         Self::settle_dispute(&env, grant_id, term_index, release, None, None)
     }
 
@@ -4304,40 +4254,65 @@ assert_eq!(escrow.next_grant_id(), 0);
         }
         let now = env.ledger().timestamp();
 
+        Self::enter_token_transfer(env)?;
+        // Read once: the outcome moves the same amount, in the term's own
+        // token, whichever way it goes. A multi-token grant gives each term its
+        // own asset, and the grant's totals are single-token figures, so they
+        // move only when the term pays in the grant's own token.
+        let (token_id, amount) = Self::term_owed(env, grant_id, term_index, &grant);
+        let counts_toward_totals = token_id == grant.token;
+
         if release {
+            // INVARIANT[INV-ESC-006]: a released dispute pays the registry
+            // payout address, never the caller.
             let payout = RegistryClient::new(env, &config.registry).payout_of(&grant.institution);
-            Self::pay(env, &grant.token, &payout, grant.term_amount);
-            grant.total_released = grant
-                .total_released
-                .checked_add(grant.term_amount)
-                .ok_or(EscrowError::Overflow)?;
+            Self::pay(env, &token_id, &payout, amount);
+            if counts_toward_totals {
+                grant.total_released = grant
+                    .total_released
+                    .checked_add(amount)
+                    .ok_or(EscrowError::Overflow)?;
+                Self::record_release(env, amount, now, term.attested_at)?;
+            }
             term.status = TermStatus::Released;
-            Self::record_release(env, grant.term_amount, now, term.attested_at)?;
         } else {
-            Self::pay(env, &grant.token, &grant.sponsor, grant.term_amount);
-            grant.total_refunded = grant
-                .total_refunded
-                .checked_add(grant.term_amount)
-                .ok_or(EscrowError::Overflow)?;
+            Self::pay(env, &token_id, &grant.sponsor, amount);
+            if counts_toward_totals {
+                grant.total_refunded = grant
+                    .total_refunded
+                    .checked_add(amount)
+                    .ok_or(EscrowError::Overflow)?;
+                Self::record_refund(env, amount)?;
+            }
             term.status = TermStatus::Refunded;
-            Self::record_refund(env, grant.term_amount)?;
             events::TermRefunded {
                 grant_id,
                 term_index,
                 sponsor: grant.sponsor.clone(),
-                amount: grant.term_amount,
+                amount,
             }
             .publish(env);
         }
+        Self::update_portfolio(env, &grant.sponsor, |p| {
+            p.pending_disputes = p.pending_disputes.saturating_sub(1);
+            if counts_toward_totals {
+                if release {
+                    p.total_released += amount;
+                } else {
+                    p.total_refunded += amount;
+                }
+            }
+        });
         Self::put_term(env, grant_id, term_index, &term);
         Self::mark_dispute_resolved(env, grant_id, term_index);
         Self::advance(env, grant_id, &mut grant)?;
+        Self::exit_token_transfer(env);
 
         events::DisputeResolved {
             grant_id,
             term_index,
             released: release,
-            amount: grant.term_amount,
+            amount,
         }
         .publish(env);
 
@@ -4347,7 +4322,7 @@ assert_eq!(escrow.next_grant_id(), 0);
                 term_index,
                 tier: resolved_tier,
                 released: release,
-                amount: grant.term_amount,
+                amount,
                 resolved_by: actor,
                 resolved_at: now,
             }
