@@ -11,4 +11,5 @@
 * [Sponsor guide](sponsor-guide.md)
 * [Institution guide](institution-guide.md)
 * [Developer guide](developer-guide.md)
+* [Sweep resource budget](resource-budget.md)
 * [Threat model](threat-model.md)

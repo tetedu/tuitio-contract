@@ -39,6 +39,18 @@ in escrow. After each academic term:
 You must attest terms **in order**. You cannot claim term 3 while term 2 is
 unresolved.
 
+## Delegating attestation
+
+An institution can let a separate address attest on its behalf, for example an
+auditor or academic registrar. Call `set_attester(institution, attester)` from
+the institution address. While the delegation is active, only that delegate
+can call `attest_term` for your grants.
+
+The delegate has no other powers: it cannot cancel a grant, release or dispute
+a term, or change your payout address. Revoke the delegation at any time with
+`revoke_attester(institution)`, after which the institution attests directly
+again.
+
 ## Disputes
 
 A sponsor can dispute an attested term during the window. The term freezes
