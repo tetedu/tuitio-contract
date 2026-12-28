@@ -173,13 +173,15 @@ fn suspend_blocks_payout_lookup() {
 
     client.suspend(&school);
 
-    // Suspension has a 24-hour (86400s) grace period.
-    assert!(
-        client.is_verified(&school),
-        "should be active during appeal window"
-    );
+    // Suspension takes effect at once, in both predicates the escrow relies
+    // on: no new grant can name the institution and no term can be released
+    // to it. A grace period in `is_verified` alone would have disagreed with
+    // `payout_of`, which refuses a suspended record from the first ledger.
+    assert!(!client.is_verified(&school));
+    let err = client.try_payout_of(&school).err().unwrap().unwrap();
+    assert_eq!(err, RegistryError::InvalidStatus);
 
-    // After 24 hours, it is fully suspended.
+    // It does not wear off with time either.
     let mut info = env.ledger().get();
     info.timestamp += 86401;
     env.ledger().set(info);

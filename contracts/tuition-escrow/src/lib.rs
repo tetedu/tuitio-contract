@@ -514,6 +514,8 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &token_id);
 
+        Self::exit_token_transfer(&env);
+
         events::GrantScheduled {
             grant_id,
             unlock_times,
@@ -540,12 +542,10 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
     /// registry will not pay is left untouched, and the attestation then fails
     /// or succeeds on its own merits.
     ///
-    /// Authorises: the grant's `institution` address.
-    /// Authorises: the grant's `institution` address, or the delegate it
-    /// nominated with [`Self::set_attester`] when a delegation is active.
-    /// Authorises: the institution's operator key in the registry, which
-    /// starts as the institution address and can rotate without touching
-    /// the payout address.
+    /// Authorises: the delegate nominated with [`Self::set_attester`] when a
+    /// delegation is active, otherwise the institution's operator key in the
+    /// registry. That key starts as the institution address and can rotate
+    /// without touching the payout address.
     #[cfg_attr(
         not(target_family = "wasm"),
         doc = r#"
@@ -588,13 +588,20 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
         let config = Self::config(&env)?;
         let grant = Self::get_grant_or_err(&env, grant_id)?;
         // INVARIANT[INV-ESC-005]: the grant's institution attests, nobody else.
+        //
+        // One signature, from one of two sources: the delegate the institution
+        // nominated, or failing that the operator key the registry holds for
+        // it. The operator starts out as the institution's own address, so the
+        // common case is still the institution signing; rotating the operator
+        // moves that right to the new key without touching the payout address.
+        // Requiring both the institution and the operator, as a merge once left
+        // this doing, makes attestation impossible the moment a key rotates.
         match Self::attester_of(&env, &grant.institution) {
             Some(attester) => attester.require_auth(),
-            None => grant.institution.require_auth(),
+            None => RegistryClient::new(&env, &config.registry)
+                .operator_of(&grant.institution)
+                .require_auth(),
         }
-        RegistryClient::new(&env, &config.registry)
-            .operator_of(&grant.institution)
-            .require_auth();
 
         if let Some(hash) = &evidence_hash {
             if hash.is_empty() || hash.len() > MAX_EVIDENCE_HASH_LEN {
@@ -812,6 +819,11 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
         // INVARIANT[INV-ESC-006]: the payee is the registry's payout address, never
         // the caller and never the beneficiary.
         let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
+        // This call hands control to the token, so it needs the same guard as
+        // every other path that pays out. Taken after the term's own checks, so
+        // a held guard is reported as `Reentrancy` rather than masking a term
+        // that was not due in the first place.
+        Self::enter_token_transfer(&env)?;
         // Checks-effects-interactions: persist the settled state before the
         // token transfer, so a reentrant call cannot observe the term as still
         // owed. A trap rolls the writes back.
@@ -839,6 +851,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
         Self::pay(&env, &token_id, &payout, amount);
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &token_id);
+
+        Self::exit_token_transfer(&env);
 
         events::TermReleased {
             grant_id,
@@ -1238,6 +1252,10 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
         // reentrant cancel or sweep sees it as already cancelled.
         grant.status = GrantStatus::Cancelled;
         Self::put_grant(&env, grant_id, &grant);
+        // A recovery proposal is a claim on funds this grant still holds. The
+        // refund below empties it, so the proposal has to go with it: leaving
+        // it behind would let the timelock expire against a cancelled grant.
+        Self::clear_recovery(&env, grant_id);
 
         // One transfer per term, since a multi-token grant gives each term its
         // own token. The current term is Pending here — release_partial needs

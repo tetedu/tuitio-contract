@@ -43,8 +43,6 @@ use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, String, Vec};
 
 /// Ledgers produced in roughly one day at ~5s close time.
 const DAY_IN_LEDGERS: u32 = 17_280;
-/// Suspension takes effect after 1 day (roughly).
-const SUSPENSION_TIMELOCK: u64 = 86_400;
 
 /// Default cooldown a deactivated institution waits before it may register
 /// again: long enough that deactivation is not a way to shed a bad record,
@@ -1056,16 +1054,7 @@ assert!(client.is_verified(&school));
         // INVARIANT[INV-REG-003]: true exactly when the record exists and is
         // Verified; unknown addresses are false, not an error.
         match Self::load(&env, &institution) {
-            Ok(record) => {
-                if record.status == InstitutionStatus::Suspended {
-                    let now = env.ledger().timestamp();
-                    if now < record.registered_at.saturating_add(SUSPENSION_TIMELOCK) {
-                        return true;
-                    }
-                    return false;
-                }
-                record.status == InstitutionStatus::Verified
-            }
+            Ok(record) => record.status == InstitutionStatus::Verified,
             Err(_) => false,
         }
     }

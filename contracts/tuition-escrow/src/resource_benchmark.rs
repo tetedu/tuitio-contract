@@ -26,14 +26,16 @@ const TERM_AMOUNT: i128 = 10_0000000;
 /// Terms per grant in the sweep fixture.
 const SWEEP_TERMS: u32 = 2;
 
-/// Largest `terms_total` that `get_terms` can return in one mainnet transaction.
+/// Largest `terms_total` a grant can have, and so the longest timeline
+/// `get_terms` is ever asked to return.
 ///
-/// The contract itself does not cap `terms_total`; the ceiling is the ledger's
-/// 400-entry transaction footprint. `get_terms` reads the grant, the instance
-/// entry and one entry per term, so `2 + terms_total <= 400`, giving 398. A
-/// larger grant is still creatable, but a full timeline read would exceed the
-/// footprint and fail on mainnet.
-const MAX_READABLE_TERMS: u32 = 398;
+/// The ledger's 400-entry transaction footprint once set this ceiling, back
+/// when term state cost one entry per term and the contract placed no cap of
+/// its own. Both have changed: `terms_total` is capped at [`MAX_TERMS`], and
+/// term state is packed into a status bitmap plus one metadata vector, so a
+/// timeline costs a constant footprint however long it is. Measuring at the
+/// contract's own cap is therefore the honest worst case.
+const MAX_READABLE_TERMS: u32 = MAX_TERMS;
 
 // `InvocationResourceLimits::mainnet()`, soroban-sdk 27.0.6 (2026-07-10).
 const MAINNET_INSTRUCTIONS: i64 = 400_000_000;
@@ -235,10 +237,21 @@ fn get_terms_at_maximum_grant_size_stays_within_mainnet_limits() {
     assert_eq!(terms.len(), MAX_READABLE_TERMS);
     assert!(terms.iter().all(|term| term.status == TermStatus::Pending));
     assert_within_mainnet("get_terms", &usage);
+
+    // Packed term state means the footprint does not grow with the timeline:
+    // reading the longest grant the contract will create must touch no more
+    // entries than reading the shortest one. That is the guarantee worth
+    // pinning here; the absolute number depends on how many indexes the
+    // contract happens to keep.
+    let single = setup();
+    let short_grant = single.create(1);
+    single.env.cost_estimate().budget().reset_unlimited();
+    let _ = single.escrow.get_terms(&short_grant);
+    let short_usage = Usage::capture(&single.env);
     assert_eq!(
         usage.ledger_entries(),
-        MAINNET_LEDGER_ENTRIES,
-        "a {MAX_READABLE_TERMS}-term timeline is the largest that fits the footprint"
+        short_usage.ledger_entries(),
+        "a {MAX_READABLE_TERMS}-term timeline must cost the same footprint as a one-term timeline"
     );
 }
 
@@ -246,6 +259,9 @@ fn get_terms_at_maximum_grant_size_stays_within_mainnet_limits() {
 #[test]
 fn sweep_at_max_batch_size_stays_within_mainnet_limits() {
     let f = setup();
+    // A full batch is more grants than the default rate limit allows one
+    // sponsor per window; the batch's resource cost is what this measures.
+    f.escrow.set_grant_rate_limit(&(MAX_SWEEP + 1), &17_280);
     let mut grant_ids = vec![&f.env];
     for _ in 0..MAX_SWEEP {
         let grant_id = f.create(SWEEP_TERMS);

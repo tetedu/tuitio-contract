@@ -203,6 +203,7 @@ fn escrow_invariant_tracks_each_token_independently() {
     let second_token_id = second_token_id.address();
     token::StellarAssetClient::new(&f.env, &second_token_id).mint(&f.sponsor, &SPONSOR_FUNDING);
     let second_token = token::TokenClient::new(&f.env, &second_token_id);
+    f.escrow.allow_token(&second_token_id);
     let second_grant = f.escrow.create_grant(
         &f.sponsor,
         &f.beneficiary,
@@ -2058,6 +2059,9 @@ fn sweep_at_batch_cap_fits_within_network_limits() {
     // including its auth-snapshot hook. Disable that so this test can measure
     // the batch and assert against the explicit limit constants below.
     f.env.cost_estimate().disable_resource_limits();
+    // A full batch is more grants than the default rate limit allows one
+    // sponsor per window; the batch size is what this measures.
+    f.escrow.set_grant_rate_limit(&(MAX_SWEEP + 1), &17_280);
     let mut ids = soroban_sdk::Vec::new(&f.env);
     for _ in 0..MAX_SWEEP {
         let grant_id = f.create();
@@ -2239,7 +2243,25 @@ impl ReentrantToken {
             .set(&symbol_short!("reentered"), &false);
     }
 
+    /// The escrow proves an address is a token contract before it moves funds,
+    /// and asserts balance conservation after, so the mock has to answer both
+    /// of those as a real token would.
+    pub fn decimals(_env: Env) -> u32 {
+        7
+    }
+
+    pub fn balance(env: Env, id: Address) -> i128 {
+        env.storage().instance().get(&id).unwrap_or(0)
+    }
+
     pub fn transfer(env: Env, _from: Address, _to: Address, _amount: i128) {
+        // Double-entry bookkeeping, so `balance` tracks what the escrow holds.
+        // Nothing mints here, so `_from` is simply allowed to go negative.
+        let from_balance: i128 = env.storage().instance().get(&_from).unwrap_or(0);
+        env.storage().instance().set(&_from, &(from_balance - _amount));
+        let to_balance: i128 = env.storage().instance().get(&_to).unwrap_or(0);
+        env.storage().instance().set(&_to, &(to_balance + _amount));
+
         let count: u32 = env
             .storage()
             .instance()
@@ -3560,8 +3582,6 @@ fn identical_term_amounts_settle_their_own_share_each_term() {
     }
 
     assert_eq!(f.escrow.get_grant(&grant_id).status, GrantStatus::Completed);
-    f.env.set_auths(&[]);
-    f.escrow.remove_token(&f.token.address);
 }
 
 // ----- multi-token ---------------------------------------------------------
@@ -4045,6 +4065,9 @@ fn grants_by_sponsor_zero_limit_returns_empty() {
 fn grants_by_sponsor_clamps_oversized_limit() {
     let f = setup();
     let total = MAX_PAGE + 2;
+    // Paging is what is under test, not the creation rate limit, and the
+    // default policy allows fewer grants per window than one page holds.
+    f.escrow.set_grant_rate_limit(&(total + 1), &17_280);
     for _ in 0..total {
         f.escrow.create_grant(
             &f.sponsor,
@@ -4466,6 +4489,7 @@ fn create_grant_accepts_max_safe_boundary() {
         .register_stellar_asset_contract_v2(token_admin.clone());
     let token_id = sac.address();
     token::StellarAssetClient::new(&f.env, &token_id).mint(&f.sponsor, &total);
+    f.escrow.allow_token(&token_id);
     let grant_id = f.escrow.create_grant(
         &f.sponsor,
         &f.beneficiary,
