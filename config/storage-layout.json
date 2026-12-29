@@ -10,6 +10,12 @@
           "value_type": "Address"
         },
         {
+          "variant": "Version",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "String"
+        },
+        {
           "variant": "PendingAdmin",
           "key_types": [],
           "storage": "instance",
@@ -30,12 +36,60 @@
           "value_type": "u32"
         },
         {
+          "variant": "Cooldown",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "u64"
+        },
+        {
+          "variant": "ReregisterAfter",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "u64"
+        },
+        {
+          "variant": "VerifiedCount",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "u32"
+        },
+        {
           "variant": "InstitutionAt",
           "key_types": [
             "u32"
           ],
           "storage": "persistent",
           "value_type": "Address"
+        },
+        {
+          "variant": "PendingUpgrade",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "PendingUpgrade"
+        },
+        {
+          "variant": "PendingOperator",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "Address"
+        },
+        {
+          "variant": "Escrow",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "Address"
+        },
+        {
+          "variant": "Reputation",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "InstitutionReputation"
         }
       ],
       "types": {
@@ -56,6 +110,36 @@
               "name": "Suspended",
               "fields": [],
               "discriminant": 2
+            },
+            {
+              "name": "Deactivated",
+              "fields": [],
+              "discriminant": 3
+            }
+          ]
+        },
+        "OnboardingStage": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "Application",
+              "fields": [],
+              "discriminant": 0
+            },
+            {
+              "name": "Documentation",
+              "fields": [],
+              "discriminant": 1
+            },
+            {
+              "name": "Verification",
+              "fields": [],
+              "discriminant": 2
+            },
+            {
+              "name": "Activated",
+              "fields": [],
+              "discriminant": 3
             }
           ]
         },
@@ -93,6 +177,14 @@
             {
               "name": "contact_channel",
               "type": "Option<String>"
+            },
+            {
+              "name": "stage",
+              "type": "OnboardingStage"
+            },
+            {
+              "name": "documentation_hash",
+              "type": "Option<String>"
             }
           ]
         },
@@ -101,6 +193,11 @@
           "variants": [
             {
               "name": "Admin",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "Version",
               "fields": [],
               "discriminant": null
             },
@@ -122,11 +219,111 @@
               "discriminant": null
             },
             {
+              "name": "Cooldown",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "ReregisterAfter",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "VerifiedCount",
+              "fields": [],
+              "discriminant": null
+            },
+            {
               "name": "InstitutionAt",
               "fields": [
                 "u32"
               ],
               "discriminant": null
+            },
+            {
+              "name": "PendingUpgrade",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "PendingOperator",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "Escrow",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "Reputation",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            }
+          ]
+        },
+        "InstitutionReputation": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "score",
+              "type": "u32"
+            },
+            {
+              "name": "attestations",
+              "type": "u32"
+            },
+            {
+              "name": "timely_attestations",
+              "type": "u32"
+            },
+            {
+              "name": "disputes",
+              "type": "u32"
+            },
+            {
+              "name": "disputes_refunded",
+              "type": "u32"
+            },
+            {
+              "name": "completed_grants",
+              "type": "u32"
+            },
+            {
+              "name": "updated_at",
+              "type": "u64"
+            }
+          ]
+        },
+        "RegistryStats": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "total_count",
+              "type": "u32"
+            },
+            {
+              "name": "verified_count",
+              "type": "u32"
+            }
+          ]
+        },
+        "PendingUpgrade": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "wasm_hash",
+              "type": "BytesN<32>"
+            },
+            {
+              "name": "executable_after",
+              "type": "u64"
             }
           ]
         }
@@ -139,6 +336,18 @@
           "key_types": [],
           "storage": "instance",
           "value_type": "Config"
+        },
+        {
+          "variant": "PendingAdmin",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "Address"
+        },
+        {
+          "variant": "Version",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "String"
         },
         {
           "variant": "NextGrantId",
@@ -178,7 +387,233 @@
           "value_type": "Term"
         },
         {
+          "variant": "TermStates",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "persistent",
+          "value_type": "Vec<u32>"
+        },
+        {
+          "variant": "TermRecords",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "persistent",
+          "value_type": "Vec<TermRecord>"
+        },
+        {
+          "variant": "ReentrancyGuard",
+          "key_types": [],
+          "storage": "temporary",
+          "value_type": "bool"
+        },
+        {
+          "variant": "Attester",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "Address"
+        },
+        {
+          "variant": "Schedule",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "persistent",
+          "value_type": "Vec<u64>"
+        },
+        {
+          "variant": "Recovery",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "persistent",
+          "value_type": "RecoveryProposal"
+        },
+        {
           "variant": "BeneficiaryGrants",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "Vec<u64>"
+        },
+        {
+          "variant": "ArchivedGrant",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "persistent",
+          "value_type": "ArchivedGrant"
+        },
+        {
+          "variant": "SponsorPortfolio",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "SponsorPortfolio"
+        },
+        {
+          "variant": "TermAsset",
+          "key_types": [
+            "u64",
+            "u32"
+          ],
+          "storage": "persistent",
+          "value_type": "(Address, i128)"
+        },
+        {
+          "variant": "MultiToken",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "persistent",
+          "value_type": "bool"
+        },
+        {
+          "variant": "Claimed",
+          "key_types": [
+            "u64",
+            "u32"
+          ],
+          "storage": "persistent",
+          "value_type": "i128"
+        },
+        {
+          "variant": "NextTemplateId",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "u64"
+        },
+        {
+          "variant": "Template",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "persistent",
+          "value_type": "(i128, u32)"
+        },
+        {
+          "variant": "PendingUpgrade",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "PendingUpgrade"
+        },
+        {
+          "variant": "SponsorGrantCount",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "u32"
+        },
+        {
+          "variant": "SponsorGrantAt",
+          "key_types": [
+            "Address",
+            "u32"
+          ],
+          "storage": "persistent",
+          "value_type": "u64"
+        },
+        {
+          "variant": "GrantSettings",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "persistent",
+          "value_type": "GrantSettings"
+        },
+        {
+          "variant": "Dispute",
+          "key_types": [
+            "u64",
+            "u32"
+          ],
+          "storage": "persistent",
+          "value_type": "Dispute"
+        },
+        {
+          "variant": "DisputeTierConfig",
+          "key_types": [],
+          "storage": "persistent",
+          "value_type": "DisputeTierConfig"
+        },
+        {
+          "variant": "MultiSigConfig",
+          "key_types": [],
+          "storage": "persistent",
+          "value_type": "MultiSigConfig"
+        },
+        {
+          "variant": "Proposal",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "persistent",
+          "value_type": "MultiSigProposal"
+        },
+        {
+          "variant": "NextProposalId",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "u64"
+        },
+        {
+          "variant": "Paused",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "bool"
+        },
+        {
+          "variant": "Amendment",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "persistent",
+          "value_type": "Amendment"
+        },
+        {
+          "variant": "ActiveAmendment",
+          "key_types": [
+            "u64"
+          ],
+          "storage": "instance",
+          "value_type": "u64"
+        },
+        {
+          "variant": "NextAmendmentId",
+          "key_types": [],
+          "storage": "instance",
+          "value_type": "u64"
+        },
+        {
+          "variant": "Analytics",
+          "key_types": [],
+          "storage": "persistent",
+          "value_type": "Analytics"
+        },
+        {
+          "variant": "AllowedToken",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "bool"
+        },
+        {
+          "variant": "SponsorGrants",
+          "key_types": [
+            "Address"
+          ],
+          "storage": "persistent",
+          "value_type": "Vec<u64>"
+        },
+        {
+          "variant": "InstitutionGrants",
           "key_types": [
             "Address"
           ],
@@ -204,6 +639,11 @@
               "name": "Cancelled",
               "fields": [],
               "discriminant": 2
+            },
+            {
+              "name": "Recovered",
+              "fields": [],
+              "discriminant": 3
             }
           ]
         },
@@ -251,6 +691,10 @@
             {
               "name": "dispute_window",
               "type": "u64"
+            },
+            {
+              "name": "max_batch_size",
+              "type": "u32"
             }
           ]
         },
@@ -338,6 +782,108 @@
             {
               "name": "total_disputed",
               "type": "i128"
+            },
+            {
+              "name": "dispute_window",
+              "type": "u64"
+            },
+            {
+              "name": "depends_on",
+              "type": "Option<u64>"
+            }
+          ]
+        },
+        "ArchivedGrant": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "sponsor",
+              "type": "Address"
+            },
+            {
+              "name": "beneficiary",
+              "type": "Address"
+            },
+            {
+              "name": "institution",
+              "type": "Address"
+            },
+            {
+              "name": "token",
+              "type": "Address"
+            },
+            {
+              "name": "term_amount",
+              "type": "i128"
+            },
+            {
+              "name": "terms_total",
+              "type": "u32"
+            },
+            {
+              "name": "status",
+              "type": "GrantStatus"
+            },
+            {
+              "name": "total_released",
+              "type": "i128"
+            },
+            {
+              "name": "total_refunded",
+              "type": "i128"
+            },
+            {
+              "name": "total_disputed",
+              "type": "i128"
+            },
+            {
+              "name": "archived_at",
+              "type": "u64"
+            }
+          ]
+        },
+        "SponsorPortfolio": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "total_funded",
+              "type": "i128"
+            },
+            {
+              "name": "total_released",
+              "type": "i128"
+            },
+            {
+              "name": "total_refunded",
+              "type": "i128"
+            },
+            {
+              "name": "total_disputed",
+              "type": "i128"
+            },
+            {
+              "name": "active_grants",
+              "type": "u32"
+            },
+            {
+              "name": "completed_grants",
+              "type": "u32"
+            },
+            {
+              "name": "cancelled_grants",
+              "type": "u32"
+            },
+            {
+              "name": "recovered_grants",
+              "type": "u32"
+            },
+            {
+              "name": "archived_grants",
+              "type": "u32"
+            },
+            {
+              "name": "pending_disputes",
+              "type": "u32"
             }
           ]
         },
@@ -362,11 +908,360 @@
             }
           ]
         },
+        "TermCounts": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "pending",
+              "type": "u32"
+            },
+            {
+              "name": "attested",
+              "type": "u32"
+            },
+            {
+              "name": "disputed",
+              "type": "u32"
+            },
+            {
+              "name": "released",
+              "type": "u32"
+            },
+            {
+              "name": "refunded",
+              "type": "u32"
+            }
+          ]
+        },
+        "GrantSettings": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "expires_at",
+              "type": "u64"
+            }
+          ]
+        },
+        "DisputeTier": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "Tier1",
+              "fields": [],
+              "discriminant": 0
+            },
+            {
+              "name": "Tier2",
+              "fields": [],
+              "discriminant": 1
+            },
+            {
+              "name": "Tier3",
+              "fields": [],
+              "discriminant": 2
+            }
+          ]
+        },
+        "Dispute": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "tier",
+              "type": "DisputeTier"
+            },
+            {
+              "name": "opened_at",
+              "type": "u64"
+            },
+            {
+              "name": "deadline",
+              "type": "u64"
+            },
+            {
+              "name": "mediator",
+              "type": "Option<Address>"
+            },
+            {
+              "name": "escalated_at",
+              "type": "u64"
+            },
+            {
+              "name": "resolved",
+              "type": "bool"
+            }
+          ]
+        },
+        "DisputeTierConfig": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "tier1_timeout",
+              "type": "u64"
+            },
+            {
+              "name": "tier2_timeout",
+              "type": "u64"
+            },
+            {
+              "name": "tier3_timeout",
+              "type": "u64"
+            },
+            {
+              "name": "tier1_outcome_release",
+              "type": "bool"
+            },
+            {
+              "name": "tier1_max_auto_amount",
+              "type": "i128"
+            },
+            {
+              "name": "mediator",
+              "type": "Option<Address>"
+            }
+          ]
+        },
+        "MultiSigConfig": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "signers",
+              "type": "Vec<Address>"
+            },
+            {
+              "name": "threshold",
+              "type": "u32"
+            },
+            {
+              "name": "epoch",
+              "type": "u32"
+            },
+            {
+              "name": "proposal_ttl",
+              "type": "u64"
+            }
+          ]
+        },
+        "Operation": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "ResolveDispute",
+              "fields": [
+                "u64",
+                "u32",
+                "bool"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "Pause",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "Unpause",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "AddSigner",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "RemoveSigner",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "SetThreshold",
+              "fields": [
+                "u32"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "SetMediator",
+              "fields": [
+                "Option<Address>"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "SetDisputeTiers",
+              "fields": [
+                "DisputeTierConfig"
+              ],
+              "discriminant": null
+            }
+          ]
+        },
+        "MultiSigProposal": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "type": "u64"
+            },
+            {
+              "name": "operation",
+              "type": "Operation"
+            },
+            {
+              "name": "proposer",
+              "type": "Address"
+            },
+            {
+              "name": "approvals",
+              "type": "Vec<Address>"
+            },
+            {
+              "name": "created_at",
+              "type": "u64"
+            },
+            {
+              "name": "deadline",
+              "type": "u64"
+            },
+            {
+              "name": "epoch",
+              "type": "u32"
+            },
+            {
+              "name": "executed",
+              "type": "bool"
+            },
+            {
+              "name": "cancelled",
+              "type": "bool"
+            }
+          ]
+        },
+        "Amendment": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "type": "u64"
+            },
+            {
+              "name": "grant_id",
+              "type": "u64"
+            },
+            {
+              "name": "proposer",
+              "type": "Address"
+            },
+            {
+              "name": "old_term_amount",
+              "type": "i128"
+            },
+            {
+              "name": "new_term_amount",
+              "type": "i128"
+            },
+            {
+              "name": "old_terms_total",
+              "type": "u32"
+            },
+            {
+              "name": "new_terms_total",
+              "type": "u32"
+            },
+            {
+              "name": "old_dispute_window",
+              "type": "u64"
+            },
+            {
+              "name": "new_dispute_window",
+              "type": "u64"
+            },
+            {
+              "name": "old_expires_at",
+              "type": "u64"
+            },
+            {
+              "name": "new_expires_at",
+              "type": "u64"
+            },
+            {
+              "name": "sponsor_approved",
+              "type": "bool"
+            },
+            {
+              "name": "institution_approved",
+              "type": "bool"
+            },
+            {
+              "name": "created_at",
+              "type": "u64"
+            },
+            {
+              "name": "deadline",
+              "type": "u64"
+            },
+            {
+              "name": "executed",
+              "type": "bool"
+            },
+            {
+              "name": "cancelled",
+              "type": "bool"
+            },
+            {
+              "name": "superseded",
+              "type": "bool"
+            }
+          ]
+        },
+        "Analytics": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "total_locked",
+              "type": "i128"
+            },
+            {
+              "name": "total_released",
+              "type": "i128"
+            },
+            {
+              "name": "total_refunded",
+              "type": "i128"
+            },
+            {
+              "name": "active_grants",
+              "type": "u32"
+            },
+            {
+              "name": "released_terms",
+              "type": "u64"
+            },
+            {
+              "name": "release_time_sum",
+              "type": "u64"
+            }
+          ]
+        },
         "DataKey": {
           "kind": "enum",
           "variants": [
             {
               "name": "Config",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "PendingAdmin",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "Version",
               "fields": [],
               "discriminant": null
             },
@@ -403,11 +1298,289 @@
               "discriminant": null
             },
             {
+              "name": "TermStates",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "TermRecords",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "ReentrancyGuard",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "Attester",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "Schedule",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "Recovery",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
               "name": "BeneficiaryGrants",
               "fields": [
                 "Address"
               ],
               "discriminant": null
+            },
+            {
+              "name": "ArchivedGrant",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "SponsorPortfolio",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "TermAsset",
+              "fields": [
+                "u64",
+                "u32"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "MultiToken",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "Claimed",
+              "fields": [
+                "u64",
+                "u32"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "NextTemplateId",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "Template",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "PendingUpgrade",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "SponsorGrantCount",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "SponsorGrantAt",
+              "fields": [
+                "Address",
+                "u32"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "GrantSettings",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "Dispute",
+              "fields": [
+                "u64",
+                "u32"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "DisputeTierConfig",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "MultiSigConfig",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "Proposal",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "NextProposalId",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "Paused",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "Amendment",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "ActiveAmendment",
+              "fields": [
+                "u64"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "NextAmendmentId",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "Analytics",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "AllowedToken",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "SponsorGrants",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            },
+            {
+              "name": "InstitutionGrants",
+              "fields": [
+                "Address"
+              ],
+              "discriminant": null
+            }
+          ]
+        },
+        "PendingUpgrade": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "wasm_hash",
+              "type": "BytesN<32>"
+            },
+            {
+              "name": "executable_after",
+              "type": "u64"
+            }
+          ]
+        },
+        "SkipReason": {
+          "kind": "enum",
+          "variants": [
+            {
+              "name": "UnknownGrant",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "GrantNotActive",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "NoDueTerm",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "WindowOpen",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "InstitutionUnavailable",
+              "fields": [],
+              "discriminant": null
+            },
+            {
+              "name": "NotAttested",
+              "fields": [],
+              "discriminant": null
+            }
+          ]
+        },
+        "TermRecord": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "attested_at",
+              "type": "u64"
+            },
+            {
+              "name": "release_after",
+              "type": "u64"
+            },
+            {
+              "name": "evidence_hash",
+              "type": "Option<String>"
+            }
+          ]
+        },
+        "RecoveryProposal": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "recipient",
+              "type": "Address"
+            },
+            {
+              "name": "proposed_at",
+              "type": "u64"
+            },
+            {
+              "name": "execute_after",
+              "type": "u64"
             }
           ]
         }
