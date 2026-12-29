@@ -95,7 +95,12 @@ jobs:
 
       - name: Detect breaking storage layout changes
         if: github.event_name == 'pull_request'
+        # actions/checkout fetches a single commit, so the base commit this
+        # compares against is not in the clone and `git show base:path` fails
+        # with exit 128 on every pull request. Fetch just that one commit.
         run: >-
+          git fetch --no-tags --depth=1 origin
+          "${{ github.event.pull_request.base.sha }}" &&
           python3 scripts/storage_layout.py --check
           --base-ref "${{ github.event.pull_request.base.sha }}"
 
