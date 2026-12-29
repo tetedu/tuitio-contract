@@ -2267,7 +2267,9 @@ impl ReentrantToken {
         // Double-entry bookkeeping, so `balance` tracks what the escrow holds.
         // Nothing mints here, so `_from` is simply allowed to go negative.
         let from_balance: i128 = env.storage().instance().get(&_from).unwrap_or(0);
-        env.storage().instance().set(&_from, &(from_balance - _amount));
+        env.storage()
+            .instance()
+            .set(&_from, &(from_balance - _amount));
         let to_balance: i128 = env.storage().instance().get(&_to).unwrap_or(0);
         env.storage().instance().set(&_to, &(to_balance + _amount));
 
@@ -4913,8 +4915,10 @@ fn clone_grant_copies_term_structure_and_funds_from_the_new_sponsor() {
         &String::from_str(&f.env, "Kigali Arts College"),
         &String::from_str(&f.env, "RW"),
     );
-    f.registry
-        .submit_documentation(&new_institution, &String::from_str(&f.env, "sha256:kyb-pack"));
+    f.registry.submit_documentation(
+        &new_institution,
+        &String::from_str(&f.env, "sha256:kyb-pack"),
+    );
     f.registry.begin_verification(&new_institution);
     f.registry.verify(&new_institution);
 
@@ -4989,7 +4993,7 @@ fn batch_limit_never_exceeds_the_hard_ceiling() {
     // The configured limit starts at MAX_SWEEP and may be raised only as
     // far as MAX_BATCH_SIZE_CEILING, the bound compiled into the contract.
     assert_eq!(f.escrow.get_config().max_batch_size, MAX_SWEEP);
-    assert!(MAX_SWEEP <= MAX_BATCH_SIZE_CEILING);
+    const { assert!(MAX_SWEEP <= MAX_BATCH_SIZE_CEILING) };
 
     let err = f
         .escrow

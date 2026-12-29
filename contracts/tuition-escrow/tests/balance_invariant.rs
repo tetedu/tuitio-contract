@@ -240,6 +240,10 @@ impl Fixture {
 
         let balance = self.token.balance(&self.escrow_address);
         assert_eq!(balance, total_unreleased, "{}", context);
+        // The same invariant from the other side: what the contract reports as
+        // locked, summed over every grant, is what it actually holds. The
+        // accumulator was being filled and never checked.
+        assert_eq!(balance, total_locked, "{}", context);
     }
 }
 

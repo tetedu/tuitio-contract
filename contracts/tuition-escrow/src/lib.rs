@@ -508,7 +508,7 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
 
         token::TokenClient::new(&env, &token_id).transfer(
             &sponsor,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &total,
         );
         #[cfg(any(test, debug_assertions))]
@@ -5354,7 +5354,7 @@ assert_eq!(escrow.next_grant_id(), 0);
 
         token::TokenClient::new(env, &token_id).transfer(
             &sponsor,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &total,
         );
         #[cfg(any(test, debug_assertions))]
