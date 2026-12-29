@@ -6,13 +6,13 @@
       "artifact": "institution_registry.wasm",
       "budget_bytes": 45056,
       "baseline_bytes": 40072,
-      "notes": "44 KiB, about 12% headroom. Baseline measured from the repaired tree, which carries every registry feature the branch merges had split across separate budget blocks at once: staged onboarding (submit_documentation, begin_verification, onboarding_stage and the stage gate inside verify), the suspension appeal window, operator key rotation, the upgrade path and the version entrypoint."
+      "notes": "44 KiB, about 12% headroom. Baseline measured from the repaired tree with the pinned Stellar CLI 27.0.0 (byte-identical under 28.1.0), which carries every registry feature the branch merges had split across separate budget blocks at once: staged onboarding (submit_documentation, begin_verification, onboarding_stage and the stage gate inside verify), the suspension appeal window, operator key rotation, the upgrade path and the version entrypoint."
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",
       "budget_bytes": 147456,
       "baseline_bytes": 134233,
-      "notes": "144 KiB, about 9% headroom. Baseline measured from the repaired tree. The four escrow blocks this file previously held, from 34 KiB to 92 KiB, each described one branch's feature set; the contract now carries the union of all of them -- per-sponsor grant index, tiered dispute escalation, N-of-M multisig governance, mutual-consent amendments, analytics views, term dependencies, archival, the sponsor portfolio, grant cloning, configurable batch limits, lazy totals and emergency recovery. See the PR: this size deserves a deliberate decision, not a budget raise."
+      "notes": "144 KiB, about 9% headroom. Baseline measured from the repaired tree with the pinned Stellar CLI 27.0.0 (byte-identical under 28.1.0). The four escrow blocks this file previously held, from 34 KiB to 92 KiB, each described one branch's feature set; the contract now carries the union of all of them -- per-sponsor grant index, tiered dispute escalation, N-of-M multisig governance, mutual-consent amendments, analytics views, term dependencies, archival, the sponsor portfolio, grant cloning, configurable batch limits, lazy totals and emergency recovery. See the PR: this size deserves a deliberate decision, not a budget raise."
     }
   }
 }
