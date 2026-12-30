@@ -3,11 +3,9 @@
 use institution_registry::{InstitutionRegistry, InstitutionRegistryClient};
 use soroban_sdk::{
     testutils::{Address as _, EnvTestConfig, Ledger as _},
-    token, vec, Address, Env, String, Vec,
+    token, Address, Env, String,
 };
-use tuition_escrow::{
-    DisputeTierConfig, EscrowError, Operation, TuitionEscrow, TuitionEscrowClient,
-};
+use tuition_escrow::{DisputeTierConfig, EscrowError, TuitionEscrow, TuitionEscrowClient};
 
 pub const TERM_AMOUNT: i128 = 50_0000000;
 pub const TERMS: u32 = 4;
@@ -26,7 +24,7 @@ pub struct Fixture<'a> {
     pub beneficiary: Address,
     pub institution: Address,
     pub school_payout: Address,
-    pub signers: Vec<Address>,
+    pub admin: Address,
     pub mediator: Address,
 }
 
@@ -35,25 +33,7 @@ pub fn setup() -> Fixture<'static> {
         capture_snapshot_at_drop: false,
     });
     env.mock_all_auths();
-    let signers = vec![&env, Address::generate(&env)];
-    build(env, signers, 1)
-}
-
-pub fn setup_multisig(threshold: u32) -> Fixture<'static> {
-    let env = Env::new_with_config(EnvTestConfig {
-        capture_snapshot_at_drop: false,
-    });
-    env.mock_all_auths();
-    let signers = vec![
-        &env,
-        Address::generate(&env),
-        Address::generate(&env),
-        Address::generate(&env),
-    ];
-    build(env, signers, threshold)
-}
-
-fn build(env: Env, signers: Vec<Address>, threshold: u32) -> Fixture<'static> {
+    let admin = Address::generate(&env);
     let registry_admin = Address::generate(&env);
     let sponsor = Address::generate(&env);
     let beneficiary = Address::generate(&env);
@@ -68,7 +48,7 @@ fn build(env: Env, signers: Vec<Address>, threshold: u32) -> Fixture<'static> {
 
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(&env, &escrow_id);
-    escrow.initialize_multisig(&registry_id, &WINDOW, &signers, &threshold);
+    escrow.initialize(&admin, &registry_id, &WINDOW);
     // The registry only accepts reputation updates from the escrow it was
     // told about, and the escrow only funds grants in a token the admin
     // allowed. A fixture that skips either one fails at the first attestation
@@ -100,7 +80,7 @@ fn build(env: Env, signers: Vec<Address>, threshold: u32) -> Fixture<'static> {
         beneficiary,
         institution,
         school_payout,
-        signers,
+        admin,
         mediator,
     }
 }
@@ -153,29 +133,6 @@ impl Fixture<'_> {
         }
     }
 
-    /// Proposes, approves up to the threshold, and returns the proposal id.
-    pub fn approve_all(&self, proposal_id: u64, proposer_index: usize) {
-        let threshold = self.escrow.threshold();
-        let mut approvals = 1u32;
-        let mut i = 0usize;
-        while approvals < threshold && i < self.signers.len() as usize {
-            if i != proposer_index {
-                let signer = self.signers.get(i as u32).unwrap();
-                self.escrow.approve_operation(&signer, &proposal_id);
-                approvals += 1;
-            }
-            i += 1;
-        }
-    }
-
-    pub fn propose_and_execute(&self, operation: Operation) -> u64 {
-        let proposer = self.signers.get(0).unwrap();
-        let id = self.escrow.propose_operation(&proposer, &operation);
-        self.approve_all(id, 0);
-        self.escrow.execute_operation(&proposer, &id);
-        id
-    }
-
     pub fn configure_tiers(
         &self,
         mediator: Option<Address>,
@@ -183,11 +140,11 @@ impl Fixture<'_> {
         tier1_max_auto_amount: i128,
     ) {
         let config = self.tier_config(mediator, tier1_outcome_release, tier1_max_auto_amount);
-        self.propose_and_execute(Operation::SetDisputeTiers(config));
+        self.escrow.set_dispute_tiers(&config);
     }
 
     pub fn set_mediator(&self, mediator: Option<Address>) {
-        self.propose_and_execute(Operation::SetMediator(mediator));
+        self.escrow.set_mediator(&mediator);
     }
 }
 

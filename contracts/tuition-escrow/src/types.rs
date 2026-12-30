@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address, BytesN, String, Vec};
+use soroban_sdk::{contracttype, Address, BytesN, String};
 
 /// Lifecycle of a whole grant.
 ///
@@ -252,7 +252,7 @@ pub enum DisputeTier {
     Tier1 = 0,
     /// Designated mediator resolution.
     Tier2 = 1,
-    /// N-of-M admin multi-signature resolution.
+    /// Escrow admin resolution (see `resolve_tier3`).
     Tier3 = 2,
 }
 
@@ -278,7 +278,7 @@ pub struct DisputeTierConfig {
     pub tier1_timeout: u64,
     /// Seconds a mediator has to resolve after entering tier 2.
     pub tier2_timeout: u64,
-    /// Seconds the multi-signature authority has to resolve after tier 3.
+    /// Seconds the escrow admin has to resolve after tier 3.
     pub tier3_timeout: u64,
     /// Outcome of a tier-1 automatic resolution: true releases, false refunds.
     pub tier1_outcome_release: bool,
@@ -286,49 +286,6 @@ pub struct DisputeTierConfig {
     pub tier1_max_auto_amount: i128,
     /// Designated tier-2 mediator, if one is configured.
     pub mediator: Option<Address>,
-}
-
-/// On-chain N-of-M authorization state.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct MultiSigConfig {
-    pub signers: Vec<Address>,
-    pub threshold: u32,
-    /// Bumped whenever the signer set or threshold changes. Proposals are
-    /// bound to the epoch in which they were created.
-    pub epoch: u32,
-    /// Seconds a proposal stays executable after creation.
-    pub proposal_ttl: u64,
-}
-
-/// A privileged operation executed through the multi-signature authority.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Operation {
-    /// (grant_id, term_index, release)
-    ResolveDispute(u64, u32, bool),
-    Pause,
-    Unpause,
-    AddSigner(Address),
-    RemoveSigner(Address),
-    SetThreshold(u32),
-    SetMediator(Option<Address>),
-    SetDisputeTiers(DisputeTierConfig),
-}
-
-/// A pending multi-signature proposal.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct MultiSigProposal {
-    pub id: u64,
-    pub operation: Operation,
-    pub proposer: Address,
-    pub approvals: Vec<Address>,
-    pub created_at: u64,
-    pub deadline: u64,
-    pub epoch: u32,
-    pub executed: bool,
-    pub cancelled: bool,
 }
 
 /// A mutual-consent grant amendment.
@@ -447,11 +404,6 @@ pub enum DataKey {
     Dispute(u64, u32),
     /// Timeout and automatic-resolution configuration.
     DisputeTierConfig,
-    /// N-of-M signer set and threshold.
-    MultiSigConfig,
-    /// Multi-signature proposal by id.
-    Proposal(u64),
-    NextProposalId,
     /// Circuit breaker state.
     Paused,
     /// Amendment by id.
@@ -522,10 +474,6 @@ pub const MAX_EVIDENCE_HASH_LEN: u32 = 256;
 /// rest of the transaction, so the cap is half that.
 pub const MAX_PAGE: u32 = 50;
 
-/// Largest authorized signer set the contract accepts.
-pub const MAX_SIGNERS: u32 = 20;
-/// Default seconds a multi-signature proposal stays executable.
-pub const DEFAULT_PROPOSAL_TTL: u64 = 7 * 24 * 60 * 60;
 /// Seconds an amendment proposal stays executable.
 pub const AMENDMENT_TTL: u64 = 30 * 24 * 60 * 60;
 

@@ -543,26 +543,6 @@
           "value_type": "DisputeTierConfig"
         },
         {
-          "variant": "MultiSigConfig",
-          "key_types": [],
-          "storage": "persistent",
-          "value_type": "MultiSigConfig"
-        },
-        {
-          "variant": "Proposal",
-          "key_types": [
-            "u64"
-          ],
-          "storage": "persistent",
-          "value_type": "MultiSigProposal"
-        },
-        {
-          "variant": "NextProposalId",
-          "key_types": [],
-          "storage": "instance",
-          "value_type": "u64"
-        },
-        {
           "variant": "Paused",
           "key_types": [],
           "storage": "instance",
@@ -1020,127 +1000,6 @@
             }
           ]
         },
-        "MultiSigConfig": {
-          "kind": "struct",
-          "fields": [
-            {
-              "name": "signers",
-              "type": "Vec<Address>"
-            },
-            {
-              "name": "threshold",
-              "type": "u32"
-            },
-            {
-              "name": "epoch",
-              "type": "u32"
-            },
-            {
-              "name": "proposal_ttl",
-              "type": "u64"
-            }
-          ]
-        },
-        "Operation": {
-          "kind": "enum",
-          "variants": [
-            {
-              "name": "ResolveDispute",
-              "fields": [
-                "u64",
-                "u32",
-                "bool"
-              ],
-              "discriminant": null
-            },
-            {
-              "name": "Pause",
-              "fields": [],
-              "discriminant": null
-            },
-            {
-              "name": "Unpause",
-              "fields": [],
-              "discriminant": null
-            },
-            {
-              "name": "AddSigner",
-              "fields": [
-                "Address"
-              ],
-              "discriminant": null
-            },
-            {
-              "name": "RemoveSigner",
-              "fields": [
-                "Address"
-              ],
-              "discriminant": null
-            },
-            {
-              "name": "SetThreshold",
-              "fields": [
-                "u32"
-              ],
-              "discriminant": null
-            },
-            {
-              "name": "SetMediator",
-              "fields": [
-                "Option<Address>"
-              ],
-              "discriminant": null
-            },
-            {
-              "name": "SetDisputeTiers",
-              "fields": [
-                "DisputeTierConfig"
-              ],
-              "discriminant": null
-            }
-          ]
-        },
-        "MultiSigProposal": {
-          "kind": "struct",
-          "fields": [
-            {
-              "name": "id",
-              "type": "u64"
-            },
-            {
-              "name": "operation",
-              "type": "Operation"
-            },
-            {
-              "name": "proposer",
-              "type": "Address"
-            },
-            {
-              "name": "approvals",
-              "type": "Vec<Address>"
-            },
-            {
-              "name": "created_at",
-              "type": "u64"
-            },
-            {
-              "name": "deadline",
-              "type": "u64"
-            },
-            {
-              "name": "epoch",
-              "type": "u32"
-            },
-            {
-              "name": "executed",
-              "type": "bool"
-            },
-            {
-              "name": "cancelled",
-              "type": "bool"
-            }
-          ]
-        },
         "Amendment": {
           "kind": "struct",
           "fields": [
@@ -1430,23 +1289,6 @@
             },
             {
               "name": "DisputeTierConfig",
-              "fields": [],
-              "discriminant": null
-            },
-            {
-              "name": "MultiSigConfig",
-              "fields": [],
-              "discriminant": null
-            },
-            {
-              "name": "Proposal",
-              "fields": [
-                "u64"
-              ],
-              "discriminant": null
-            },
-            {
-              "name": "NextProposalId",
               "fields": [],
               "discriminant": null
             },

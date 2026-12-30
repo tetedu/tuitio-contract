@@ -91,10 +91,9 @@ pub use registry::{RegistryClient, RegistryInterface};
 use types::TermRecord;
 pub use types::{
     Amendment, Analytics, ArchivedGrant, Config, DataKey, Dispute, DisputeTier, DisputeTierConfig,
-    Grant, GrantRateLimitConfig, GrantSettings, GrantStatus, MultiSigConfig, MultiSigProposal,
-    Operation, PendingUpgrade, RecoveryProposal, SkipReason, SponsorGrantRateLimit,
-    SponsorPortfolio, Term, TermCounts, TermStatus, AMENDMENT_TTL, CONTRACT_VERSION,
-    DEFAULT_PROPOSAL_TTL, MAX_EVIDENCE_HASH_LEN, MAX_PAGE, MAX_SIGNERS,
+    Grant, GrantRateLimitConfig, GrantSettings, GrantStatus, PendingUpgrade, RecoveryProposal,
+    SkipReason, SponsorGrantRateLimit, SponsorPortfolio, Term, TermCounts, TermStatus,
+    AMENDMENT_TTL, CONTRACT_VERSION, MAX_EVIDENCE_HASH_LEN, MAX_PAGE,
 };
 
 use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, String, Vec};
@@ -218,43 +217,7 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
         // INVARIANT[INV-ESC-008]: a zero window would let attestation and
         // release happen atomically, so initialization refuses it outright.
         admin.require_auth();
-        // Single-admin setup is the 1-of-1 case of the signer set, so it goes
-        // through the same initialize_state as initialize_multisig. A second
-        // copy of this body used to set Config directly and skipped the genesis
-        // event, the multisig config, the dispute-tier table, the analytics
-        // record and the paused flag.
-        let signers = Vec::from_array(&env, [admin.clone()]);
-        Self::initialize_state(&env, admin, registry, dispute_window, signers, 1)
-    }
-
-    /// Configures the escrow with an N-of-M signer set. Callable once.
-    ///
-    /// `threshold` must be non-zero and no larger than the number of distinct
-    /// `signers`. The first signer is mirrored into the legacy `Config.admin`
-    /// field so older clients keep reading a meaningful address.
-    pub fn initialize_multisig(
-        env: Env,
-        registry: Address,
-        dispute_window: u64,
-        signers: Vec<Address>,
-        threshold: u32,
-    ) -> Result<(), EscrowError> {
-        let admin = signers.first().ok_or(EscrowError::InvalidSignerSet)?;
-        Self::initialize_state(
-            &env,
-            admin,
-            registry.clone(),
-            dispute_window,
-            signers.clone(),
-            threshold,
-        )?;
-        events::MultiSigInitialized {
-            signers,
-            threshold,
-            initialized_at: env.ledger().timestamp(),
-        }
-        .publish(&env);
-        Ok(())
+        Self::initialize_state(&env, admin, registry, dispute_window)
     }
 
     /// Adds a SEP-41 token to the admin-managed allowlist of approved grant
@@ -2227,151 +2190,76 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
         Self::grant_rate_limit_config(&env)
     }
 
-    // ----- multi-signature governance ---------------------------------------
+    // ----- admin controls ---------------------------------------------------
+    //
+    // Privileged operations take the escrow admin's signature directly. The
+    // admin is a Stellar account, and Stellar accounts already support
+    // weighted N-of-M signing natively (`set_options` signer weights and
+    // thresholds), so a foundation that wants multi-party control makes the
+    // admin a multisig account. Re-implementing that in the contract cost a
+    // second governance path, ~10 KiB of WASM and an admin that could drift
+    // out of sync with the signer set.
 
-    /// Creates a privileged-operation proposal. The proposer's approval is
-    /// recorded immediately.
+    /// Halts attestation, release, dispute settlement and grant creation.
     ///
-    /// Authorises: `proposer`, who must be an authorized signer.
-    pub fn propose_operation(
-        env: Env,
-        proposer: Address,
-        operation: Operation,
-    ) -> Result<u64, EscrowError> {
-        let multisig = Self::require_signer(&env, &proposer)?;
-        let now = env.ledger().timestamp();
-        let proposal_id: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::NextProposalId)
-            .unwrap_or(0);
-        let deadline = now
-            .checked_add(multisig.proposal_ttl)
-            .ok_or(EscrowError::Overflow)?;
-        let mut approvals = Vec::new(&env);
-        approvals.push_back(proposer.clone());
-
-        let proposal = MultiSigProposal {
-            id: proposal_id,
-            operation: operation.clone(),
-            proposer: proposer.clone(),
-            approvals,
-            created_at: now,
-            deadline,
-            epoch: multisig.epoch,
-            executed: false,
-            cancelled: false,
-        };
-        Self::put_proposal(&env, &proposal);
-        env.storage()
-            .instance()
-            .set(&DataKey::NextProposalId, &(proposal_id + 1));
-        Self::bump_instance(&env);
-
-        events::OperationProposed {
-            proposal_id,
-            proposer,
-            operation,
-            deadline,
-            created_at: now,
-        }
-        .publish(&env);
-        Ok(proposal_id)
+    /// Authorises: escrow `admin`.
+    pub fn pause(env: Env) -> Result<(), EscrowError> {
+        Self::set_paused(&env, true)
     }
 
-    /// Adds a distinct signer's approval to a proposal.
+    /// Lifts the circuit breaker.
     ///
-    /// Authorises: `approver`, who must be an authorized signer.
-    pub fn approve_operation(
-        env: Env,
-        approver: Address,
-        proposal_id: u64,
-    ) -> Result<(), EscrowError> {
-        let multisig = Self::require_signer(&env, &approver)?;
-        let mut proposal = Self::get_proposal_or_err(&env, proposal_id)?;
-        Self::require_proposal_live(&env, &proposal, &multisig)?;
+    /// Authorises: escrow `admin`.
+    pub fn unpause(env: Env) -> Result<(), EscrowError> {
+        Self::set_paused(&env, false)
+    }
 
-        let mut index = 0;
-        while index < proposal.approvals.len() {
-            if let Some(existing) = proposal.approvals.get(index) {
-                if existing == approver {
-                    return Err(EscrowError::AlreadyApproved);
-                }
-            }
-            index += 1;
-        }
-        proposal.approvals.push_back(approver.clone());
-        let approvals = proposal.approvals.len();
-        Self::put_proposal(&env, &proposal);
-
-        events::OperationApproved {
-            proposal_id,
-            approver,
-            approvals,
-            threshold: multisig.threshold,
-            approved_at: env.ledger().timestamp(),
+    /// Designates (or clears, with `None`) the tier-2 dispute mediator.
+    ///
+    /// Authorises: escrow `admin`.
+    pub fn set_mediator(env: Env, mediator: Option<Address>) -> Result<(), EscrowError> {
+        Self::config(&env)?.admin.require_auth();
+        let mut tiers = Self::tier_config(&env)?;
+        let old_mediator = tiers.mediator.clone();
+        tiers.mediator = mediator.clone();
+        Self::put_tier_config(&env, &tiers);
+        events::MediatorUpdated {
+            old_mediator,
+            new_mediator: mediator,
+            updated_at: env.ledger().timestamp(),
         }
         .publish(&env);
         Ok(())
     }
 
-    /// Executes a proposal once at least `threshold` distinct signers approved.
+    /// Replaces the dispute-tier timeouts and tier-1 automatic outcome.
     ///
-    /// Authorises: `executor`, who must be an authorized signer in the current
-    /// epoch.
-    pub fn execute_operation(
-        env: Env,
-        executor: Address,
-        proposal_id: u64,
-    ) -> Result<(), EscrowError> {
-        let multisig = Self::require_signer(&env, &executor)?;
-        let mut proposal = Self::get_proposal_or_err(&env, proposal_id)?;
-        Self::require_proposal_live(&env, &proposal, &multisig)?;
-        if proposal.approvals.len() < multisig.threshold {
-            return Err(EscrowError::ThresholdNotMet);
-        }
-
-        // Mark executed before dispatching. A reentrant call through a token
-        // transfer sees a consumed proposal; a failure reverts this write too.
-        proposal.executed = true;
-        Self::put_proposal(&env, &proposal);
-        let operation = proposal.operation.clone();
-        Self::apply_operation(&env, &executor, &operation, proposal_id)?;
-
-        events::OperationExecuted {
-            proposal_id,
-            executor,
-            executed_at: env.ledger().timestamp(),
+    /// Authorises: escrow `admin`.
+    pub fn set_dispute_tiers(env: Env, config: DisputeTierConfig) -> Result<(), EscrowError> {
+        Self::config(&env)?.admin.require_auth();
+        Self::validate_tier_config(&config)?;
+        Self::put_tier_config(&env, &config);
+        events::DisputeTiersUpdated {
+            config,
+            updated_at: env.ledger().timestamp(),
         }
         .publish(&env);
         Ok(())
     }
 
-    /// Withdraws a proposal. Any authorized signer may cancel, which cannot
-    /// bypass the threshold: it only prevents execution.
-    pub fn cancel_operation(
+    /// Settles a dispute that has escalated to tier 3, before its deadline.
+    ///
+    /// Authorises: escrow `admin`.
+    pub fn resolve_tier3(
         env: Env,
-        canceller: Address,
-        proposal_id: u64,
+        grant_id: u64,
+        term_index: u32,
+        release: bool,
     ) -> Result<(), EscrowError> {
-        let _multisig = Self::require_signer(&env, &canceller)?;
-        let mut proposal = Self::get_proposal_or_err(&env, proposal_id)?;
-        if proposal.executed {
-            return Err(EscrowError::ProposalAlreadyExecuted);
-        }
-        if proposal.cancelled {
-            return Err(EscrowError::ProposalCancelled);
-        }
-        proposal.cancelled = true;
-        Self::put_proposal(&env, &proposal);
-
-        events::OperationCancelled {
-            proposal_id,
-            canceller,
-            cancelled_at: env.ledger().timestamp(),
-        }
-        .publish(&env);
-        Ok(())
+        let admin = Self::config(&env)?.admin;
+        admin.require_auth();
+        Self::require_not_paused(&env)?;
+        Self::execute_tier3_resolution(&env, grant_id, term_index, release, &admin)
     }
 
     // ----- tiered dispute escalation ----------------------------------------
@@ -2427,7 +2315,7 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
         Ok(())
     }
 
-    /// Moves a dispute to the N-of-M authority.
+    /// Moves a dispute to tier 3, where the escrow admin decides it.
     ///
     /// From tier 1 this is allowed only after the tier-1 deadline and only when
     /// no mediator is configured. From tier 2 it is allowed after the mediator
@@ -2577,7 +2465,7 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
         )
     }
 
-    /// Permissionless refund after the tier-3 multi-signature deadline passes.
+    /// Permissionless refund after the tier-3 admin deadline passes.
     ///
     /// This is the conservative default for an unresolved final-tier dispute:
     /// funds return to the sponsor rather than remaining frozen indefinitely.
@@ -3464,42 +3352,6 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
         }
     }
 
-    pub fn get_multisig_config(env: Env) -> Result<MultiSigConfig, EscrowError> {
-        Self::multisig(&env)
-    }
-
-    pub fn signers(env: Env) -> Vec<Address> {
-        match Self::multisig(&env) {
-            Ok(config) => config.signers,
-            Err(_) => Vec::new(&env),
-        }
-    }
-
-    pub fn threshold(env: Env) -> u32 {
-        match Self::multisig(&env) {
-            Ok(config) => config.threshold,
-            Err(_) => 0,
-        }
-    }
-
-    pub fn is_signer(env: Env, who: Address) -> bool {
-        match Self::multisig(&env) {
-            Ok(config) => Self::contains(&config.signers, &who),
-            Err(_) => false,
-        }
-    }
-
-    pub fn get_proposal(env: Env, proposal_id: u64) -> Result<MultiSigProposal, EscrowError> {
-        Self::get_proposal_or_err(&env, proposal_id)
-    }
-
-    pub fn next_proposal_id(env: Env) -> u64 {
-        env.storage()
-            .instance()
-            .get(&DataKey::NextProposalId)
-            .unwrap_or(0)
-    }
-
     pub fn is_paused(env: Env) -> bool {
         Self::paused(&env)
     }
@@ -3859,8 +3711,6 @@ assert_eq!(escrow.next_grant_id(), 0);
         admin: Address,
         registry: Address,
         dispute_window: u64,
-        signers: Vec<Address>,
-        threshold: u32,
     ) -> Result<(), EscrowError> {
         if env.storage().instance().has(&DataKey::Config) {
             return Err(EscrowError::AlreadyInitialized);
@@ -3868,8 +3718,6 @@ assert_eq!(escrow.next_grant_id(), 0);
         if dispute_window == 0 {
             return Err(EscrowError::InvalidDisputeWindow);
         }
-        Self::validate_signers(&signers, threshold)?;
-
         env.storage().instance().set(
             &DataKey::Config,
             &Config {
@@ -3891,21 +3739,9 @@ assert_eq!(escrow.next_grant_id(), 0);
                 generation: 0,
             },
         );
-        Self::put_multisig(
-            env,
-            &MultiSigConfig {
-                signers,
-                threshold,
-                epoch: 1,
-                proposal_ttl: DEFAULT_PROPOSAL_TTL,
-            },
-        );
         Self::put_tier_config(env, &Self::default_tier_config());
         Self::put_analytics(env, &Analytics::empty());
         env.storage().instance().set(&DataKey::Paused, &false);
-        env.storage()
-            .instance()
-            .set(&DataKey::NextProposalId, &0u64);
         env.storage()
             .instance()
             .set(&DataKey::NextAmendmentId, &0u64);
@@ -3968,163 +3804,21 @@ assert_eq!(escrow.next_grant_id(), 0);
         }
     }
 
-    fn validate_signers(signers: &Vec<Address>, threshold: u32) -> Result<(), EscrowError> {
-        if signers.is_empty() || signers.len() > MAX_SIGNERS {
-            return Err(EscrowError::InvalidSignerSet);
+    // ----- admin internals --------------------------------------------------
+
+    fn set_paused(env: &Env, paused: bool) -> Result<(), EscrowError> {
+        Self::config(env)?.admin.require_auth();
+        if Self::paused(env) == paused {
+            return Err(EscrowError::InvalidOperation);
         }
-        if threshold == 0 || threshold > signers.len() {
-            return Err(EscrowError::InvalidThreshold);
+        env.storage().instance().set(&DataKey::Paused, &paused);
+        Self::bump_instance(env);
+        events::CircuitBreakerChanged {
+            paused,
+            changed_at: env.ledger().timestamp(),
         }
-        let mut i = 0;
-        while i < signers.len() {
-            let mut j = i + 1;
-            while j < signers.len() {
-                if signers.get(i) == signers.get(j) {
-                    return Err(EscrowError::InvalidSignerSet);
-                }
-                j += 1;
-            }
-            i += 1;
-        }
+        .publish(env);
         Ok(())
-    }
-
-    // ----- multi-signature internals ---------------------------------------
-
-    fn apply_operation(
-        env: &Env,
-        executor: &Address,
-        operation: &Operation,
-        proposal_id: u64,
-    ) -> Result<(), EscrowError> {
-        let now = env.ledger().timestamp();
-        match operation {
-            Operation::ResolveDispute(grant_id, term_index, release) => {
-                Self::require_not_paused(env)?;
-                Self::execute_tier3_resolution(env, *grant_id, *term_index, *release, executor)
-            }
-            Operation::Pause => {
-                if Self::paused(env) {
-                    return Err(EscrowError::InvalidOperation);
-                }
-                env.storage().instance().set(&DataKey::Paused, &true);
-                Self::bump_instance(env);
-                events::CircuitBreakerChanged {
-                    paused: true,
-                    proposal_id,
-                    changed_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::Unpause => {
-                if !Self::paused(env) {
-                    return Err(EscrowError::InvalidOperation);
-                }
-                env.storage().instance().set(&DataKey::Paused, &false);
-                Self::bump_instance(env);
-                events::CircuitBreakerChanged {
-                    paused: false,
-                    proposal_id,
-                    changed_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::AddSigner(signer) => {
-                let mut multisig = Self::multisig(env)?;
-                if Self::contains(&multisig.signers, signer) {
-                    return Err(EscrowError::DuplicateSigner);
-                }
-                if multisig.signers.len() >= MAX_SIGNERS {
-                    return Err(EscrowError::InvalidSignerSet);
-                }
-                multisig.signers.push_back(signer.clone());
-                multisig.epoch = multisig.epoch.checked_add(1).ok_or(EscrowError::Overflow)?;
-                Self::put_multisig(env, &multisig);
-                events::SignerAdded {
-                    signer: signer.clone(),
-                    threshold: multisig.threshold,
-                    epoch: multisig.epoch,
-                    added_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::RemoveSigner(signer) => {
-                let mut multisig = Self::multisig(env)?;
-                let index =
-                    Self::index_of(&multisig.signers, signer).ok_or(EscrowError::SignerNotFound)?;
-                if multisig.signers.len() <= 1 {
-                    return Err(EscrowError::InvalidSignerSet);
-                }
-                let mut remaining = Vec::new(env);
-                let mut i = 0;
-                while i < multisig.signers.len() {
-                    if i != index {
-                        if let Some(existing) = multisig.signers.get(i) {
-                            remaining.push_back(existing);
-                        }
-                    }
-                    i += 1;
-                }
-                if multisig.threshold > remaining.len() {
-                    return Err(EscrowError::InvalidThreshold);
-                }
-                multisig.signers = remaining;
-                multisig.epoch = multisig.epoch.checked_add(1).ok_or(EscrowError::Overflow)?;
-                Self::put_multisig(env, &multisig);
-                events::SignerRemoved {
-                    signer: signer.clone(),
-                    threshold: multisig.threshold,
-                    epoch: multisig.epoch,
-                    removed_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::SetThreshold(new_threshold) => {
-                let mut multisig = Self::multisig(env)?;
-                if *new_threshold == 0 || *new_threshold > multisig.signers.len() {
-                    return Err(EscrowError::InvalidThreshold);
-                }
-                let old_threshold = multisig.threshold;
-                multisig.threshold = *new_threshold;
-                multisig.epoch = multisig.epoch.checked_add(1).ok_or(EscrowError::Overflow)?;
-                Self::put_multisig(env, &multisig);
-                events::ThresholdUpdated {
-                    old_threshold,
-                    new_threshold: *new_threshold,
-                    epoch: multisig.epoch,
-                    updated_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::SetMediator(mediator) => {
-                let mut tiers = Self::tier_config(env)?;
-                let old_mediator = tiers.mediator.clone();
-                tiers.mediator = mediator.clone();
-                Self::put_tier_config(env, &tiers);
-                events::MediatorUpdated {
-                    old_mediator,
-                    new_mediator: mediator.clone(),
-                    updated_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::SetDisputeTiers(config) => {
-                Self::validate_tier_config(config)?;
-                Self::put_tier_config(env, config);
-                events::DisputeTiersUpdated {
-                    config: config.clone(),
-                    updated_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-        }
     }
 
     fn execute_tier3_resolution(
@@ -4152,126 +3846,6 @@ assert_eq!(escrow.next_grant_id(), 0);
             Some(DisputeTier::Tier3),
             Some(executor.clone()),
         )
-    }
-
-    fn require_signer(env: &Env, who: &Address) -> Result<MultiSigConfig, EscrowError> {
-        who.require_auth();
-        let multisig = Self::multisig(env)?;
-        if !Self::contains(&multisig.signers, who) {
-            return Err(EscrowError::NotASigner);
-        }
-        Ok(multisig)
-    }
-
-    fn require_proposal_live(
-        env: &Env,
-        proposal: &MultiSigProposal,
-        multisig: &MultiSigConfig,
-    ) -> Result<(), EscrowError> {
-        if proposal.executed {
-            return Err(EscrowError::ProposalAlreadyExecuted);
-        }
-        if proposal.cancelled {
-            return Err(EscrowError::ProposalCancelled);
-        }
-        if proposal.epoch != multisig.epoch {
-            return Err(EscrowError::ProposalStale);
-        }
-        if env.ledger().timestamp() > proposal.deadline {
-            return Err(EscrowError::ProposalExpired);
-        }
-        Ok(())
-    }
-
-    fn multisig(env: &Env) -> Result<MultiSigConfig, EscrowError> {
-        let key = DataKey::MultiSigConfig;
-        if let Some(config) = env.storage().persistent().get::<_, MultiSigConfig>(&key) {
-            env.storage()
-                .persistent()
-                .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-            return Ok(config);
-        }
-        // Deployments created before multi-signature support have only
-        // `Config.admin`; treat it as a 1-of-1 authority until governance
-        // writes an explicit signer set.
-        let config = Self::config(env)?;
-        let mut signers = Vec::new(env);
-        signers.push_back(config.admin);
-        Ok(MultiSigConfig {
-            signers,
-            threshold: 1,
-            epoch: 1,
-            proposal_ttl: DEFAULT_PROPOSAL_TTL,
-        })
-    }
-
-    fn put_multisig(env: &Env, multisig: &MultiSigConfig) {
-        let key = DataKey::MultiSigConfig;
-        env.storage().persistent().set(&key, multisig);
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-        Self::sync_admin(env, multisig);
-        Self::bump_instance(env);
-    }
-
-    fn sync_admin(env: &Env, multisig: &MultiSigConfig) {
-        if let (Some(first), Some(mut config)) = (
-            multisig.signers.first(),
-            env.storage().instance().get::<_, Config>(&DataKey::Config),
-        ) {
-            if config.admin != first {
-                config.admin = first;
-                env.storage().instance().set(&DataKey::Config, &config);
-            }
-        }
-    }
-
-    fn contains(list: &Vec<Address>, who: &Address) -> bool {
-        let mut i = 0;
-        while i < list.len() {
-            if let Some(existing) = list.get(i) {
-                if &existing == who {
-                    return true;
-                }
-            }
-            i += 1;
-        }
-        false
-    }
-
-    fn index_of(list: &Vec<Address>, who: &Address) -> Option<u32> {
-        let mut i = 0;
-        while i < list.len() {
-            if let Some(existing) = list.get(i) {
-                if &existing == who {
-                    return Some(i);
-                }
-            }
-            i += 1;
-        }
-        None
-    }
-
-    fn put_proposal(env: &Env, proposal: &MultiSigProposal) {
-        let key = DataKey::Proposal(proposal.id);
-        env.storage().persistent().set(&key, proposal);
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-    }
-
-    fn get_proposal_or_err(env: &Env, proposal_id: u64) -> Result<MultiSigProposal, EscrowError> {
-        let key = DataKey::Proposal(proposal_id);
-        let proposal: MultiSigProposal = env
-            .storage()
-            .persistent()
-            .get(&key)
-            .ok_or(EscrowError::ProposalNotFound)?;
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-        Ok(proposal)
     }
 
     // ----- dispute internals -----------------------------------------------

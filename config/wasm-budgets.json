@@ -10,9 +10,9 @@
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",
-      "budget_bytes": 147456,
-      "baseline_bytes": 134233,
-      "notes": "144 KiB, about 9% headroom. Baseline measured from the repaired tree with the pinned Stellar CLI 27.0.0 (byte-identical under 28.1.0). The four escrow blocks this file previously held, from 34 KiB to 92 KiB, each described one branch's feature set; the contract now carries the union of all of them -- per-sponsor grant index, tiered dispute escalation, N-of-M multisig governance, mutual-consent amendments, analytics views, term dependencies, archival, the sponsor portfolio, grant cloning, configurable batch limits, lazy totals and emergency recovery. See the PR: this size deserves a deliberate decision, not a budget raise."
+      "budget_bytes": 126976,
+      "baseline_bytes": 120691,
+      "notes": "124 KiB, about 5% headroom, and 4 KiB under Soroban's 128 KiB network limit, which the budget may never exceed. The previous 144 KiB budget let a 134,233-byte artifact pass CI that testnet then refused with TxSorobanInvalid. Baseline measured after removing the in-contract N-of-M governance (admin multisig is configured on the admin's Stellar account instead), built with Stellar CLI 28.1.0."
     }
   }
 }

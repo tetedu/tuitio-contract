@@ -49,7 +49,6 @@ CONTRACTS = {
             "Paused": ("instance", "bool"),
             "ReentrancyGuard": ("temporary", "bool"),
             "NextAmendmentId": ("instance", "u64"),
-            "NextProposalId": ("instance", "u64"),
             "NextTemplateId": ("instance", "u64"),
             "ActiveAmendment": ("instance", "u64"),
             "AllowedToken": ("persistent", "bool"),
@@ -64,8 +63,6 @@ CONTRACTS = {
             "Dispute": ("persistent", "Dispute"),
             "DisputeTierConfig": ("persistent", "DisputeTierConfig"),
             "GrantSettings": ("persistent", "GrantSettings"),
-            "MultiSigConfig": ("persistent", "MultiSigConfig"),
-            "Proposal": ("persistent", "MultiSigProposal"),
             "Amendment": ("persistent", "Amendment"),
             "Analytics": ("persistent", "Analytics"),
             "ArchivedGrant": ("persistent", "ArchivedGrant"),
@@ -133,6 +130,18 @@ def _type_definitions(source: str, contract: str) -> dict[str, dict[str, Any]]:
     return definitions
 
 
+
+# Keys the contract no longer declares, kept so a base revision that still has
+# them can be read. Their removal must also be acknowledged in
+# config/storage-layout-acknowledged.json.
+RETIRED_KEYS: dict[str, dict[str, tuple[str, str]]] = {
+    "tuition_escrow": {
+        "MultiSigConfig": ("persistent", "MultiSigConfig"),
+        "Proposal": ("persistent", "MultiSigProposal"),
+        "NextProposalId": ("instance", "u64"),
+    },
+}
+
 def _storage_keys(
     source: str,
     contract: str,
@@ -158,7 +167,11 @@ def _storage_keys(
     if len(variants) != len(data_key["variants"]):
         raise LayoutError(f"{contract}: unsupported DataKey syntax")
 
-    expected = CONTRACTS[contract]["keys"]
+    expected = dict(CONTRACTS[contract]["keys"])
+    if allow_stale_mapping:
+        # A historical revision may still declare keys the contract has since
+        # retired. Map them so the comparison can report their removal.
+        expected = {**RETIRED_KEYS.get(contract, {}), **expected}
     source_names = {name for name, _ in variants}
     unmapped = source_names - expected.keys()
     stale = expected.keys() - source_names

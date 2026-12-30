@@ -163,44 +163,31 @@ fn expired_tier2_deadline_requires_escalation() {
 }
 
 #[test]
-fn tier3_resolution_requires_the_multisig_threshold() {
-    let f = setup_multisig(2);
+fn tier3_resolution_is_the_admins_call_before_the_deadline() {
+    let f = setup();
     f.configure_tiers(None, false, i128::MAX);
     let grant_id = f.create();
     f.dispute(grant_id, 0);
+
+    // Tier 1 is not the admin's to settle on this path.
+    assert_eq!(
+        typed_err(f.escrow.try_resolve_tier3(&grant_id, &0, &true)),
+        EscrowError::InvalidDisputeTier
+    );
+
     f.advance(TIER1);
     f.escrow.escalate_to_admin(&f.sponsor, &grant_id, &0);
-
-    let proposer = f.signers.first().unwrap();
-    let approver = f.signers.get(1).unwrap();
-    let outsider = Address::generate(&f.env);
-    let proposal_id = f.escrow.propose_operation(
-        &proposer,
-        &tuition_escrow::Operation::ResolveDispute(grant_id, 0, true),
-    );
-
-    assert_eq!(
-        typed_err(f.escrow.try_approve_operation(&proposer, &proposal_id)),
-        EscrowError::AlreadyApproved
-    );
-    assert_eq!(
-        typed_err(f.escrow.try_execute_operation(&outsider, &proposal_id)),
-        EscrowError::NotASigner
-    );
-    assert_eq!(
-        typed_err(f.escrow.try_execute_operation(&proposer, &proposal_id)),
-        EscrowError::ThresholdNotMet
-    );
-
-    f.escrow.approve_operation(&approver, &proposal_id);
-    f.escrow.execute_operation(&approver, &proposal_id);
+    f.escrow.resolve_tier3(&grant_id, &0, &true);
 
     assert_eq!(
         f.escrow.get_term(&grant_id, &0).status,
         TermStatus::Released
     );
     assert_eq!(f.token.balance(&f.school_payout), TERM_AMOUNT);
-    assert!(f.escrow.get_proposal(&proposal_id).executed);
+    assert_eq!(
+        typed_err(f.escrow.try_resolve_tier3(&grant_id, &0, &false)),
+        EscrowError::DisputeAlreadyResolved
+    );
 }
 
 #[test]
