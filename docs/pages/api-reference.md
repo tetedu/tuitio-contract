@@ -2074,7 +2074,7 @@ Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no v
 escalate_to_admin(actor: address, grant_id: u64, term_index: u32) -> Result<(), EscrowError>
 ```
 
-Moves a dispute to the N-of-M authority.
+Moves a dispute to tier 3, where the escrow admin decides it.
 
 From tier 1 this is allowed only after the tier-1 deadline and only when
 no mediator is configured. From tier 2 it is allowed after the mediator
@@ -3080,7 +3080,7 @@ Result&lt;`()`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt; — no v
 resolve_tier3_default(grant_id: u64, term_index: u32) -> Result<(), EscrowError>
 ```
 
-Permissionless refund after the tier-3 multi-signature deadline passes.
+Permissionless refund after the tier-3 admin deadline passes.
 
 This is the conservative default for an unresolved final-tier dispute:
 funds return to the sponsor rather than remaining frozen indefinitely.
@@ -3777,7 +3777,7 @@ Escalation stage of a disputed term.
 |---:|---|---|
 | 0 | `Tier1` | Automatic, time-based resolution. |
 | 1 | `Tier2` | Designated mediator resolution. |
-| 2 | `Tier3` | N-of-M admin multi-signature resolution. |
+| 2 | `Tier3` | Escrow admin resolution (see `resolve_tier3`). |
 
 <a id="type-tuition-escrow-grantstatus"></a>
 #### Enum `GrantStatus`

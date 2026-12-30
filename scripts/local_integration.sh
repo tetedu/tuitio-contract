@@ -72,14 +72,17 @@ until curl -fsS --max-time 3 -o /dev/null "$HORIZON_URL" 2>/dev/null; do
 done
 echo "    RPC and Horizon are healthy"
 
-log "Building both contracts for wasm32v1-none"
-cargo build --release --target wasm32v1-none --workspace
-
-log "Running the lifecycle smoke test"
+# The lifecycle is the judge-facing demo itself, pointed at quickstart. BUILD=1
+# builds the optimized WASM from this checkout and uploads it, so the run
+# proves the source on this branch deploys under the network's size limit.
+log "Running scripts/demo.sh against quickstart"
 STELLAR_BIN="$STELLAR_BIN" \
-  RPC_URL="$RPC_URL" \
+  BUILD=1 \
+  DISPUTE_WINDOW="${DISPUTE_WINDOW:-5}" \
+  STELLAR_RPC_URL="$RPC_URL" \
+  STELLAR_NETWORK_PASSPHRASE="Standalone Network ; February 2017" \
   FRIENDBOT_URL="$FRIENDBOT_URL" \
-  WASM_DIR="$ROOT/target/wasm32v1-none/release" \
-  "$ROOT/scripts/local_smoke_test.sh"
+  RECEIPT="${RECEIPT:-$ROOT/target/quickstart-receipt.json}" \
+  "$ROOT/scripts/demo.sh"
 
 log "Cleaning up"

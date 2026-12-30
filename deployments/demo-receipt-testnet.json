@@ -1,0 +1,32 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "rpc_url": "https://soroban-testnet.stellar.org",
+  "created_at": "2026-12-30T22:28:20Z",
+  "contracts": {"institution_registry": "CBS3QX3XVR5NEOPTI5RH2JLL5ZTDGBQVWZSFFAXEEBLF3ADR5UK27D3D", "tuition_escrow": "CBN3R4QNQQDGILFBH46MQPAI2BMBJ27I7MHAFFNCAM5GFFU6ULMERKY2", "tusd_token": "CBG4DAO4TT2K37BNZYXCKREQFRHU2C3GLWJWFU5VHXH5PMRZ3NY23YTY"},
+  "wasm_hashes": {"institution_registry": "50b92a52198644ae1f342cf47a68923aa4e2fd4b8b84d48c7ba755a6d0c85998", "tuition_escrow": "ac8dc4239a2e614d1b6cdf67a71cfcdd6c7c9f889b4eacfbe99de14e0bd9371e"},
+  "grants": {"happy_path": 0, "dispute_path": 1},
+  "transactions": [
+    {"step": "deploy institution-registry", "hash": "5733ab42052bc189e8e28709a6bcb32e57316472dc500ce69d44d189948fa1ff"},
+    {"step": "deploy tuition-escrow", "hash": "2e6558e159e7d893918046d5b603d1cd50ed23ddf082f43723516d2921f75b47"},
+    {"step": "registry.initialize", "hash": "97233a16c2fd6b749a2c0c7ece7ca8cdebb8b3fe41d889511c4f4361948ca516"},
+    {"step": "escrow.initialize", "hash": "43034e8273000dee84fcb7916fae2e179ba20dae25c3fb970ee626733e740f7a"},
+    {"step": "registry.set_escrow", "hash": "3e4a3fac0412b7e1a1a0b573d348854a73bd8d13fadfc2ea9eb708a7cc395223"},
+    {"step": "deploy TUSD asset contract", "hash": "93bc38c1a4e8eb144e41b366d16d256fa49ff7264c763a18e25e6f85a89b003e"},
+    {"step": "sponsor trusts TUSD", "hash": "7fe760b3c0bdffb0d3a09ce763a8c8e76fc8f8174b85ee8d0fa71e5ed8401062"},
+    {"step": "school trusts TUSD", "hash": "94041c154eec6096fc2f7b71d26dd06efbd9bd1db4baa76a44c0d1a38e14734d"},
+    {"step": "issue 2,000 TUSD to sponsor", "hash": "a60a51fd78394389e9b9ed04c5a12b100d1b6a036be7f2ca501cbab0aa405ea9"},
+    {"step": "escrow.allow_token", "hash": "f57cc6e489706294b53b175213501a7b07cefbb2fddc30e14766be1e6f12cbad"},
+    {"step": "registry.register", "hash": "31eb0b0dc9100512544bf10f49ca133b0d274f029add5984b15b2707af002801"},
+    {"step": "registry.submit_documentation", "hash": "786b54ab35b8a4f9dd1e4da8c714b7971b3f2f3bfaffe0670ad4714189f6ea3b"},
+    {"step": "registry.begin_verification", "hash": "b1adec984011fe69166cdc5e7e67beda9e5e10286a8aefdb2bedb2ff13f3f499"},
+    {"step": "registry.verify", "hash": "7bb847f995ff87b272a4f67342d15b5df1e885a61708fdcbe5f915d1e3a1a11c"},
+    {"step": "escrow.create_grant (A)", "hash": "ae945f9fb7a279169cd00fde86679aa4c9781573b17777100192f01edeba6234"},
+    {"step": "escrow.attest_term (A, term 1)", "hash": "3b387a7b0b6dd79ad4f91cbad491657ec5dc4dd3af5fffd38bb8101cb25f57c6"},
+    {"step": "escrow.release_term (A, term 1)", "hash": "76752cf1aa7fc0e8336a4bb8929c0550b18a88552617cb88bf17a30a2a390537"},
+    {"step": "escrow.cancel_grant (A)", "hash": "79a7f94c8d8efe6499eb5f13705c125cef3c1dd0e7efbd54439922aac08602f8"},
+    {"step": "escrow.create_grant (B)", "hash": "12b668f29bbba22bc3672fbfe92c54aa18d46c095e55e3d1ade5a059a9785ec0"},
+    {"step": "escrow.attest_term (B)", "hash": "9c2ecba6a8f7ebc21a47b04560d7b276f19689bcbc1390c490a65e4c6d374d8f"},
+    {"step": "escrow.dispute_term (B)", "hash": "d10430793f021205b227dc4ea63ce89a8c70482411bfaa23d0f8ad44339ef18d"},
+    {"step": "escrow.resolve_dispute (B, refund)", "hash": "f9c10035a67dff81e0073665869ca496e7f619f288d56bd7f9328f1801d00b4b"}
+  ]
+}
