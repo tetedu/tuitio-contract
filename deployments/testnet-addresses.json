@@ -4,35 +4,35 @@
   "rpc_url": "https://soroban-testnet.stellar.org",
   "network_passphrase": "Test SDF Network ; September 2015",
   "source_commit": "7823fe64ca33a76d08efa80d39111164c567f66a",
-  "deployed_at": "2026-12-30T22:32:00Z",
+  "deployed_at": "2026-12-30T22:45:00Z",
   "admin": "GBJ35HSRODF5RGMPLAZ7GVI2PDLPD67TCOH2J4KSMS2EVM3YTCU6QN5K",
   "dispute_window_seconds": 300,
   "contracts": {
-    "institution_registry": "CDYFA47XELM66KKFGLWWZWZZ2FQSDWIXOMYLAYZF7HOIADT5NBAIGCAY",
-    "tuition_escrow": "CALP3P4LD7V5BQ2JSZTLR22CPHAZDUZM4CEJKS6HNXFB64YHI7WWWVFF"
+    "institution_registry": "CCNTDFXVFQDEEQNEAO6XVJKFZJVXJ6RWMXPGH47C6WU727QENTD2NT4X",
+    "tuition_escrow": "CCJ7LTVWVJQJOHAZKJWXDM5RSTSRVUQ2VC4ANB7UWCLSHBRUMIHBBJMU"
   },
   "wasm": {
     "institution_registry": {
       "package": "institution-registry",
       "artifact": "institution_registry.wasm",
-      "sha256": "50b92a52198644ae1f342cf47a68923aa4e2fd4b8b84d48c7ba755a6d0c85998",
+      "sha256": "0d9fb0c70583fb73987863b7b4e9e7a8d88df77d7ed3340d035fa1b076db1d40",
       "source_commit": "7823fe64ca33a76d08efa80d39111164c567f66a",
-      "deployed_at": "2026-12-30T22:32:00Z",
+      "deployed_at": "2026-12-30T22:45:00Z",
       "built_with": {
         "rust": "1.96.0",
-        "stellar_cli": "28.1.0",
+        "stellar_cli": "27.0.0",
         "soroban_sdk": "27.0.6"
       }
     },
     "tuition_escrow": {
       "package": "tuition-escrow",
       "artifact": "tuition_escrow.wasm",
-      "sha256": "ac8dc4239a2e614d1b6cdf67a71cfcdd6c7c9f889b4eacfbe99de14e0bd9371e",
+      "sha256": "3eac6168f3f404675b94aaeb768c63c6f293622d29067f7b70292cfffa0d3104",
       "source_commit": "7823fe64ca33a76d08efa80d39111164c567f66a",
-      "deployed_at": "2026-12-30T22:32:00Z",
+      "deployed_at": "2026-12-30T22:45:00Z",
       "built_with": {
         "rust": "1.96.0",
-        "stellar_cli": "28.1.0",
+        "stellar_cli": "27.0.0",
         "soroban_sdk": "27.0.6"
       }
     }

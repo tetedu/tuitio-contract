@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/tetedu/tuitio-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/tetedu/tuitio-contract/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Network](https://img.shields.io/badge/network-Stellar%20testnet-7d00ff)](https://stellar.expert/explorer/testnet/contract/CALP3P4LD7V5BQ2JSZTLR22CPHAZDUZM4CEJKS6HNXFB64YHI7WWWVFF)
+[![Network](https://img.shields.io/badge/network-Stellar%20testnet-7d00ff)](https://stellar.expert/explorer/testnet/contract/CCJ7LTVWVJQJOHAZKJWXDM5RSTSRVUQ2VC4ANB7UWCLSHBRUMIHBBJMU)
 
 **Run it:** `./scripts/demo.sh` runs the full grant lifecycle on testnet with one command; see [How to run](#how-to-run-judges-start-here).
 **Live app:** <https://tuitio-frontend.vercel.app> (Stellar testnet, Freighter wallet)
@@ -183,13 +183,16 @@ writes `demo-receipt.json`.
 | `BUILD` | `0` | `1` builds the contracts from this checkout and deploys those bytes instead (needs Rust 1.96 + `wasm32v1-none`) |
 | `STELLAR_RPC_URL`, `STELLAR_NETWORK_PASSPHRASE`, `FRIENDBOT_URL` | testnet | point at another network, such as a local quickstart (CI does this on every PR) |
 
-**Check that the on-chain code is this source.** With Rust 1.96 and Stellar
-CLI 28.1.0, which built the deployed bytes:
+**Check that the on-chain code is this source.** The deployed bytes are the
+`contract-artifacts` that CI builds on Linux with Rust 1.96 and Stellar CLI
+27.0.0. The **Reproducible build verification** job rebuilds them from source on
+every pull request and compares the result with the manifest and with the
+bytecode fetched from testnet. To reproduce it with the same toolchain:
 
 ```bash
 stellar contract build --locked --out-dir out && sha256sum out/*.wasm
-# 50b92a52198644ae1f342cf47a68923aa4e2fd4b8b84d48c7ba755a6d0c85998  out/institution_registry.wasm
-# ac8dc4239a2e614d1b6cdf67a71cfcdd6c7c9f889b4eacfbe99de14e0bd9371e  out/tuition_escrow.wasm
+# 0d9fb0c70583fb73987863b7b4e9e7a8d88df77d7ed3340d035fa1b076db1d40  out/institution_registry.wasm
+# 3eac6168f3f404675b94aaeb768c63c6f293622d29067f7b70292cfffa0d3104  out/tuition_escrow.wasm
 ```
 
 Those are the WASM hashes the contracts below run
@@ -203,34 +206,34 @@ from a run on 2026-12-30:
 
 | Contract | ID |
 |---|---|
-| institution-registry | [`CBS3QX3XVR5NEOPTI5RH2JLL5ZTDGBQVWZSFFAXEEBLF3ADR5UK27D3D`](https://stellar.expert/explorer/testnet/contract/CBS3QX3XVR5NEOPTI5RH2JLL5ZTDGBQVWZSFFAXEEBLF3ADR5UK27D3D) |
-| tuition-escrow | [`CBN3R4QNQQDGILFBH46MQPAI2BMBJ27I7MHAFFNCAM5GFFU6ULMERKY2`](https://stellar.expert/explorer/testnet/contract/CBN3R4QNQQDGILFBH46MQPAI2BMBJ27I7MHAFFNCAM5GFFU6ULMERKY2) |
-| TUSD token (SAC) | [`CBG4DAO4TT2K37BNZYXCKREQFRHU2C3GLWJWFU5VHXH5PMRZ3NY23YTY`](https://stellar.expert/explorer/testnet/contract/CBG4DAO4TT2K37BNZYXCKREQFRHU2C3GLWJWFU5VHXH5PMRZ3NY23YTY) |
+| institution-registry | [`CD6UI6FXQ2OM23EJBJNR7ORHV7UQWDSMQNFM2X4LJAME7YP2ZJ5TOD2M`](https://stellar.expert/explorer/testnet/contract/CD6UI6FXQ2OM23EJBJNR7ORHV7UQWDSMQNFM2X4LJAME7YP2ZJ5TOD2M) |
+| tuition-escrow | [`CCV6TUWRYXAUHCGEVTNVRHKKRM3WEFNEDM7D3RLO3ZNMF43XADVMWKTD`](https://stellar.expert/explorer/testnet/contract/CCV6TUWRYXAUHCGEVTNVRHKKRM3WEFNEDM7D3RLO3ZNMF43XADVMWKTD) |
+| TUSD token (SAC) | [`CC26I4XQYEA3O2MGOLGZ4YDTC2CD47MUIKPTRDAKFC2OGBOVDBBN7KVJ`](https://stellar.expert/explorer/testnet/contract/CC26I4XQYEA3O2MGOLGZ4YDTC2CD47MUIKPTRDAKFC2OGBOVDBBN7KVJ) |
 
 | Step | Transaction |
 |---|---|
-| deploy institution-registry | [`5733ab42052b…`](https://stellar.expert/explorer/testnet/tx/5733ab42052bc189e8e28709a6bcb32e57316472dc500ce69d44d189948fa1ff) |
-| deploy tuition-escrow | [`2e6558e159e7…`](https://stellar.expert/explorer/testnet/tx/2e6558e159e7d893918046d5b603d1cd50ed23ddf082f43723516d2921f75b47) |
-| registry.initialize | [`97233a16c2fd…`](https://stellar.expert/explorer/testnet/tx/97233a16c2fd6b749a2c0c7ece7ca8cdebb8b3fe41d889511c4f4361948ca516) |
-| escrow.initialize | [`43034e827300…`](https://stellar.expert/explorer/testnet/tx/43034e8273000dee84fcb7916fae2e179ba20dae25c3fb970ee626733e740f7a) |
-| registry.set_escrow | [`3e4a3fac0412…`](https://stellar.expert/explorer/testnet/tx/3e4a3fac0412b7e1a1a0b573d348854a73bd8d13fadfc2ea9eb708a7cc395223) |
-| deploy TUSD asset contract | [`93bc38c1a4e8…`](https://stellar.expert/explorer/testnet/tx/93bc38c1a4e8eb144e41b366d16d256fa49ff7264c763a18e25e6f85a89b003e) |
-| sponsor trusts TUSD | [`7fe760b3c0bd…`](https://stellar.expert/explorer/testnet/tx/7fe760b3c0bdffb0d3a09ce763a8c8e76fc8f8174b85ee8d0fa71e5ed8401062) |
-| school trusts TUSD | [`94041c154eec…`](https://stellar.expert/explorer/testnet/tx/94041c154eec6096fc2f7b71d26dd06efbd9bd1db4baa76a44c0d1a38e14734d) |
-| issue 2,000 TUSD to sponsor | [`a60a51fd7839…`](https://stellar.expert/explorer/testnet/tx/a60a51fd78394389e9b9ed04c5a12b100d1b6a036be7f2ca501cbab0aa405ea9) |
-| escrow.allow_token | [`f57cc6e48970…`](https://stellar.expert/explorer/testnet/tx/f57cc6e489706294b53b175213501a7b07cefbb2fddc30e14766be1e6f12cbad) |
-| registry.register | [`31eb0b0dc910…`](https://stellar.expert/explorer/testnet/tx/31eb0b0dc9100512544bf10f49ca133b0d274f029add5984b15b2707af002801) |
-| registry.submit_documentation | [`786b54ab35b8…`](https://stellar.expert/explorer/testnet/tx/786b54ab35b8a4f9dd1e4da8c714b7971b3f2f3bfaffe0670ad4714189f6ea3b) |
-| registry.begin_verification | [`b1adec984011…`](https://stellar.expert/explorer/testnet/tx/b1adec984011fe69166cdc5e7e67beda9e5e10286a8aefdb2bedb2ff13f3f499) |
-| registry.verify | [`7bb847f995ff…`](https://stellar.expert/explorer/testnet/tx/7bb847f995ff87b272a4f67342d15b5df1e885a61708fdcbe5f915d1e3a1a11c) |
-| escrow.create_grant (A) | [`ae945f9fb7a2…`](https://stellar.expert/explorer/testnet/tx/ae945f9fb7a279169cd00fde86679aa4c9781573b17777100192f01edeba6234) |
-| escrow.attest_term (A, term 1) | [`3b387a7b0b6d…`](https://stellar.expert/explorer/testnet/tx/3b387a7b0b6dd79ad4f91cbad491657ec5dc4dd3af5fffd38bb8101cb25f57c6) |
-| escrow.release_term (A, term 1) | [`76752cf1aa7f…`](https://stellar.expert/explorer/testnet/tx/76752cf1aa7fc0e8336a4bb8929c0550b18a88552617cb88bf17a30a2a390537) |
-| escrow.cancel_grant (A) | [`79a7f94c8d8e…`](https://stellar.expert/explorer/testnet/tx/79a7f94c8d8efe6499eb5f13705c125cef3c1dd0e7efbd54439922aac08602f8) |
-| escrow.create_grant (B) | [`12b668f29bbb…`](https://stellar.expert/explorer/testnet/tx/12b668f29bbba22bc3672fbfe92c54aa18d46c095e55e3d1ade5a059a9785ec0) |
-| escrow.attest_term (B) | [`9c2ecba6a8f7…`](https://stellar.expert/explorer/testnet/tx/9c2ecba6a8f7ebc21a47b04560d7b276f19689bcbc1390c490a65e4c6d374d8f) |
-| escrow.dispute_term (B) | [`d10430793f02…`](https://stellar.expert/explorer/testnet/tx/d10430793f021205b227dc4ea63ce89a8c70482411bfaa23d0f8ad44339ef18d) |
-| escrow.resolve_dispute (B, refund) | [`f9c10035a67d…`](https://stellar.expert/explorer/testnet/tx/f9c10035a67dff81e0073665869ca496e7f619f288d56bd7f9328f1801d00b4b) |
+| deploy institution-registry | [`695382d61de8…`](https://stellar.expert/explorer/testnet/tx/695382d61de8510adf031e507b58f10bfc19946a3930ed40c56521a24ed6fff4) |
+| deploy tuition-escrow | [`4ba86b50fe39…`](https://stellar.expert/explorer/testnet/tx/4ba86b50fe39b0b45154468a057f5075013c07e81617ee1c894b0c6d6639f4af) |
+| registry.initialize | [`18107aca69e8…`](https://stellar.expert/explorer/testnet/tx/18107aca69e811fc4c3c018ac4a95b30061f8b843bf3c6e8aeae5196c37953a4) |
+| escrow.initialize | [`9b7dde013d7d…`](https://stellar.expert/explorer/testnet/tx/9b7dde013d7d6da902e0eb6fe06c8097fbcffe18bdb4cf94f9845b5d34a84386) |
+| registry.set_escrow | [`f26fd8564c1a…`](https://stellar.expert/explorer/testnet/tx/f26fd8564c1a9d5bfbfbeec57f94a43ac74a4eeeba7a520eb27219ba5a07d17f) |
+| deploy TUSD asset contract | [`0710e4e667b3…`](https://stellar.expert/explorer/testnet/tx/0710e4e667b327f99865215decdb96fd583670d8281308bc6fbecfd187d68896) |
+| sponsor trusts TUSD | [`20974dc363f2…`](https://stellar.expert/explorer/testnet/tx/20974dc363f214da6371dc9170f1a50736f5f91a26956575353f2a175262e73f) |
+| school trusts TUSD | [`c4e1471cf204…`](https://stellar.expert/explorer/testnet/tx/c4e1471cf204ba0f6eb21377e9e91341970cd5bedf22a959c28a4ef4533ef897) |
+| issue 2,000 TUSD to sponsor | [`1cd8d5a342f7…`](https://stellar.expert/explorer/testnet/tx/1cd8d5a342f710e87774d2d34734a17e739a74ad85ab9afa35b72cd0d2aad180) |
+| escrow.allow_token | [`5014c587ecb8…`](https://stellar.expert/explorer/testnet/tx/5014c587ecb896643c4111304e0447c64d9bab73a4674b5c59189e168d13cbb9) |
+| registry.register | [`3649c8e15076…`](https://stellar.expert/explorer/testnet/tx/3649c8e1507655f1c4bba2111cd72638e4451d66ab773de8cdcab84847dbc8a4) |
+| registry.submit_documentation | [`5fefc5dc64a9…`](https://stellar.expert/explorer/testnet/tx/5fefc5dc64a9949784d90726976e02dd569c71c88032a261f97db00c9f52f5ad) |
+| registry.begin_verification | [`b90db411c702…`](https://stellar.expert/explorer/testnet/tx/b90db411c7027589b43148372937208590e60709d50b73adf5a2c017bb94a11c) |
+| registry.verify | [`363f5559a421…`](https://stellar.expert/explorer/testnet/tx/363f5559a4211f63ac2cccd3154ac998505bacd6760444065261d0446bc188ac) |
+| escrow.create_grant (A) | [`41039da2a67a…`](https://stellar.expert/explorer/testnet/tx/41039da2a67a58c5520c49be7aa0fdf27d9c1472f0b5febc10cf46d9d94ada33) |
+| escrow.attest_term (A, term 1) | [`fa732d6f9e16…`](https://stellar.expert/explorer/testnet/tx/fa732d6f9e165c6ee83a35956c9ca3da962d839cf9274551b505ac75baef6f07) |
+| escrow.release_term (A, term 1) | [`f0f4021ee25b…`](https://stellar.expert/explorer/testnet/tx/f0f4021ee25bced0b943ed7e717431b92ad572f11afd0f5da4041b78348a0ec2) |
+| escrow.cancel_grant (A) | [`8a284ca009fa…`](https://stellar.expert/explorer/testnet/tx/8a284ca009faf98ad67c1191e0d5ff67b2e25764e46671258fa84964cacc054c) |
+| escrow.create_grant (B) | [`1689f75f4e2a…`](https://stellar.expert/explorer/testnet/tx/1689f75f4e2af23074ca8a23ca20166c34565ff85ade945d3f84b139eae057ed) |
+| escrow.attest_term (B) | [`17bab10c5126…`](https://stellar.expert/explorer/testnet/tx/17bab10c512624dc3e472a535c0d83c4b35483e190276cd06c89d1341e4d5ed6) |
+| escrow.dispute_term (B) | [`d402e1a742c4…`](https://stellar.expert/explorer/testnet/tx/d402e1a742c44c6e3f527ea72e83c522e199011c212334e4969abcae821b350d) |
+| escrow.resolve_dispute (B, refund) | [`e7434c17f37a…`](https://stellar.expert/explorer/testnet/tx/e7434c17f37acce9a76b7bfcce53cf4ebcfce4bbb60103589f75ee0a81dc45e9) |
 
 ### The app deployment
 
@@ -242,14 +245,14 @@ verified demo institution, `GDU4KGU64HVECQAHX47JGU54QU4TQY66GJGYAFZAYTUGHM7UTX6H
 
 | Contract | ID | WASM hash |
 |---|---|---|
-| institution-registry | [`CDYFA47XELM66KKFGLWWZWZZ2FQSDWIXOMYLAYZF7HOIADT5NBAIGCAY`](https://stellar.expert/explorer/testnet/contract/CDYFA47XELM66KKFGLWWZWZZ2FQSDWIXOMYLAYZF7HOIADT5NBAIGCAY) | `50b92a52198644ae1f342cf47a68923aa4e2fd4b8b84d48c7ba755a6d0c85998` |
-| tuition-escrow | [`CALP3P4LD7V5BQ2JSZTLR22CPHAZDUZM4CEJKS6HNXFB64YHI7WWWVFF`](https://stellar.expert/explorer/testnet/contract/CALP3P4LD7V5BQ2JSZTLR22CPHAZDUZM4CEJKS6HNXFB64YHI7WWWVFF) | `ac8dc4239a2e614d1b6cdf67a71cfcdd6c7c9f889b4eacfbe99de14e0bd9371e` |
+| institution-registry | [`CCNTDFXVFQDEEQNEAO6XVJKFZJVXJ6RWMXPGH47C6WU727QENTD2NT4X`](https://stellar.expert/explorer/testnet/contract/CCNTDFXVFQDEEQNEAO6XVJKFZJVXJ6RWMXPGH47C6WU727QENTD2NT4X) | `0d9fb0c70583fb73987863b7b4e9e7a8d88df77d7ed3340d035fa1b076db1d40` |
+| tuition-escrow | [`CCJ7LTVWVJQJOHAZKJWXDM5RSTSRVUQ2VC4ANB7UWCLSHBRUMIHBBJMU`](https://stellar.expert/explorer/testnet/contract/CCJ7LTVWVJQJOHAZKJWXDM5RSTSRVUQ2VC4ANB7UWCLSHBRUMIHBBJMU) | `3eac6168f3f404675b94aaeb768c63c6f293622d29067f7b70292cfffa0d3104` |
 
 Machine-readable: [`deployments/testnet-addresses.json`](deployments/testnet-addresses.json).
 Read it without a key:
 
 ```bash
-stellar contract invoke --network testnet --id CALP3P4LD7V5BQ2JSZTLR22CPHAZDUZM4CEJKS6HNXFB64YHI7WWWVFF \
+stellar contract invoke --network testnet --id CCJ7LTVWVJQJOHAZKJWXDM5RSTSRVUQ2VC4ANB7UWCLSHBRUMIHBBJMU \
   --source-account GDU4KGU64HVECQAHX47JGU54QU4TQY66GJGYAFZAYTUGHM7UTX6HUUVK --send no -- get_grant --grant_id 0
 ```
 

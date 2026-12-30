@@ -52,8 +52,8 @@ RECEIPT="${RECEIPT:-$ROOT/demo-receipt.json}"
 # WASM uploaded to testnet from this repository (see deployments/).
 # Rebuild with `stellar contract build` and compare with sha256sum: the hash
 # of the optimized artifact is the on-chain WASM hash.
-REGISTRY_WASM_HASH="${REGISTRY_WASM_HASH:-50b92a52198644ae1f342cf47a68923aa4e2fd4b8b84d48c7ba755a6d0c85998}"
-ESCROW_WASM_HASH="${ESCROW_WASM_HASH:-ac8dc4239a2e614d1b6cdf67a71cfcdd6c7c9f889b4eacfbe99de14e0bd9371e}"
+REGISTRY_WASM_HASH="${REGISTRY_WASM_HASH:-0d9fb0c70583fb73987863b7b4e9e7a8d88df77d7ed3340d035fa1b076db1d40}"
+ESCROW_WASM_HASH="${ESCROW_WASM_HASH:-3eac6168f3f404675b94aaeb768c63c6f293622d29067f7b70292cfffa0d3104}"
 
 TERM_AMOUNT=5000000000   # 500 TUSD per term (7 decimals)
 TERMS=3
