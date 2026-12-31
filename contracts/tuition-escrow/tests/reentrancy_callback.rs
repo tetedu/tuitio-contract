@@ -49,6 +49,12 @@ impl CallbackToken {
         env.storage().persistent().set(&key, &(current + amount));
     }
 
+    /// The escrow proves an address answers the token interface before it
+    /// moves funds into it, so the mock has to answer this too.
+    pub fn decimals(_env: Env) -> u32 {
+        7
+    }
+
     pub fn balance(env: Env, id: Address) -> i128 {
         env.storage()
             .persistent()
@@ -145,9 +151,12 @@ fn setup() -> Fixture {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(&env, &escrow_id);
     escrow.initialize(&escrow_admin, &registry_id, &WINDOW);
+    // Reputation reports are only accepted from an escrow the registry knows.
+    registry.set_escrow(&escrow_id);
 
     let token_id = env.register(CallbackToken, ());
     let token = CallbackTokenClient::new(&env, &token_id);
+    escrow.allow_token(&token_id);
     token.mint(&sponsor, &FUNDING);
 
     registry.register(
@@ -156,6 +165,8 @@ fn setup() -> Fixture {
         &String::from_str(&env, "Callback Test School"),
         &String::from_str(&env, "RW"),
     );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
     registry.verify(&institution);
 
     env.ledger().set_timestamp(1_700_000_000);
@@ -166,6 +177,7 @@ fn setup() -> Fixture {
         &token_id,
         &TERM_AMOUNT,
         &TERMS,
+        &None,
     );
 
     Fixture {

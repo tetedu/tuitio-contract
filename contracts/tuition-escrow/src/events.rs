@@ -3,7 +3,7 @@
 //! Topic names and field order are a public interface. Changing them breaks
 //! downstream consumers and requires an indexer migration.
 
-use crate::types::{DisputeTier, DisputeTierConfig, GrantStatus, Operation};
+use crate::types::{DisputeTier, DisputeTierConfig, GrantStatus};
 use soroban_sdk::{contractevent, Address, BytesN, String, Vec};
 
 /// A sponsor created and fully funded a grant.
@@ -289,102 +289,12 @@ pub struct TokenRemoved {
     pub token: Address,
 }
 
-/// The authorized signer set and threshold were configured at deployment.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct MultiSigInitialized {
-    pub signers: Vec<Address>,
-    pub threshold: u32,
-    pub initialized_at: u64,
-}
-
-/// A privileged operation was proposed.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OperationProposed {
-    #[topic]
-    pub proposal_id: u64,
-    #[topic]
-    pub proposer: Address,
-    pub operation: Operation,
-    pub deadline: u64,
-    pub created_at: u64,
-}
-
-/// An authorized signer approved a pending proposal.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OperationApproved {
-    #[topic]
-    pub proposal_id: u64,
-    #[topic]
-    pub approver: Address,
-    pub approvals: u32,
-    pub threshold: u32,
-    pub approved_at: u64,
-}
-
-/// A proposal reached its threshold and was executed.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OperationExecuted {
-    #[topic]
-    pub proposal_id: u64,
-    #[topic]
-    pub executor: Address,
-    pub executed_at: u64,
-}
-
-/// A proposal was withdrawn before execution.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OperationCancelled {
-    #[topic]
-    pub proposal_id: u64,
-    #[topic]
-    pub canceller: Address,
-    pub cancelled_at: u64,
-}
-
-/// An authorized signer was added and the signer epoch advanced.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SignerAdded {
-    #[topic]
-    pub signer: Address,
-    pub threshold: u32,
-    pub epoch: u32,
-    pub added_at: u64,
-}
-
-/// An authorized signer was removed and the signer epoch advanced.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SignerRemoved {
-    #[topic]
-    pub signer: Address,
-    pub threshold: u32,
-    pub epoch: u32,
-    pub removed_at: u64,
-}
-
-/// The approval threshold changed and the signer epoch advanced.
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ThresholdUpdated {
-    pub old_threshold: u32,
-    pub new_threshold: u32,
-    pub epoch: u32,
-    pub updated_at: u64,
-}
-
 /// The circuit breaker was engaged or released.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CircuitBreakerChanged {
     #[topic]
     pub paused: bool,
-    pub proposal_id: u64,
     pub changed_at: u64,
 }
 
@@ -514,4 +424,43 @@ pub struct AmendmentSuperseded {
 pub struct BatchSizeUpdated {
     pub max_batch_size: u32,
     pub updated_at: u64,
+}
+
+/// The escrow admin proposed an emergency recovery, starting its timelock. No
+/// funds move on this event; it exists so a sponsor can see the proposal in
+/// time to veto it.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryProposed {
+    #[topic]
+    pub grant_id: u64,
+    #[topic]
+    pub recipient: Address,
+    pub amount: i128,
+    pub proposed_at: u64,
+    pub execute_after: u64,
+}
+
+/// A pending recovery was vetoed, by the sponsor or by the admin.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryCancelled {
+    #[topic]
+    pub grant_id: u64,
+    #[topic]
+    pub cancelled_by: Address,
+    pub cancelled_at: u64,
+}
+
+/// A recovery executed: the grant's remaining funds left escrow for the
+/// recipient and the grant is terminal.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryExecuted {
+    #[topic]
+    pub grant_id: u64,
+    #[topic]
+    pub recipient: Address,
+    pub amount: i128,
+    pub executed_at: u64,
 }

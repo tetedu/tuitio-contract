@@ -20,6 +20,7 @@ fn deployed_escrow(env: &Env) -> (TuitionEscrowClient<'static>, Address) {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(env, &escrow_id);
     escrow.initialize(&Address::generate(env), &registry_id, &WINDOW);
+    registry.set_escrow(&escrow_id);
     (escrow, registry_id)
 }
 
@@ -82,6 +83,7 @@ fn version_survives_grant_lifecycle() {
     let token_id = sac.address();
     let term_amount = 10_0000000i128;
     token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &term_amount);
+    escrow.allow_token(&token_id);
 
     let grant_id = escrow.create_grant(
         &sponsor,

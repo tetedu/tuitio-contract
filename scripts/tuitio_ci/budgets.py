@@ -12,6 +12,10 @@ from .jsonio import CIError, load_json
 SCHEMA_VERSION = 1
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _ALLOWED_FIELDS = {"artifact", "budget_bytes", "baseline_bytes", "notes"}
+# Soroban's network-wide cap on contract code (`contract_max_size_bytes`,
+# 128 KiB on testnet and mainnet). A budget above it would pass CI for a WASM
+# the network refuses to upload, so it is rejected as a configuration error.
+NETWORK_MAX_WASM_BYTES = 131_072
 
 
 def _is_int(value: Any) -> bool:
@@ -66,6 +70,11 @@ def validate_budget_config(
         budget = entry.get("budget_bytes")
         if not _is_int(budget) or budget <= 0:
             problems.append(f"{name}: budget_bytes must be a positive integer")
+        elif budget > NETWORK_MAX_WASM_BYTES:
+            problems.append(
+                f"{name}: budget_bytes {budget} exceeds the {NETWORK_MAX_WASM_BYTES}-byte "
+                "network limit, so an artifact within budget could still be undeployable"
+            )
 
         baseline = entry.get("baseline_bytes")
         if baseline is not None and (not _is_int(baseline) or baseline < 0):

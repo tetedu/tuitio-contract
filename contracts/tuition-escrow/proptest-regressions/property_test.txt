@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 828ca4860033e09b9a89dde4cb427410cf572adaf0d1551b3e1952354afe378d # shrinks to (terms_total, settled, outcomes, target) = (2, 1, [false, false], 0)
+cc 7c72439de29b1302f28386e9a31a9ec7d0467fe48e9b158476beb0a4b6bb0d63 # shrinks to terms_total = 1, dispute_window = None, actions = [ProposeRecovery, Cancel]

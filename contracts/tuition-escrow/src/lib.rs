@@ -91,10 +91,9 @@ pub use registry::{RegistryClient, RegistryInterface};
 use types::TermRecord;
 pub use types::{
     Amendment, Analytics, ArchivedGrant, Config, DataKey, Dispute, DisputeTier, DisputeTierConfig,
-    Grant, GrantRateLimitConfig, GrantSettings, GrantStatus, MultiSigConfig, MultiSigProposal,
-    Operation, PendingUpgrade, SkipReason, SponsorGrantRateLimit, SponsorPortfolio, Term,
-    TermCounts, TermStatus, AMENDMENT_TTL, CONTRACT_VERSION, DEFAULT_PROPOSAL_TTL,
-    MAX_EVIDENCE_HASH_LEN, MAX_PAGE, MAX_SIGNERS,
+    Grant, GrantRateLimitConfig, GrantSettings, GrantStatus, PendingUpgrade, RecoveryProposal,
+    SkipReason, SponsorGrantRateLimit, SponsorPortfolio, Term, TermCounts, TermStatus,
+    AMENDMENT_TTL, CONTRACT_VERSION, MAX_EVIDENCE_HASH_LEN, MAX_PAGE,
 };
 
 use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, String, Vec};
@@ -118,14 +117,12 @@ const MAX_BATCH_SIZE_CEILING: u32 = 100;
 /// Grants outlive the instance bump cadence; a multi-year degree is in scope.
 const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
-/// Maximum grants a single prune call will inspect.
-const MAX_PRUNE: u32 = 20;
 const DEFAULT_MAX_GRANTS_PER_WINDOW: u32 = 10;
 const DEFAULT_GRANT_RATE_LIMIT_WINDOW_LEDGERS: u32 = DAY_IN_LEDGERS;
 
 /// Most terms one grant may carry, so a schedule cannot grow past what a
 /// single settlement pass can walk.
-const MAX_TERMS: u32 = 120;
+pub const MAX_TERMS: u32 = 120;
 
 /// Bits used per term status in the packed term-state bitmap.
 const TERM_STATUS_BITS: u32 = 3;
@@ -146,9 +143,9 @@ pub const UPGRADE_TIMELOCK_SECS: u64 = 7 * 24 * 60 * 60;
 /// dispute window, so recovery can never outrun a dispute.
 pub const MIN_RECOVERY_DELAY: u64 = 7 * 24 * 60 * 60;
 
-/// Maximum grants a single `archive` call will move. Archiving also deletes
-/// every per-term entry of each grant, so this cap is half of `MAX_PRUNE` to
-/// keep the write set inside the ledger's budget.
+/// Maximum grants a single `archive` call will move. Archiving writes off a
+/// grant's packed term entries as well as its record, so it carries a fixed
+/// cap of its own rather than the configurable batch limit.
 const MAX_ARCHIVE: u32 = 10;
 /// Archived records are the long-lived proof of a finished grant, so they are
 /// kept further out than live entries.
@@ -217,70 +214,10 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
         registry: Address,
         dispute_window: u64,
     ) -> Result<(), EscrowError> {
-        if env.storage().instance().has(&DataKey::Config) {
-            return Err(EscrowError::AlreadyInitialized);
-        }
-        Self::require_not_self(&env, &admin)?;
-        Self::require_not_self(&env, &registry)?;
-        // INVARIANT[INV-ESC-008]: a zero window would let attestation and release
-        // happen atomically, so initialization refuses it outright.
+        // INVARIANT[INV-ESC-008]: a zero window would let attestation and
+        // release happen atomically, so initialization refuses it outright.
         admin.require_auth();
-        if dispute_window == 0 {
-            return Err(EscrowError::InvalidDisputeWindow);
-        }
-        env.storage().instance().set(
-            &DataKey::Config,
-            &Config {
-                admin: admin.clone(),
-                registry: registry.clone(),
-                dispute_window,
-                max_batch_size: MAX_SWEEP,
-            },
-        );
-        env.storage().instance().set(&DataKey::NextGrantId, &0u64);
-        env.storage()
-            .instance()
-            .set(&DataKey::Version, &String::from_str(&env, CONTRACT_VERSION));
-        env.storage().instance().set(
-            &DataKey::GrantRateLimitConfig,
-            &GrantRateLimitConfig {
-                max_grants: DEFAULT_MAX_GRANTS_PER_WINDOW,
-                window_ledgers: DEFAULT_GRANT_RATE_LIMIT_WINDOW_LEDGERS,
-                generation: 0,
-            },
-        );
-        Self::bump_instance(&env);
-        Ok(())
-    }
-
-    /// Configures the escrow with an N-of-M signer set. Callable once.
-    ///
-    /// `threshold` must be non-zero and no larger than the number of distinct
-    /// `signers`. The first signer is mirrored into the legacy `Config.admin`
-    /// field so older clients keep reading a meaningful address.
-    pub fn initialize_multisig(
-        env: Env,
-        registry: Address,
-        dispute_window: u64,
-        signers: Vec<Address>,
-        threshold: u32,
-    ) -> Result<(), EscrowError> {
-        let admin = signers.first().ok_or(EscrowError::InvalidSignerSet)?;
-        Self::initialize_state(
-            &env,
-            admin,
-            registry.clone(),
-            dispute_window,
-            signers.clone(),
-            threshold,
-        )?;
-        events::MultiSigInitialized {
-            signers,
-            threshold,
-            initialized_at: env.ledger().timestamp(),
-        }
-        .publish(&env);
-        Ok(())
+        Self::initialize_state(&env, admin, registry, dispute_window)
     }
 
     /// Adds a SEP-41 token to the admin-managed allowlist of approved grant
@@ -367,6 +304,8 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -407,6 +346,7 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             token_id,
             term_amount,
             terms_total,
+            dispute_window,
         )
     }
 
@@ -460,33 +400,8 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
             previous = unlock;
         }
 
-        let total = term_amount
-            .checked_mul(i128::from(terms_total))
-            .ok_or(EscrowError::Overflow)?;
-
         Self::enter_token_transfer(&env)?;
-        let rate_limit = Self::grant_rate_limit_config(&env)?;
-        let window_index = env.ledger().sequence() / rate_limit.window_ledgers;
-        let rate_key = DataKey::SponsorGrantRateLimit(sponsor.clone());
-        let previous: Option<SponsorGrantRateLimit> = env.storage().persistent().get(&rate_key);
-        let next_count = match previous {
-            Some(previous)
-                if previous.generation == rate_limit.generation
-                    && previous.window_index == window_index =>
-            {
-                if previous.count >= rate_limit.max_grants {
-                    return Err(EscrowError::RateLimitExceeded);
-                }
-                previous.count + 1
-            }
-            _ => 1,
-        };
-
-        let grant_id: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::NextGrantId)
-            .unwrap_or(0);
+        Self::charge_grant_rate_limit(&env, &sponsor)?;
 
         let registry_client = RegistryClient::new(&env, &config.registry);
         if !registry_client.is_verified(&institution) {
@@ -556,11 +471,13 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
 
         token::TokenClient::new(&env, &token_id).transfer(
             &sponsor,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &total,
         );
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &token_id);
+
+        Self::exit_token_transfer(&env);
 
         events::GrantScheduled {
             grant_id,
@@ -588,12 +505,10 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
     /// registry will not pay is left untouched, and the attestation then fails
     /// or succeeds on its own merits.
     ///
-    /// Authorises: the grant's `institution` address.
-    /// Authorises: the grant's `institution` address, or the delegate it
-    /// nominated with [`Self::set_attester`] when a delegation is active.
-    /// Authorises: the institution's operator key in the registry, which
-    /// starts as the institution address and can rotate without touching
-    /// the payout address.
+    /// Authorises: the delegate nominated with [`Self::set_attester`] when a
+    /// delegation is active, otherwise the institution's operator key in the
+    /// registry. That key starts as the institution address and can rotate
+    /// without touching the payout address.
     #[cfg_attr(
         not(target_family = "wasm"),
         doc = r#"
@@ -617,6 +532,8 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -634,15 +551,28 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
         evidence_hash: Option<String>,
     ) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
+        // The circuit breaker has to stop attestation, not just the calls that
+        // obviously move money: an attestation starts a dispute window that
+        // ends in a payout, and this call settles a previous due term on its
+        // way through. `release_term`, `sweep` and `cancel_grant` all check
+        // this; a merge left the one claim-making path without it.
+        Self::require_not_paused(&env)?;
         let grant = Self::get_grant_or_err(&env, grant_id)?;
         // INVARIANT[INV-ESC-005]: the grant's institution attests, nobody else.
+        //
+        // One signature, from one of two sources: the delegate the institution
+        // nominated, or failing that the operator key the registry holds for
+        // it. The operator starts out as the institution's own address, so the
+        // common case is still the institution signing; rotating the operator
+        // moves that right to the new key without touching the payout address.
+        // Requiring both the institution and the operator, as a merge once left
+        // this doing, makes attestation impossible the moment a key rotates.
         match Self::attester_of(&env, &grant.institution) {
             Some(attester) => attester.require_auth(),
-            None => grant.institution.require_auth(),
+            None => RegistryClient::new(&env, &config.registry)
+                .operator_of(&grant.institution)
+                .require_auth(),
         }
-        RegistryClient::new(&env, &config.registry)
-            .operator_of(&grant.institution)
-            .require_auth();
 
         if let Some(hash) = &evidence_hash {
             if hash.is_empty() || hash.len() > MAX_EVIDENCE_HASH_LEN {
@@ -808,6 +738,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Attested);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -823,6 +755,12 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
     pub fn release_term(env: Env, grant_id: u64, term_index: u32) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
         Self::require_not_paused(&env)?;
+        // Before anything is read. This call hands control to the token, and a
+        // token that calls back into it arrives after the term has been marked
+        // Released: taking the guard later would let that nested call report
+        // `TermNotAttested`, describing the symptom instead of the reentrancy
+        // that caused it.
+        Self::enter_token_transfer(&env)?;
         let mut grant = Self::get_grant_or_err(&env, grant_id)?;
         Self::require_active(&grant)?;
         Self::require_in_range(&grant, term_index)?;
@@ -871,8 +809,6 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
         let (token_id, amount) = Self::term_owed(&env, grant_id, term_index, &grant);
         let attested_at = term.attested_at;
         let now = env.ledger().timestamp();
-        Self::pay(&env, &token_id, &payout, amount);
-
         term.status = TermStatus::Released;
         Self::put_term(&env, grant_id, term_index, &term);
         if token_id == grant.token {
@@ -883,9 +819,14 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
             });
         }
         Self::advance(&env, grant_id, &mut grant)?;
-        Self::pay(&env, &grant.token, &payout, grant.term_amount);
+        // One payout, after the state is settled, as the comment above
+        // requires. A union merge left a second pay() here that sent
+        // grant.term_amount again, so every release paid the institution twice.
+        Self::pay(&env, &token_id, &payout, amount);
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &token_id);
+
+        Self::exit_token_transfer(&env);
 
         events::TermReleased {
             grant_id,
@@ -943,6 +884,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -975,13 +918,38 @@ assert_eq!(released, 1);
 
         Self::enter_token_transfer(&env)?;
         for grant_id in grant_ids.iter() {
+            // Every id this batch declines reports why, as the documentation
+            // above promises: a keeper reads the skip events instead of
+            // re-deriving the state of each grant it handed over.
             let mut grant = match Self::get_grant_or_err(&env, grant_id) {
                 Ok(g) => g,
-                Err(_) => continue,
+                Err(err) => {
+                    events::SweepSkipped {
+                        grant_id,
+                        reason: Self::skip_reason(&err),
+                    }
+                    .publish(&env);
+                    continue;
+                }
             };
+            if grant.status != GrantStatus::Active {
+                events::SweepSkipped {
+                    grant_id,
+                    reason: SkipReason::GrantNotActive,
+                }
+                .publish(&env);
+                continue;
+            }
             let (term_index, mut term) = match Self::due_term(&env, grant_id, &grant, now) {
                 Some(due) => due,
-                None => continue,
+                None => {
+                    events::SweepSkipped {
+                        grant_id,
+                        reason: SkipReason::NoDueTerm,
+                    }
+                    .publish(&env);
+                    continue;
+                }
             };
 
             // A suspended or deregistered institution makes `payout_of` trap.
@@ -989,7 +957,14 @@ assert_eq!(released, 1);
             // instead of reverting every settlement in the batch.
             let payout = match registry.try_payout_of(&grant.institution) {
                 Ok(Ok(address)) => address,
-                _ => continue,
+                _ => {
+                    events::SweepSkipped {
+                        grant_id,
+                        reason: SkipReason::InstitutionUnavailable,
+                    }
+                    .publish(&env);
+                    continue;
+                }
             };
 
             // Effects before interaction, matching `release_term`.
@@ -997,7 +972,6 @@ assert_eq!(released, 1);
             // storage and this loop runs once per grant in the batch.
             let (token_id, amount) = Self::term_owed(&env, grant_id, term_index, &grant);
             let attested_at = term.attested_at;
-            Self::pay(&env, &token_id, &payout, amount);
             term.status = TermStatus::Released;
             Self::put_term(&env, grant_id, term_index, &term);
             if token_id == grant.token {
@@ -1016,7 +990,9 @@ assert_eq!(released, 1);
                 });
             }
             Self::advance(&env, grant_id, &mut grant)?;
-            Self::pay(&env, &grant.token, &payout, grant.term_amount);
+            // One payout, after the state is settled. A union merge left a
+            // second pay() here sending grant.term_amount again.
+            Self::pay(&env, &token_id, &payout, amount);
             #[cfg(any(test, debug_assertions))]
             {
                 settled_token = Some(token_id.clone());
@@ -1029,6 +1005,10 @@ assert_eq!(released, 1);
                 amount,
             }
             .publish(&env);
+            // The count of terms this batch actually settled. Every path that
+            // declines a grant `continue`s above, so reaching here means one
+            // more term was released.
+            released = released.checked_add(1).ok_or(EscrowError::Overflow)?;
         }
 
         // Balance conservation is a property of the whole escrow, not of one
@@ -1077,6 +1057,8 @@ assert_eq!(released, 1);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -1114,6 +1096,28 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Disputed);
 
         term.status = TermStatus::Disputed;
         Self::put_term(&env, grant_id, term_index, &term);
+        // Opening the dispute record is what starts the tiered resolution
+        // clock. Without it `escalate_to_mediator`, `escalate_to_admin` and
+        // every `resolve_tier*` entry point read a record that was never
+        // written and fail with `DisputeNotFound`, which left the whole tier
+        // system unreachable from the only call that can open a dispute.
+        let now = env.ledger().timestamp();
+        let tiers = Self::tier_config(&env)?;
+        Self::put_dispute(
+            &env,
+            grant_id,
+            term_index,
+            &Dispute {
+                tier: DisputeTier::Tier1,
+                opened_at: now,
+                deadline: now
+                    .checked_add(tiers.tier1_timeout)
+                    .ok_or(EscrowError::Overflow)?,
+                mediator: None,
+                escalated_at: 0,
+                resolved: false,
+            },
+        );
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &grant.token);
         let disputed = Self::first_token_owed(&env, grant_id, term_index, &grant);
@@ -1163,6 +1167,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Disputed);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -1182,64 +1188,25 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
         release: bool,
     ) -> Result<(), EscrowError> {
         let config = Self::config(&env)?;
-        // INVARIANT[INV-ESC-005]: only the escrow admin, a role distinct from the
-        // registry admin, resolves a dispute.
+        // INVARIANT[INV-ESC-005]: only the escrow admin, a role distinct from
+        // the registry admin, resolves a dispute.
         config.admin.require_auth();
-
-        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
-        Self::require_active(&grant)?;
-        Self::require_in_range(&grant, term_index)?;
-
-        let mut term = Self::load_term(&env, grant_id, term_index);
-        // INVARIANT[INV-ESC-003]: Disputed -> Released | Refunded, and both are final.
-        if term.status != TermStatus::Disputed {
-            return Err(EscrowError::TermNotDisputed);
+        // settle_dispute is the single settlement implementation, shared with
+        // the tiered escalation paths. This function used to inline a second
+        // copy of it and then call it as well, so the term was already Released
+        // or Refunded by the time settle_dispute re-checked it and every
+        // resolution failed with TermNotDisputed.
+        //
+        // Once a dispute has escalated, the tier that holds it is the only one
+        // that may settle it: a mediator's dispute belongs to `resolve_tier2`
+        // and the authority's to `resolve_tier3`. Letting the admin's legacy
+        // path settle it anyway would hand one signer the outcome the
+        // escalation was meant to take away from them.
+        if let Ok(dispute) = Self::get_dispute_or_err(&env, grant_id, term_index) {
+            if !dispute.resolved && dispute.tier != DisputeTier::Tier1 {
+                return Err(EscrowError::InvalidDisputeTier);
+            }
         }
-
-        Self::enter_token_transfer(&env)?;
-        // Read once: the outcome moves the same amount, in the term's own
-        // token, whichever way it goes.
-        let (token_id, amount) = Self::term_owed(&env, grant_id, term_index, &grant);
-        let counts_toward_totals = token_id == grant.token;
-        Self::update_portfolio(&env, &grant.sponsor, |p| {
-            p.pending_disputes = p.pending_disputes.saturating_sub(1);
-            if counts_toward_totals {
-                if release {
-                    p.total_released += amount;
-                } else {
-                    p.total_refunded += amount;
-                }
-            }
-        });
-        if release {
-            // INVARIANT[INV-ESC-006]: a released dispute pays the registry payout.
-            let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
-            Self::pay(&env, &token_id, &payout, amount);
-            if counts_toward_totals {
-                grant.total_released += amount;
-            }
-            term.status = TermStatus::Released;
-            Self::put_term(&env, grant_id, term_index, &term);
-            Self::advance(&env, grant_id, &mut grant)?;
-            Self::pay(&env, &grant.token, &payout, grant.term_amount);
-        } else {
-            Self::pay(&env, &token_id, &grant.sponsor, amount);
-            if counts_toward_totals {
-                grant.total_refunded += amount;
-            }
-            term.status = TermStatus::Refunded;
-            Self::put_term(&env, grant_id, term_index, &term);
-            Self::advance(&env, grant_id, &mut grant)?;
-            Self::pay(&env, &grant.token, &grant.sponsor, grant.term_amount);
-            events::TermRefunded {
-                grant_id,
-                term_index,
-                sponsor: grant.sponsor.clone(),
-                amount,
-            }
-            .publish(&env);
-        }
-        Self::exit_token_transfer(&env);
         Self::settle_dispute(&env, grant_id, term_index, release, None, None)
     }
 
@@ -1280,6 +1247,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -1330,6 +1299,10 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
         // reentrant cancel or sweep sees it as already cancelled.
         grant.status = GrantStatus::Cancelled;
         Self::put_grant(&env, grant_id, &grant);
+        // A recovery proposal is a claim on funds this grant still holds. The
+        // refund below empties it, so the proposal has to go with it: leaving
+        // it behind would let the timelock expire against a cancelled grant.
+        Self::clear_recovery(&env, grant_id);
 
         // One transfer per term, since a multi-token grant gives each term its
         // own token. The current term is Pending here — release_partial needs
@@ -1444,7 +1417,7 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
     /// Active grants and unknown ids are skipped. The per-term records
     /// and release schedule of a pruned grant are left to expire under their
     /// existing TTL; callers should rely on the event history for historical grant data.
-    /// Permissionless and limited to `MAX_PRUNE` ids per call.
+    /// Permissionless and limited to the configured maximum batch size.
     ///
     /// Pruning leaves nothing behind. Use [`Self::archive`] instead when the
     /// settlement summary must stay readable on-chain.
@@ -1471,6 +1444,8 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -1546,6 +1521,8 @@ assert_eq!(pruned, 1);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -1573,11 +1550,19 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
                 continue;
             }
 
-            for term_index in 0..grant.terms_total {
-                env.storage()
-                    .persistent()
-                    .remove(&DataKey::Term(grant_id, term_index));
-            }
+            // The settlement totals are derived from the term records rather
+            // than stored on the grant, so they have to be read before those
+            // records are deleted. Taking them from the raw grant instead left
+            // an archived cancellation reporting nothing refunded.
+            let (total_released, total_refunded) = Self::derived_totals(&env, grant_id, &grant);
+
+            // Two packed entries per grant, not one per term.
+            env.storage()
+                .persistent()
+                .remove(&DataKey::TermStates(grant_id));
+            env.storage()
+                .persistent()
+                .remove(&DataKey::TermRecords(grant_id));
             Self::drop_grant_record(&env, grant_id, &grant);
             Self::put_archived(
                 &env,
@@ -1590,8 +1575,8 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
                     term_amount: grant.term_amount,
                     terms_total: grant.terms_total,
                     status: grant.status,
-                    total_released: grant.total_released,
-                    total_refunded: grant.total_refunded,
+                    total_released,
+                    total_refunded,
                     total_disputed: grant.total_disputed,
                     archived_at: now,
                 },
@@ -1862,6 +1847,313 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
         )
     }
 
+    /// Creates a new grant with the same term structure as an existing one,
+    /// funded by `new_sponsor` and paid to `new_institution`.
+    ///
+    /// Repeat funding is the common case — a sponsor renewing a scholarship for
+    /// the next academic year, or extending the same package to a second
+    /// school — and restating the term structure by hand risks a typo in the
+    /// amount or the term count. The clone copies `beneficiary`, `token`,
+    /// `term_amount` and `terms_total` from the source grant and nothing else:
+    /// it starts at term 0 with a fresh timeline, whatever progress the source
+    /// has made, and the source grant is not touched.
+    ///
+    /// The source grant may be in any status; a completed or cancelled grant is
+    /// still a valid template for the next one. `new_institution` must be
+    /// `Verified` and `new_sponsor` is charged the full commitment, exactly as
+    /// in [`Self::create_grant`].
+    ///
+    /// Returns `GrantNotFound` if `source_id` does not exist.
+    ///
+    /// Authorises: `new_sponsor`. Emits `grant_created`.
+    pub fn clone_grant(
+        env: Env,
+        source_id: u64,
+        new_sponsor: Address,
+        new_institution: Address,
+    ) -> Result<u64, EscrowError> {
+        // INVARIANT[INV-ESC-005]: only the sponsor can commit its own funds.
+        new_sponsor.require_auth();
+        let config = Self::config(&env)?;
+        let source = Self::get_grant_or_err(&env, source_id)?;
+
+        // Carry the source's window only when it was an explicit override. A
+        // source that simply tracks the contract default should keep tracking
+        // it, and re-asserting the default as an override would also fail
+        // validation on a deployment whose default sits outside the per-grant
+        // range.
+        let dispute_window = if source.dispute_window == config.dispute_window {
+            None
+        } else {
+            Some(source.dispute_window)
+        };
+
+        Self::open_grant(
+            &env,
+            &config,
+            new_sponsor,
+            source.beneficiary,
+            new_institution,
+            source.token,
+            source.term_amount,
+            source.terms_total,
+            dispute_window,
+        )
+    }
+
+    // ----- emergency recovery ------------------------------------------
+
+    /// The pending emergency recovery for a grant, if any.
+    pub fn get_recovery(env: Env, grant_id: u64) -> Option<RecoveryProposal> {
+        env.storage().persistent().get(&DataKey::Recovery(grant_id))
+    }
+
+    /// Proposes moving a wedged grant's remaining funds to `recipient`, and
+    /// starts the recovery timelock. Moves no funds.
+    ///
+    /// This is the escrow's last resort, for a grant that external failure has
+    /// wedged so that neither settlement nor sponsor cancellation can proceed —
+    /// a frozen token, or a suspended institution whose dispute window has
+    /// already closed. Without it those funds are stranded for good.
+    ///
+    /// Because it ends with the admin sending a sponsor's money to an address
+    /// the sponsor never chose, it is deliberately slow and vetoable:
+    /// `execute_after` is `max(dispute_window, MIN_RECOVERY_DELAY)` away, and
+    /// until then either the sponsor or the admin can call
+    /// [`Self::cancel_recovery`]. One proposal at a time
+    /// (`RecoveryAlreadyProposed`); cancel before re-targeting.
+    ///
+    /// Only an `Active` grant can be recovered — a completed or cancelled one
+    /// holds nothing.
+    ///
+    /// Emits [`events::RecoveryProposed`].
+    ///
+    /// Authorises: escrow admin.
+    pub fn propose_recovery(
+        env: Env,
+        grant_id: u64,
+        recipient: Address,
+    ) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        // INVARIANT[INV-ESC-005]: only the escrow admin may start a recovery.
+        config.admin.require_auth();
+
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        Self::require_active(&grant)?;
+        if recipient == env.current_contract_address() {
+            return Err(EscrowError::InvalidAddress);
+        }
+        if env.storage().persistent().has(&DataKey::Recovery(grant_id)) {
+            return Err(EscrowError::RecoveryAlreadyProposed);
+        }
+
+        let now = env.ledger().timestamp();
+        let execute_after = now
+            .checked_add(Self::recovery_delay(&config))
+            .ok_or(EscrowError::Overflow)?;
+        let proposal = RecoveryProposal {
+            recipient: recipient.clone(),
+            proposed_at: now,
+            execute_after,
+        };
+        let key = DataKey::Recovery(grant_id);
+        env.storage().persistent().set(&key, &proposal);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Self::bump_instance(&env);
+
+        events::RecoveryProposed {
+            grant_id,
+            recipient,
+            amount: Self::locked_amount(env.clone(), grant_id)?,
+            proposed_at: now,
+            execute_after,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Vetoes a pending recovery. The grant carries on as if it had never been
+    /// proposed, and a later proposal starts a fresh timelock.
+    ///
+    /// `canceller` must be the grant's sponsor or the escrow admin
+    /// (`NotRecoveryCanceller` otherwise) and must authorise the call: the
+    /// sponsor is the party whose funds are at stake, and the admin keeps the
+    /// ability to withdraw its own proposal.
+    ///
+    /// Emits [`events::RecoveryCancelled`].
+    ///
+    /// Authorises: `canceller`, who must be the sponsor or the admin.
+    pub fn cancel_recovery(env: Env, grant_id: u64, canceller: Address) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        let grant = Self::get_grant_or_err(&env, grant_id)?;
+        if canceller != grant.sponsor && canceller != config.admin {
+            return Err(EscrowError::NotRecoveryCanceller);
+        }
+        canceller.require_auth();
+
+        if !env.storage().persistent().has(&DataKey::Recovery(grant_id)) {
+            return Err(EscrowError::NoPendingRecovery);
+        }
+        Self::clear_recovery(&env, grant_id);
+        Self::bump_instance(&env);
+
+        events::RecoveryCancelled {
+            grant_id,
+            cancelled_by: canceller,
+            cancelled_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Executes a recovery whose timelock has elapsed: sends the grant's
+    /// unreleased terms to the proposal's recipient and closes the grant as
+    /// [`GrantStatus::Recovered`].
+    ///
+    /// Refused before `execute_after` (`RecoveryTimelockActive`) and when no
+    /// proposal is outstanding (`NoPendingRecovery`). The proposal is cleared
+    /// either way, so a recovered grant never retains one.
+    ///
+    /// Emits [`events::RecoveryExecuted`] and
+    /// [`events::GrantLifecycleComplete`].
+    ///
+    /// Authorises: escrow admin.
+    pub fn execute_recovery(env: Env, grant_id: u64) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        // INVARIANT[INV-ESC-005]: only the escrow admin may complete a recovery.
+        config.admin.require_auth();
+
+        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
+        Self::require_active(&grant)?;
+        let proposal: RecoveryProposal = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Recovery(grant_id))
+            .ok_or(EscrowError::NoPendingRecovery)?;
+        if env.ledger().timestamp() < proposal.execute_after {
+            return Err(EscrowError::RecoveryTimelockActive);
+        }
+
+        Self::enter_token_transfer(&env)?;
+        // Effects before interaction: close the grant and drop the proposal
+        // before any transfer, so a reentrant call sees a terminal grant with
+        // nothing left to recover.
+        grant.status = GrantStatus::Recovered;
+        Self::put_grant(&env, grant_id, &grant);
+        Self::clear_recovery(&env, grant_id);
+
+        // One transfer per unreleased term, since a multi-token grant gives
+        // each term its own token. `recovered` is the reported figure and the
+        // grant's totals are single-token, so it counts the grant's own token.
+        let mut recovered: i128 = 0;
+        for term_index in grant.next_term..grant.terms_total {
+            let (token_id, amount) = Self::term_asset(&env, grant_id, term_index, &grant);
+            if amount > 0 {
+                Self::pay(&env, &token_id, &proposal.recipient, amount);
+            }
+            if token_id == grant.token {
+                recovered = recovered.checked_add(amount).ok_or(EscrowError::Overflow)?;
+            }
+        }
+
+        let (total_released, total_refunded) = Self::derived_totals(&env, grant_id, &grant);
+        let total_disputed = grant.total_disputed;
+        Self::change_active_grants(&env, -1)?;
+        Self::update_portfolio(&env, &grant.sponsor, |p| {
+            p.active_grants = p.active_grants.saturating_sub(1);
+            p.recovered_grants += 1;
+        });
+
+        events::RecoveryExecuted {
+            grant_id,
+            recipient: proposal.recipient,
+            amount: recovered,
+            executed_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
+        events::GrantLifecycleComplete {
+            grant_id,
+            status: GrantStatus::Recovered,
+            total_released,
+            total_refunded,
+            total_disputed,
+        }
+        .publish(&env);
+        Self::exit_token_transfer(&env);
+        Ok(())
+    }
+
+    /// Creates a grant that cannot attest any term until `depends_on` has
+    /// released every term of its own.
+    ///
+    /// A multi-year programme is funded as a sequence of phases, and the
+    /// sponsor's intent is that phase two is not attestable before phase one
+    /// has actually been delivered and paid. Funding is not deferred: the
+    /// dependent grant is collateralised the moment it is created, exactly as
+    /// in [`Self::create_grant`]. Only attestation waits.
+    ///
+    /// `depends_on` must name an existing grant that is still `Active` or has
+    /// `Completed`, and cannot be the id this call is about to allocate
+    /// (`InvalidDependency` otherwise). A `Cancelled` predecessor is refused
+    /// outright because it can never complete, and so is one whose record has
+    /// been pruned — in both cases the dependent grant would be permanently
+    /// unattestable.
+    ///
+    /// A predecessor cancelled *after* this grant exists leaves it locked. The
+    /// sponsor's way out is [`Self::cancel_grant`], which returns the
+    /// remainder.
+    ///
+    /// Authorises: `sponsor`. Emits `grant_created`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_dependent_grant(
+        env: Env,
+        sponsor: Address,
+        beneficiary: Address,
+        institution: Address,
+        token_id: Address,
+        term_amount: i128,
+        terms_total: u32,
+        dispute_window: Option<u64>,
+        depends_on: u64,
+    ) -> Result<u64, EscrowError> {
+        // INVARIANT[INV-ESC-005]: only the sponsor can commit its own funds.
+        sponsor.require_auth();
+        let config = Self::config(&env)?;
+
+        // Reject a self-reference or a forward reference before any funds move:
+        // ids are allocated in order, so anything at or past the next id cannot
+        // name an existing predecessor.
+        if depends_on >= Self::next_grant_id(env.clone()) {
+            return Err(EscrowError::InvalidDependency);
+        }
+        // A predecessor that can never complete would lock the dependent grant
+        // for good, so only a live or finished one is accepted.
+        match Self::grant_status(&env, depends_on) {
+            Some(GrantStatus::Active) | Some(GrantStatus::Completed) => {}
+            _ => return Err(EscrowError::InvalidDependency),
+        }
+
+        let grant_id = Self::open_grant(
+            &env,
+            &config,
+            sponsor,
+            beneficiary,
+            institution,
+            token_id,
+            term_amount,
+            terms_total,
+            dispute_window,
+        )?;
+
+        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
+        grant.depends_on = Some(depends_on);
+        Self::put_grant(&env, grant_id, &grant);
+
+        Ok(grant_id)
+    }
+
     /// Changes the per-sponsor grant creation limit.
     ///
     /// Both values must be non-zero. Updating the settings starts a fresh
@@ -1898,151 +2190,76 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
         Self::grant_rate_limit_config(&env)
     }
 
-    // ----- multi-signature governance ---------------------------------------
+    // ----- admin controls ---------------------------------------------------
+    //
+    // Privileged operations take the escrow admin's signature directly. The
+    // admin is a Stellar account, and Stellar accounts already support
+    // weighted N-of-M signing natively (`set_options` signer weights and
+    // thresholds), so a foundation that wants multi-party control makes the
+    // admin a multisig account. Re-implementing that in the contract cost a
+    // second governance path, ~10 KiB of WASM and an admin that could drift
+    // out of sync with the signer set.
 
-    /// Creates a privileged-operation proposal. The proposer's approval is
-    /// recorded immediately.
+    /// Halts attestation, release, dispute settlement and grant creation.
     ///
-    /// Authorises: `proposer`, who must be an authorized signer.
-    pub fn propose_operation(
-        env: Env,
-        proposer: Address,
-        operation: Operation,
-    ) -> Result<u64, EscrowError> {
-        let multisig = Self::require_signer(&env, &proposer)?;
-        let now = env.ledger().timestamp();
-        let proposal_id: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::NextProposalId)
-            .unwrap_or(0);
-        let deadline = now
-            .checked_add(multisig.proposal_ttl)
-            .ok_or(EscrowError::Overflow)?;
-        let mut approvals = Vec::new(&env);
-        approvals.push_back(proposer.clone());
-
-        let proposal = MultiSigProposal {
-            id: proposal_id,
-            operation: operation.clone(),
-            proposer: proposer.clone(),
-            approvals,
-            created_at: now,
-            deadline,
-            epoch: multisig.epoch,
-            executed: false,
-            cancelled: false,
-        };
-        Self::put_proposal(&env, &proposal);
-        env.storage()
-            .instance()
-            .set(&DataKey::NextProposalId, &(proposal_id + 1));
-        Self::bump_instance(&env);
-
-        events::OperationProposed {
-            proposal_id,
-            proposer,
-            operation,
-            deadline,
-            created_at: now,
-        }
-        .publish(&env);
-        Ok(proposal_id)
+    /// Authorises: escrow `admin`.
+    pub fn pause(env: Env) -> Result<(), EscrowError> {
+        Self::set_paused(&env, true)
     }
 
-    /// Adds a distinct signer's approval to a proposal.
+    /// Lifts the circuit breaker.
     ///
-    /// Authorises: `approver`, who must be an authorized signer.
-    pub fn approve_operation(
-        env: Env,
-        approver: Address,
-        proposal_id: u64,
-    ) -> Result<(), EscrowError> {
-        let multisig = Self::require_signer(&env, &approver)?;
-        let mut proposal = Self::get_proposal_or_err(&env, proposal_id)?;
-        Self::require_proposal_live(&env, &proposal, &multisig)?;
+    /// Authorises: escrow `admin`.
+    pub fn unpause(env: Env) -> Result<(), EscrowError> {
+        Self::set_paused(&env, false)
+    }
 
-        let mut index = 0;
-        while index < proposal.approvals.len() {
-            if let Some(existing) = proposal.approvals.get(index) {
-                if existing == approver {
-                    return Err(EscrowError::AlreadyApproved);
-                }
-            }
-            index += 1;
-        }
-        proposal.approvals.push_back(approver.clone());
-        let approvals = proposal.approvals.len();
-        Self::put_proposal(&env, &proposal);
-
-        events::OperationApproved {
-            proposal_id,
-            approver,
-            approvals,
-            threshold: multisig.threshold,
-            approved_at: env.ledger().timestamp(),
+    /// Designates (or clears, with `None`) the tier-2 dispute mediator.
+    ///
+    /// Authorises: escrow `admin`.
+    pub fn set_mediator(env: Env, mediator: Option<Address>) -> Result<(), EscrowError> {
+        Self::config(&env)?.admin.require_auth();
+        let mut tiers = Self::tier_config(&env)?;
+        let old_mediator = tiers.mediator.clone();
+        tiers.mediator = mediator.clone();
+        Self::put_tier_config(&env, &tiers);
+        events::MediatorUpdated {
+            old_mediator,
+            new_mediator: mediator,
+            updated_at: env.ledger().timestamp(),
         }
         .publish(&env);
         Ok(())
     }
 
-    /// Executes a proposal once at least `threshold` distinct signers approved.
+    /// Replaces the dispute-tier timeouts and tier-1 automatic outcome.
     ///
-    /// Authorises: `executor`, who must be an authorized signer in the current
-    /// epoch.
-    pub fn execute_operation(
-        env: Env,
-        executor: Address,
-        proposal_id: u64,
-    ) -> Result<(), EscrowError> {
-        let multisig = Self::require_signer(&env, &executor)?;
-        let mut proposal = Self::get_proposal_or_err(&env, proposal_id)?;
-        Self::require_proposal_live(&env, &proposal, &multisig)?;
-        if proposal.approvals.len() < multisig.threshold {
-            return Err(EscrowError::ThresholdNotMet);
-        }
-
-        // Mark executed before dispatching. A reentrant call through a token
-        // transfer sees a consumed proposal; a failure reverts this write too.
-        proposal.executed = true;
-        Self::put_proposal(&env, &proposal);
-        let operation = proposal.operation.clone();
-        Self::apply_operation(&env, &executor, &operation, proposal_id)?;
-
-        events::OperationExecuted {
-            proposal_id,
-            executor,
-            executed_at: env.ledger().timestamp(),
+    /// Authorises: escrow `admin`.
+    pub fn set_dispute_tiers(env: Env, config: DisputeTierConfig) -> Result<(), EscrowError> {
+        Self::config(&env)?.admin.require_auth();
+        Self::validate_tier_config(&config)?;
+        Self::put_tier_config(&env, &config);
+        events::DisputeTiersUpdated {
+            config,
+            updated_at: env.ledger().timestamp(),
         }
         .publish(&env);
         Ok(())
     }
 
-    /// Withdraws a proposal. Any authorized signer may cancel, which cannot
-    /// bypass the threshold: it only prevents execution.
-    pub fn cancel_operation(
+    /// Settles a dispute that has escalated to tier 3, before its deadline.
+    ///
+    /// Authorises: escrow `admin`.
+    pub fn resolve_tier3(
         env: Env,
-        canceller: Address,
-        proposal_id: u64,
+        grant_id: u64,
+        term_index: u32,
+        release: bool,
     ) -> Result<(), EscrowError> {
-        let _multisig = Self::require_signer(&env, &canceller)?;
-        let mut proposal = Self::get_proposal_or_err(&env, proposal_id)?;
-        if proposal.executed {
-            return Err(EscrowError::ProposalAlreadyExecuted);
-        }
-        if proposal.cancelled {
-            return Err(EscrowError::ProposalCancelled);
-        }
-        proposal.cancelled = true;
-        Self::put_proposal(&env, &proposal);
-
-        events::OperationCancelled {
-            proposal_id,
-            canceller,
-            cancelled_at: env.ledger().timestamp(),
-        }
-        .publish(&env);
-        Ok(())
+        let admin = Self::config(&env)?.admin;
+        admin.require_auth();
+        Self::require_not_paused(&env)?;
+        Self::execute_tier3_resolution(&env, grant_id, term_index, release, &admin)
     }
 
     // ----- tiered dispute escalation ----------------------------------------
@@ -2098,7 +2315,7 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
         Ok(())
     }
 
-    /// Moves a dispute to the N-of-M authority.
+    /// Moves a dispute to tier 3, where the escrow admin decides it.
     ///
     /// From tier 1 this is allowed only after the tier-1 deadline and only when
     /// no mediator is configured. From tier 2 it is allowed after the mediator
@@ -2248,7 +2465,7 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
         )
     }
 
-    /// Permissionless refund after the tier-3 multi-signature deadline passes.
+    /// Permissionless refund after the tier-3 admin deadline passes.
     ///
     /// This is the conservative default for an unresolved final-tier dispute:
     /// funds return to the sponsor rather than remaining frozen indefinitely.
@@ -2626,6 +2843,8 @@ assert_eq!(escrow.get_archived_grant(&grant_id).status, GrantStatus::Cancelled);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -2701,6 +2920,8 @@ assert_eq!(grant.terms_total, 4);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -2761,6 +2982,8 @@ assert_eq!(archived.terms_total, 4);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -2801,6 +3024,8 @@ assert_eq!(portfolio.active_grants, 1);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -2854,6 +3079,8 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Pending);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -2936,6 +3163,8 @@ assert_eq!(escrow.get_terms(&grant_id).len(), 4);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -3017,6 +3246,8 @@ assert_eq!(escrow.settleable(&vec![&env, grant_id]), vec![&env, grant_id]);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -3091,6 +3322,8 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -3117,42 +3350,6 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
             Ok(config) => config.mediator,
             Err(_) => None,
         }
-    }
-
-    pub fn get_multisig_config(env: Env) -> Result<MultiSigConfig, EscrowError> {
-        Self::multisig(&env)
-    }
-
-    pub fn signers(env: Env) -> Vec<Address> {
-        match Self::multisig(&env) {
-            Ok(config) => config.signers,
-            Err(_) => Vec::new(&env),
-        }
-    }
-
-    pub fn threshold(env: Env) -> u32 {
-        match Self::multisig(&env) {
-            Ok(config) => config.threshold,
-            Err(_) => 0,
-        }
-    }
-
-    pub fn is_signer(env: Env, who: Address) -> bool {
-        match Self::multisig(&env) {
-            Ok(config) => Self::contains(&config.signers, &who),
-            Err(_) => false,
-        }
-    }
-
-    pub fn get_proposal(env: Env, proposal_id: u64) -> Result<MultiSigProposal, EscrowError> {
-        Self::get_proposal_or_err(&env, proposal_id)
-    }
-
-    pub fn next_proposal_id(env: Env) -> u64 {
-        env.storage()
-            .instance()
-            .get(&DataKey::NextProposalId)
-            .unwrap_or(0)
     }
 
     pub fn is_paused(env: Env) -> bool {
@@ -3310,6 +3507,11 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
         config.max_batch_size = max_batch_size;
         env.storage().instance().set(&DataKey::Config, &config);
         Self::bump_instance(&env);
+        events::BatchSizeUpdated {
+            max_batch_size,
+            updated_at: env.ledger().timestamp(),
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -3341,6 +3543,8 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
 # let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
 # let token_id = sac.address();
 # token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &10_000_0000000);
+# escrow.allow_token(&token_id);
+# registry.set_escrow(&escrow_id);
 # registry.register(&institution, &Address::generate(&env), &String::from_str(&env, "Kigali Technical College"), &String::from_str(&env, "RW"));
 # registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
 # registry.begin_verification(&institution);
@@ -3507,8 +3711,6 @@ assert_eq!(escrow.next_grant_id(), 0);
         admin: Address,
         registry: Address,
         dispute_window: u64,
-        signers: Vec<Address>,
-        threshold: u32,
     ) -> Result<(), EscrowError> {
         if env.storage().instance().has(&DataKey::Config) {
             return Err(EscrowError::AlreadyInitialized);
@@ -3516,8 +3718,6 @@ assert_eq!(escrow.next_grant_id(), 0);
         if dispute_window == 0 {
             return Err(EscrowError::InvalidDisputeWindow);
         }
-        Self::validate_signers(&signers, threshold)?;
-
         env.storage().instance().set(
             &DataKey::Config,
             &Config {
@@ -3531,21 +3731,17 @@ assert_eq!(escrow.next_grant_id(), 0);
         env.storage()
             .instance()
             .set(&DataKey::Version, &String::from_str(env, CONTRACT_VERSION));
-        Self::put_multisig(
-            env,
-            &MultiSigConfig {
-                signers,
-                threshold,
-                epoch: 1,
-                proposal_ttl: DEFAULT_PROPOSAL_TTL,
+        env.storage().instance().set(
+            &DataKey::GrantRateLimitConfig,
+            &GrantRateLimitConfig {
+                max_grants: DEFAULT_MAX_GRANTS_PER_WINDOW,
+                window_ledgers: DEFAULT_GRANT_RATE_LIMIT_WINDOW_LEDGERS,
+                generation: 0,
             },
         );
         Self::put_tier_config(env, &Self::default_tier_config());
         Self::put_analytics(env, &Analytics::empty());
         env.storage().instance().set(&DataKey::Paused, &false);
-        env.storage()
-            .instance()
-            .set(&DataKey::NextProposalId, &0u64);
         env.storage()
             .instance()
             .set(&DataKey::NextAmendmentId, &0u64);
@@ -3559,107 +3755,6 @@ assert_eq!(escrow.next_grant_id(), 0);
         }
         .publish(env);
         Ok(())
-    }
-
-    /// Shared body of `create_grant` and `clone_grant`: validates every
-    /// argument, pulls the full commitment into escrow and records the grant.
-    fn create_grant_internal(
-        env: &Env,
-        sponsor: Address,
-        beneficiary: Address,
-        institution: Address,
-        token_id: Address,
-        term_amount: i128,
-        terms_total: u32,
-    ) -> Result<u64, EscrowError> {
-        let config = Self::config(env)?;
-        Self::require_not_self(env, &sponsor)?;
-        Self::require_not_self(env, &beneficiary)?;
-        Self::require_not_self(env, &institution)?;
-        Self::require_not_self(env, &token_id)?;
-        if token_id == config.registry {
-            return Err(EscrowError::InvalidToken);
-        }
-        if term_amount <= 0 {
-            return Err(EscrowError::InvalidAmount);
-        }
-        if terms_total == 0 {
-            return Err(EscrowError::InvalidTermCount);
-        }
-        if terms_total > MAX_TERMS {
-            return Err(EscrowError::TooManyTerms);
-        }
-
-        let registry_client = RegistryClient::new(env, &config.registry);
-        if !registry_client.is_verified(&institution) {
-            return Err(EscrowError::InstitutionNotVerified);
-        }
-
-        let total = term_amount
-            .checked_mul(i128::from(terms_total))
-            .ok_or(EscrowError::Overflow)?;
-
-        token::TokenClient::new(env, &token_id).transfer(
-            &sponsor,
-            env.current_contract_address(),
-            &total,
-        );
-
-        let grant_id: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::NextGrantId)
-            .unwrap_or(0);
-        let grant = Grant {
-            sponsor: sponsor.clone(),
-            beneficiary: beneficiary.clone(),
-            institution: institution.clone(),
-            token: token_id.clone(),
-            term_amount,
-            terms_total,
-            next_term: 0,
-            status: GrantStatus::Active,
-            created_at: env.ledger().timestamp(),
-            total_released: 0,
-            total_refunded: 0,
-            total_disputed: 0,
-            dispute_window: config.dispute_window,
-            depends_on: None,
-        };
-        Self::put_grant(env, grant_id, &grant);
-        let beneficiary_key = DataKey::BeneficiaryGrants(beneficiary.clone());
-        let mut beneficiary_grants: Vec<u64> = env
-            .storage()
-            .persistent()
-            .get(&beneficiary_key)
-            .unwrap_or_else(|| Vec::new(env));
-        beneficiary_grants.push_back(grant_id);
-        env.storage()
-            .persistent()
-            .set(&beneficiary_key, &beneficiary_grants);
-        env.storage().persistent().extend_ttl(
-            &beneficiary_key,
-            ENTRY_TTL_THRESHOLD,
-            ENTRY_TTL_EXTEND,
-        );
-        env.storage()
-            .instance()
-            .set(&DataKey::NextGrantId, &(grant_id + 1));
-        Self::bump_instance(env);
-
-        events::GrantCreated {
-            grant_id,
-            sponsor,
-            institution,
-            beneficiary,
-            token: token_id,
-            term_amount,
-            terms_total,
-            total_funded: total,
-        }
-        .publish(env);
-
-        Ok(grant_id)
     }
 
     /// Rejects an address that would make the contract call itself.
@@ -3709,163 +3804,21 @@ assert_eq!(escrow.next_grant_id(), 0);
         }
     }
 
-    fn validate_signers(signers: &Vec<Address>, threshold: u32) -> Result<(), EscrowError> {
-        if signers.is_empty() || signers.len() > MAX_SIGNERS {
-            return Err(EscrowError::InvalidSignerSet);
+    // ----- admin internals --------------------------------------------------
+
+    fn set_paused(env: &Env, paused: bool) -> Result<(), EscrowError> {
+        Self::config(env)?.admin.require_auth();
+        if Self::paused(env) == paused {
+            return Err(EscrowError::InvalidOperation);
         }
-        if threshold == 0 || threshold > signers.len() {
-            return Err(EscrowError::InvalidThreshold);
+        env.storage().instance().set(&DataKey::Paused, &paused);
+        Self::bump_instance(env);
+        events::CircuitBreakerChanged {
+            paused,
+            changed_at: env.ledger().timestamp(),
         }
-        let mut i = 0;
-        while i < signers.len() {
-            let mut j = i + 1;
-            while j < signers.len() {
-                if signers.get(i) == signers.get(j) {
-                    return Err(EscrowError::InvalidSignerSet);
-                }
-                j += 1;
-            }
-            i += 1;
-        }
+        .publish(env);
         Ok(())
-    }
-
-    // ----- multi-signature internals ---------------------------------------
-
-    fn apply_operation(
-        env: &Env,
-        executor: &Address,
-        operation: &Operation,
-        proposal_id: u64,
-    ) -> Result<(), EscrowError> {
-        let now = env.ledger().timestamp();
-        match operation {
-            Operation::ResolveDispute(grant_id, term_index, release) => {
-                Self::require_not_paused(env)?;
-                Self::execute_tier3_resolution(env, *grant_id, *term_index, *release, executor)
-            }
-            Operation::Pause => {
-                if Self::paused(env) {
-                    return Err(EscrowError::InvalidOperation);
-                }
-                env.storage().instance().set(&DataKey::Paused, &true);
-                Self::bump_instance(env);
-                events::CircuitBreakerChanged {
-                    paused: true,
-                    proposal_id,
-                    changed_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::Unpause => {
-                if !Self::paused(env) {
-                    return Err(EscrowError::InvalidOperation);
-                }
-                env.storage().instance().set(&DataKey::Paused, &false);
-                Self::bump_instance(env);
-                events::CircuitBreakerChanged {
-                    paused: false,
-                    proposal_id,
-                    changed_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::AddSigner(signer) => {
-                let mut multisig = Self::multisig(env)?;
-                if Self::contains(&multisig.signers, signer) {
-                    return Err(EscrowError::DuplicateSigner);
-                }
-                if multisig.signers.len() >= MAX_SIGNERS {
-                    return Err(EscrowError::InvalidSignerSet);
-                }
-                multisig.signers.push_back(signer.clone());
-                multisig.epoch = multisig.epoch.checked_add(1).ok_or(EscrowError::Overflow)?;
-                Self::put_multisig(env, &multisig);
-                events::SignerAdded {
-                    signer: signer.clone(),
-                    threshold: multisig.threshold,
-                    epoch: multisig.epoch,
-                    added_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::RemoveSigner(signer) => {
-                let mut multisig = Self::multisig(env)?;
-                let index =
-                    Self::index_of(&multisig.signers, signer).ok_or(EscrowError::SignerNotFound)?;
-                if multisig.signers.len() <= 1 {
-                    return Err(EscrowError::InvalidSignerSet);
-                }
-                let mut remaining = Vec::new(env);
-                let mut i = 0;
-                while i < multisig.signers.len() {
-                    if i != index {
-                        if let Some(existing) = multisig.signers.get(i) {
-                            remaining.push_back(existing);
-                        }
-                    }
-                    i += 1;
-                }
-                if multisig.threshold > remaining.len() {
-                    return Err(EscrowError::InvalidThreshold);
-                }
-                multisig.signers = remaining;
-                multisig.epoch = multisig.epoch.checked_add(1).ok_or(EscrowError::Overflow)?;
-                Self::put_multisig(env, &multisig);
-                events::SignerRemoved {
-                    signer: signer.clone(),
-                    threshold: multisig.threshold,
-                    epoch: multisig.epoch,
-                    removed_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::SetThreshold(new_threshold) => {
-                let mut multisig = Self::multisig(env)?;
-                if *new_threshold == 0 || *new_threshold > multisig.signers.len() {
-                    return Err(EscrowError::InvalidThreshold);
-                }
-                let old_threshold = multisig.threshold;
-                multisig.threshold = *new_threshold;
-                multisig.epoch = multisig.epoch.checked_add(1).ok_or(EscrowError::Overflow)?;
-                Self::put_multisig(env, &multisig);
-                events::ThresholdUpdated {
-                    old_threshold,
-                    new_threshold: *new_threshold,
-                    epoch: multisig.epoch,
-                    updated_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::SetMediator(mediator) => {
-                let mut tiers = Self::tier_config(env)?;
-                let old_mediator = tiers.mediator.clone();
-                tiers.mediator = mediator.clone();
-                Self::put_tier_config(env, &tiers);
-                events::MediatorUpdated {
-                    old_mediator,
-                    new_mediator: mediator.clone(),
-                    updated_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-            Operation::SetDisputeTiers(config) => {
-                Self::validate_tier_config(config)?;
-                Self::put_tier_config(env, config);
-                events::DisputeTiersUpdated {
-                    config: config.clone(),
-                    updated_at: now,
-                }
-                .publish(env);
-                Ok(())
-            }
-        }
     }
 
     fn execute_tier3_resolution(
@@ -3895,126 +3848,6 @@ assert_eq!(escrow.next_grant_id(), 0);
         )
     }
 
-    fn require_signer(env: &Env, who: &Address) -> Result<MultiSigConfig, EscrowError> {
-        who.require_auth();
-        let multisig = Self::multisig(env)?;
-        if !Self::contains(&multisig.signers, who) {
-            return Err(EscrowError::NotASigner);
-        }
-        Ok(multisig)
-    }
-
-    fn require_proposal_live(
-        env: &Env,
-        proposal: &MultiSigProposal,
-        multisig: &MultiSigConfig,
-    ) -> Result<(), EscrowError> {
-        if proposal.executed {
-            return Err(EscrowError::ProposalAlreadyExecuted);
-        }
-        if proposal.cancelled {
-            return Err(EscrowError::ProposalCancelled);
-        }
-        if proposal.epoch != multisig.epoch {
-            return Err(EscrowError::ProposalStale);
-        }
-        if env.ledger().timestamp() > proposal.deadline {
-            return Err(EscrowError::ProposalExpired);
-        }
-        Ok(())
-    }
-
-    fn multisig(env: &Env) -> Result<MultiSigConfig, EscrowError> {
-        let key = DataKey::MultiSigConfig;
-        if let Some(config) = env.storage().persistent().get::<_, MultiSigConfig>(&key) {
-            env.storage()
-                .persistent()
-                .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-            return Ok(config);
-        }
-        // Deployments created before multi-signature support have only
-        // `Config.admin`; treat it as a 1-of-1 authority until governance
-        // writes an explicit signer set.
-        let config = Self::config(env)?;
-        let mut signers = Vec::new(env);
-        signers.push_back(config.admin);
-        Ok(MultiSigConfig {
-            signers,
-            threshold: 1,
-            epoch: 1,
-            proposal_ttl: DEFAULT_PROPOSAL_TTL,
-        })
-    }
-
-    fn put_multisig(env: &Env, multisig: &MultiSigConfig) {
-        let key = DataKey::MultiSigConfig;
-        env.storage().persistent().set(&key, multisig);
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-        Self::sync_admin(env, multisig);
-        Self::bump_instance(env);
-    }
-
-    fn sync_admin(env: &Env, multisig: &MultiSigConfig) {
-        if let (Some(first), Some(mut config)) = (
-            multisig.signers.first(),
-            env.storage().instance().get::<_, Config>(&DataKey::Config),
-        ) {
-            if config.admin != first {
-                config.admin = first;
-                env.storage().instance().set(&DataKey::Config, &config);
-            }
-        }
-    }
-
-    fn contains(list: &Vec<Address>, who: &Address) -> bool {
-        let mut i = 0;
-        while i < list.len() {
-            if let Some(existing) = list.get(i) {
-                if &existing == who {
-                    return true;
-                }
-            }
-            i += 1;
-        }
-        false
-    }
-
-    fn index_of(list: &Vec<Address>, who: &Address) -> Option<u32> {
-        let mut i = 0;
-        while i < list.len() {
-            if let Some(existing) = list.get(i) {
-                if &existing == who {
-                    return Some(i);
-                }
-            }
-            i += 1;
-        }
-        None
-    }
-
-    fn put_proposal(env: &Env, proposal: &MultiSigProposal) {
-        let key = DataKey::Proposal(proposal.id);
-        env.storage().persistent().set(&key, proposal);
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-    }
-
-    fn get_proposal_or_err(env: &Env, proposal_id: u64) -> Result<MultiSigProposal, EscrowError> {
-        let key = DataKey::Proposal(proposal_id);
-        let proposal: MultiSigProposal = env
-            .storage()
-            .persistent()
-            .get(&key)
-            .ok_or(EscrowError::ProposalNotFound)?;
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-        Ok(proposal)
-    }
-
     // ----- dispute internals -----------------------------------------------
 
     fn settle_dispute(
@@ -4036,40 +3869,65 @@ assert_eq!(escrow.next_grant_id(), 0);
         }
         let now = env.ledger().timestamp();
 
+        Self::enter_token_transfer(env)?;
+        // Read once: the outcome moves the same amount, in the term's own
+        // token, whichever way it goes. A multi-token grant gives each term its
+        // own asset, and the grant's totals are single-token figures, so they
+        // move only when the term pays in the grant's own token.
+        let (token_id, amount) = Self::term_owed(env, grant_id, term_index, &grant);
+        let counts_toward_totals = token_id == grant.token;
+
         if release {
+            // INVARIANT[INV-ESC-006]: a released dispute pays the registry
+            // payout address, never the caller.
             let payout = RegistryClient::new(env, &config.registry).payout_of(&grant.institution);
-            Self::pay(env, &grant.token, &payout, grant.term_amount);
-            grant.total_released = grant
-                .total_released
-                .checked_add(grant.term_amount)
-                .ok_or(EscrowError::Overflow)?;
+            Self::pay(env, &token_id, &payout, amount);
+            if counts_toward_totals {
+                grant.total_released = grant
+                    .total_released
+                    .checked_add(amount)
+                    .ok_or(EscrowError::Overflow)?;
+                Self::record_release(env, amount, now, term.attested_at)?;
+            }
             term.status = TermStatus::Released;
-            Self::record_release(env, grant.term_amount, now, term.attested_at)?;
         } else {
-            Self::pay(env, &grant.token, &grant.sponsor, grant.term_amount);
-            grant.total_refunded = grant
-                .total_refunded
-                .checked_add(grant.term_amount)
-                .ok_or(EscrowError::Overflow)?;
+            Self::pay(env, &token_id, &grant.sponsor, amount);
+            if counts_toward_totals {
+                grant.total_refunded = grant
+                    .total_refunded
+                    .checked_add(amount)
+                    .ok_or(EscrowError::Overflow)?;
+                Self::record_refund(env, amount)?;
+            }
             term.status = TermStatus::Refunded;
-            Self::record_refund(env, grant.term_amount)?;
             events::TermRefunded {
                 grant_id,
                 term_index,
                 sponsor: grant.sponsor.clone(),
-                amount: grant.term_amount,
+                amount,
             }
             .publish(env);
         }
+        Self::update_portfolio(env, &grant.sponsor, |p| {
+            p.pending_disputes = p.pending_disputes.saturating_sub(1);
+            if counts_toward_totals {
+                if release {
+                    p.total_released += amount;
+                } else {
+                    p.total_refunded += amount;
+                }
+            }
+        });
         Self::put_term(env, grant_id, term_index, &term);
         Self::mark_dispute_resolved(env, grant_id, term_index);
         Self::advance(env, grant_id, &mut grant)?;
+        Self::exit_token_transfer(env);
 
         events::DisputeResolved {
             grant_id,
             term_index,
             released: release,
-            amount: grant.term_amount,
+            amount,
         }
         .publish(env);
 
@@ -4079,7 +3937,7 @@ assert_eq!(escrow.next_grant_id(), 0);
                 term_index,
                 tier: resolved_tier,
                 released: release,
-                amount: grant.term_amount,
+                amount,
                 resolved_by: actor,
                 resolved_at: now,
             }
@@ -4590,18 +4448,29 @@ assert_eq!(escrow.next_grant_id(), 0);
         let mut grant = due.grant;
         let mut term = due.term;
 
-        Self::pay(env, &grant.token, &due.payout, grant.term_amount);
+        // One read, reused for the transfer, the running total and the event.
+        // A multi-token grant gives each term its own asset, and the grant's
+        // totals are single-token figures, so they move only when the term pays
+        // in the grant's own token.
+        let (token_id, amount) = Self::term_owed(env, grant_id, due.term_index, &grant);
 
+        // Effects before interaction, matching release_term and sweep.
         term.status = TermStatus::Released;
         Self::put_term(env, grant_id, due.term_index, &term);
-        grant.total_released += grant.term_amount;
-        Self::advance(env, grant_id, &mut grant);
+        if token_id == grant.token {
+            grant.total_released = grant
+                .total_released
+                .checked_add(amount)
+                .ok_or(EscrowError::Overflow)?;
+        }
+        Self::advance(env, grant_id, &mut grant)?;
+        Self::pay(env, &token_id, &due.payout, amount);
 
         events::TermReleased {
             grant_id,
             term_index: due.term_index,
             payout: due.payout,
-            amount: grant.term_amount,
+            amount,
         }
         .publish(env);
         Ok(())
@@ -4790,21 +4659,83 @@ assert_eq!(escrow.next_grant_id(), 0);
     /// 12-term grant costs one storage entry instead of thirteen. Stored
     /// terms are extended on read, like grants, so periodic reads keep an
     /// attested term alive across a multi-year grant.
+    /// Reads one term out of the packed per-grant entries.
+    ///
+    /// Term state lives in two entries per grant rather than one per term: a
+    /// bitmap of three-bit statuses (`DataKey::TermStates`) and a vector of
+    /// attestation metadata (`DataKey::TermRecords`). A 120-term grant
+    /// therefore costs a constant number of ledger entries and TTL extensions
+    /// instead of 120. `put_term` has always written this layout; its matching
+    /// reader was lost in a merge, leaving reads pointed at the old per-term
+    /// `DataKey::Term` entries that nothing writes any more.
     fn load_term(env: &Env, grant_id: u64, term_index: u32) -> Term {
-        let key = DataKey::Term(grant_id, term_index);
-        match env.storage().persistent().get::<_, Term>(&key) {
-            Some(term) => {
-                env.storage()
-                    .persistent()
-                    .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
-                term
+        let status = Self::term_status(env, grant_id, term_index);
+
+        let record_key = DataKey::TermRecords(grant_id);
+        let record = match env
+            .storage()
+            .persistent()
+            .get::<_, Vec<TermRecord>>(&record_key)
+        {
+            Some(records) => {
+                env.storage().persistent().extend_ttl(
+                    &record_key,
+                    ENTRY_TTL_THRESHOLD,
+                    ENTRY_TTL_EXTEND,
+                );
+                records.get(term_index)
             }
+            None => None,
+        };
+
+        match record {
+            Some(record) => Term {
+                status,
+                attested_at: record.attested_at,
+                release_after: record.release_after,
+                evidence_hash: record.evidence_hash,
+            },
             None => Term {
-                status: TermStatus::Pending,
+                status,
                 attested_at: 0,
                 release_after: 0,
                 evidence_hash: None,
             },
+        }
+    }
+
+    /// Decodes one term's status from the packed bitmap. An index that was
+    /// never written reads as `Pending`.
+    fn term_status(env: &Env, grant_id: u64, term_index: u32) -> TermStatus {
+        let state_key = DataKey::TermStates(grant_id);
+        let states: Vec<u32> = match env.storage().persistent().get(&state_key) {
+            Some(states) => {
+                env.storage().persistent().extend_ttl(
+                    &state_key,
+                    ENTRY_TTL_THRESHOLD,
+                    ENTRY_TTL_EXTEND,
+                );
+                states
+            }
+            None => return TermStatus::Pending,
+        };
+        let word_index = term_index / TERMS_PER_STATE_WORD;
+        let word = match states.get(word_index) {
+            Some(word) => word,
+            None => return TermStatus::Pending,
+        };
+        let shift = (term_index % TERMS_PER_STATE_WORD) * TERM_STATUS_BITS;
+        Self::status_from_bits((word >> shift) & TERM_STATUS_MASK)
+    }
+
+    /// Inverse of [`Self::status_bits`].
+    fn status_from_bits(bits: u32) -> TermStatus {
+        match bits {
+            1 => TermStatus::Attested,
+            2 => TermStatus::Disputed,
+            3 => TermStatus::Released,
+            4 => TermStatus::Refunded,
+            _ => TermStatus::Pending,
         }
     }
 
@@ -4866,6 +4797,15 @@ assert_eq!(escrow.next_grant_id(), 0);
     /// `sponsor`; a second `require_auth` in the same frame would need a second
     /// signature.
     #[allow(clippy::too_many_arguments)]
+    /// Shared creation path for every attestation-released grant:
+    /// `create_grant`, `create_grant_from_template`, `clone_grant` and
+    /// `create_dependent_grant`.
+    ///
+    /// Validation, then state, then the transfer (effects before interaction),
+    /// all inside the reentrancy guard — the same order as
+    /// `create_scheduled_grant`, which is the sibling path for schedule-
+    /// released grants.
+    #[allow(clippy::too_many_arguments)]
     fn open_grant(
         env: &Env,
         config: &Config,
@@ -4875,29 +4815,72 @@ assert_eq!(escrow.next_grant_id(), 0);
         token_id: Address,
         term_amount: i128,
         terms_total: u32,
+        dispute_window: Option<u64>,
     ) -> Result<u64, EscrowError> {
+        Self::require_not_paused(env)?;
+
+        // An address that would make the contract call itself, or the registry
+        // standing in for a token, is rejected before anything else happens.
+        Self::require_not_self(env, &sponsor)?;
+        Self::require_not_self(env, &beneficiary)?;
+        Self::require_not_self(env, &institution)?;
+        Self::require_not_self(env, &token_id)?;
+        if token_id == config.registry {
+            return Err(EscrowError::InvalidToken);
+        }
+        if !Self::is_token_allowed(env.clone(), token_id.clone()) {
+            // A token the admin never allowed and an address that is not a
+            // token at all are different mistakes, and the sponsor can only fix
+            // the second one. Prove the address answers the token interface
+            // before blaming the allowlist, so a typo or a plain account
+            // address reports `InvalidToken` rather than looking like a policy
+            // decision the admin could reverse. Nothing has moved at this point
+            // and the call is a read, so the worst case is a wasted query.
+            Self::validate_token(env, &token_id)?;
+            return Err(EscrowError::TokenNotAllowed);
+        }
         if term_amount <= 0 {
             return Err(EscrowError::InvalidAmount);
         }
         if terms_total == 0 {
             return Err(EscrowError::InvalidTermCount);
         }
+        if terms_total > MAX_TERMS {
+            return Err(EscrowError::TooManyTerms);
+        }
+        // A per-grant window is the sponsor's protection: it sets how long they
+        // have to contest an attestation before it pays out. Validate it where
+        // the grant is written, so an out-of-range value is refused rather than
+        // silently replaced by the contract-wide default.
+        let grant_dispute_window = match dispute_window {
+            Some(seconds) => {
+                if !(MIN_DISPUTE_WINDOW..=MAX_DISPUTE_WINDOW).contains(&seconds) {
+                    return Err(EscrowError::InvalidDisputeWindow);
+                }
+                seconds
+            }
+            None => config.dispute_window,
+        };
+
+        Self::enter_token_transfer(env)?;
+        Self::charge_grant_rate_limit(env, &sponsor)?;
 
         let registry_client = RegistryClient::new(env, &config.registry);
         if !registry_client.is_verified(&institution) {
             return Err(EscrowError::InstitutionNotVerified);
         }
+        // Proves the address is a token contract before any funds move.
+        Self::validate_token(env, &token_id)?;
 
+        // INVARIANT[INV-ESC-010]: the commitment is computed with checked
+        // arithmetic and rejected on overflow before any transfer happens.
         let total = term_amount
             .checked_mul(i128::from(terms_total))
             .ok_or(EscrowError::Overflow)?;
 
-        token::TokenClient::new(env, &token_id).transfer(
-            &sponsor,
-            env.current_contract_address(),
-            &total,
-        );
-
+        // INVARIANT[INV-ESC-001]: the full commitment enters the contract in
+        // the same call that creates the grant, so no active grant is
+        // underfunded.
         let grant_id: u64 = env
             .storage()
             .instance()
@@ -4916,14 +4899,40 @@ assert_eq!(escrow.next_grant_id(), 0);
             total_released: 0,
             total_refunded: 0,
             total_disputed: 0,
-            dispute_window: config.dispute_window,
+            dispute_window: grant_dispute_window,
             depends_on: None,
         };
+
+        // Effects before interaction: record the grant and every index before
+        // calling the token. A trap rolls each write back.
         Self::put_grant(env, grant_id, &grant);
+        Self::index_beneficiary(env, &beneficiary, grant_id);
+        Self::index_sponsor_grant(env, &sponsor, grant_id)?;
+        Self::append_index(
+            env,
+            &DataKey::InstitutionGrants(institution.clone()),
+            grant_id,
+        );
         env.storage()
             .instance()
+            // INVARIANT[INV-ESC-009]: the id came from a counter that only ever
+            // increases, so ids are unique and never reused.
             .set(&DataKey::NextGrantId, &(grant_id + 1));
+        Self::add_locked(env, total)?;
+        Self::change_active_grants(env, 1)?;
+        Self::update_portfolio(env, &sponsor, |p| {
+            p.total_funded += total;
+            p.active_grants += 1;
+        });
         Self::bump_instance(env);
+
+        token::TokenClient::new(env, &token_id).transfer(
+            &sponsor,
+            env.current_contract_address(),
+            &total,
+        );
+        #[cfg(any(test, debug_assertions))]
+        Self::debug_assert_balance_conservation(env, &token_id);
 
         events::GrantCreated {
             grant_id,
@@ -4936,15 +4945,14 @@ assert_eq!(escrow.next_grant_id(), 0);
             total_funded: total,
         }
         .publish(env);
+        Self::exit_token_transfer(env);
 
         Ok(grant_id)
     }
 
+    /// Writes one term into the packed per-grant entries read by
+    /// [`Self::load_term`].
     fn put_term(env: &Env, grant_id: u64, term_index: u32, term: &Term) {
-        if term.status == TermStatus::Pending {
-            return;
-        }
-
         let state_key = DataKey::TermStates(grant_id);
         let mut states: Vec<u32> = env
             .storage()
@@ -5192,6 +5200,48 @@ assert_eq!(escrow.next_grant_id(), 0);
             Self::change_active_grants(env, -1)?;
         }
         Self::put_grant(env, grant_id, grant);
+        Ok(())
+    }
+
+    /// Counts one grant against the sponsor's per-window creation limit, or
+    /// fails with `RateLimitExceeded`.
+    ///
+    /// Every creation path goes through here, so the counter cannot be checked
+    /// without also being incremented — reading it without writing it back,
+    /// which is what this replaced, left the limit permanently unreachable.
+    /// The window is derived from the ledger sequence, so it advances without a
+    /// stored timer, and a `generation` bump from `set_grant_rate_limit`
+    /// invalidates counters recorded under the previous policy.
+    fn charge_grant_rate_limit(env: &Env, sponsor: &Address) -> Result<(), EscrowError> {
+        let rate_limit = Self::grant_rate_limit_config(env)?;
+        let window_index = env.ledger().sequence() / rate_limit.window_ledgers;
+        let key = DataKey::SponsorGrantRateLimit(sponsor.clone());
+        let previous: Option<SponsorGrantRateLimit> = env.storage().persistent().get(&key);
+
+        let count = match previous {
+            Some(previous)
+                if previous.generation == rate_limit.generation
+                    && previous.window_index == window_index =>
+            {
+                if previous.count >= rate_limit.max_grants {
+                    return Err(EscrowError::RateLimitExceeded);
+                }
+                previous.count + 1
+            }
+            _ => 1,
+        };
+
+        env.storage().persistent().set(
+            &key,
+            &SponsorGrantRateLimit {
+                window_index,
+                generation: rate_limit.generation,
+                count,
+            },
+        );
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
         Ok(())
     }
 

@@ -46,9 +46,12 @@ fn setup() -> Fixture<'static> {
     let escrow_id = env.register(TuitionEscrow, ());
     let escrow = TuitionEscrowClient::new(&env, &escrow_id);
     escrow.initialize(&escrow_admin, &registry_id, &WINDOW);
+    // Reputation reports are only accepted from an escrow the registry knows.
+    registry.set_escrow(&escrow_id);
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
     token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &SPONSOR_FUNDING);
+    escrow.allow_token(&token_id);
     registry.register(
         &institution,
         &school_payout,
@@ -94,11 +97,15 @@ impl Fixture<'_> {
                 .storage()
                 .persistent()
                 .get_ttl(&DataKey::Grant(grant_id));
+            // Term state is packed per grant now: a status bitmap and a
+            // metadata vector, rather than one entry per term. The metadata
+            // entry is the one that carries this term's timestamps, and a read
+            // of either extends both.
             let term = self
                 .env
                 .storage()
                 .persistent()
-                .get_ttl(&DataKey::Term(grant_id, 0));
+                .get_ttl(&DataKey::TermRecords(grant_id));
             let instance = self.env.storage().instance().get_ttl();
             (grant, term, instance)
         })

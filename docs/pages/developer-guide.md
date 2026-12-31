@@ -226,19 +226,19 @@ each entry are documented in the [storage reference](storage-reference.md).
 ## Local quickstart integration
 
 `scripts/local_integration.sh` starts a pinned `stellar/quickstart` container
-(Docker, protocol 30), builds both contracts for `wasm32v1-none`, then runs the
-end-to-end lifecycle test from `scripts/local_smoke_test.sh`. That test deploys
-the native Stellar Asset Contract, the registry and the escrow, registers and
-verifies an institution, creates and funds a grant, attests a term, waits out
-the dispute window, sweeps the payout, and asserts the final records and token
-balances. Every call goes through the container's RPC; nothing is mocked.
+(Docker, protocol 30) and runs `scripts/demo.sh` against it with `BUILD=1`:
+the same lifecycle judges run on testnet, built from this checkout. It deploys
+both contracts, issues a test asset and its Stellar Asset Contract, onboards and
+verifies an institution, then runs a release path (attest, wait out the dispute
+window, release, cancel and refund the rest) and a dispute path (attest,
+dispute, admin refund), checking every balance. Every call goes through the
+container's RPC; nothing is mocked.
 
 Requirements: Docker running, Rust 1.96 with the `wasm32v1-none` target, and
 Stellar CLI 30.1.0 on `PATH` (or `STELLAR_BIN`). CI installs the pinned CLI
 release and uses the same scripts.
 
 ```bash
-cargo build --release --target wasm32v1-none --workspace
 ./scripts/local_integration.sh
 ```
 
@@ -249,16 +249,15 @@ QUICKSTART_PORT=8001 ./scripts/local_integration.sh   # 8000 already in use
 DOCKER="sudo docker" ./scripts/local_integration.sh   # docker needs sudo
 ```
 
-To run just the lifecycle test against an already-running network:
+To run just the lifecycle against an already-running network:
 
 ```bash
-cargo build --release --target wasm32v1-none --workspace
-RPC_URL=http://localhost:8000/rpc \
-  FRIENDBOT_URL=http://localhost:8000/friendbot \
-  ./scripts/local_smoke_test.sh
+BUILD=1 STELLAR_RPC_URL=http://localhost:8000/rpc \
+  STELLAR_NETWORK_PASSPHRASE='Standalone Network ; February 2017' \
+  FRIENDBOT_URL=http://localhost:8000/friendbot ./scripts/demo.sh
 ```
 
-The scripts keep keys and network configuration in a temporary `XDG_CONFIG_HOME`
+The demo keeps keys and network configuration in a temporary `--config-dir`
 that is deleted on exit. The container is removed on success and on failure;
 failures print the last 200 container log lines. The quickstart image digest,
 protocol version and Stellar CLI version are pinned in the script and workflow,

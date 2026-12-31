@@ -173,13 +173,15 @@ fn suspend_blocks_payout_lookup() {
 
     client.suspend(&school);
 
-    // Suspension has a 24-hour (86400s) grace period.
-    assert!(
-        client.is_verified(&school),
-        "should be active during appeal window"
-    );
+    // Suspension takes effect at once, in both predicates the escrow relies
+    // on: no new grant can name the institution and no term can be released
+    // to it. A grace period in `is_verified` alone would have disagreed with
+    // `payout_of`, which refuses a suspended record from the first ledger.
+    assert!(!client.is_verified(&school));
+    let err = client.try_payout_of(&school).err().unwrap().unwrap();
+    assert_eq!(err, RegistryError::InvalidStatus);
 
-    // After 24 hours, it is fully suspended.
+    // It does not wear off with time either.
     let mut info = env.ledger().get();
     info.timestamp += 86401;
     env.ledger().set(info);
@@ -671,14 +673,11 @@ fn stats_agree_with_count_and_verified_flags() {
     assert_eq!(stats.total_count, 4);
     assert_eq!(stats.verified_count, 2);
 
-    // Suspension carries a 24-hour appeal window during which is_verified
-    // still reports true, so step past it before comparing the flags with the
-    // counters. verified_count drops at suspension time, which is what makes
-    // the counter and the flag disagree until the window closes.
-    let mut info = env.ledger().get();
-    info.timestamp += 86401;
-    env.ledger().set(info);
-
+    // `verified_count` drops at suspension time and so does `is_verified`, so
+    // the counter and the per-record flag agree from the same ledger. They
+    // used not to: an appeal window in `is_verified` alone kept reporting a
+    // suspended institution as verified for a day after the count had already
+    // dropped.
     assert!(!client.is_verified(&first));
     assert!(client.is_verified(&second));
     assert!(client.is_verified(&third));
@@ -1106,8 +1105,9 @@ fn full_state_machine_walk_emits_one_event_per_transition() {
         client.get_institution(&school).status,
         InstitutionStatus::Suspended
     );
-    // Stays true until the appeal window closes; payouts are blocked at once.
-    assert!(client.is_verified(&school));
+    // Suspension lands in both predicates at once, so the escrow sees one
+    // consistent answer: no new grant, no new attestation, no payout.
+    assert!(!client.is_verified(&school));
     assert_eq!(
         client.try_payout_of(&school).err().unwrap().unwrap(),
         RegistryError::InvalidStatus
@@ -1260,7 +1260,7 @@ fn only_the_admin_can_manage_upgrades() {
 fn an_applied_upgrade_leaves_registry_state_alone() {
     let (env, client, _admin) = setup();
     let (school, payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
 
     client.propose_upgrade(&hash(&env, 9));
     env.ledger()
@@ -1289,7 +1289,7 @@ fn operator_defaults_to_registering_address_distinct_from_payout() {
 fn operator_rotation_moves_management_but_never_the_payout() {
     let (env, client, _admin) = setup();
     let (school, payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let new_operator = Address::generate(&env);
 
     client.propose_operator(&school, &new_operator);
@@ -1362,7 +1362,7 @@ fn old_operator_loses_management_after_rotation() {
     let client = InstitutionRegistryClient::new(&env, &id);
     client.initialize(&registry_admin);
     let (school, payout) = register_school(&env, &client);
-    client.verify(&school);
+    onboard(&env, &client, &school);
     let new_operator = Address::generate(&env);
     client.propose_operator(&school, &new_operator);
     client.accept_operator(&school);

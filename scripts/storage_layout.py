@@ -13,6 +13,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT = ROOT / "config" / "storage-layout.json"
+ACKNOWLEDGED = ROOT / "config" / "storage-layout-acknowledged.json"
 CONTRACTS = {
     "institution_registry": {
         "source": ROOT / "contracts" / "institution-registry" / "src" / "types.rs",
@@ -22,6 +23,14 @@ CONTRACTS = {
             "Institution": ("persistent", "Institution"),
             "Count": ("instance", "u32"),
             "InstitutionAt": ("persistent", "Address"),
+            "Version": ("instance", "String"),
+            "Cooldown": ("instance", "u64"),
+            "ReregisterAfter": ("persistent", "u64"),
+            "VerifiedCount": ("instance", "u32"),
+            "PendingUpgrade": ("instance", "PendingUpgrade"),
+            "PendingOperator": ("persistent", "Address"),
+            "Escrow": ("instance", "Address"),
+            "Reputation": ("persistent", "InstitutionReputation"),
         },
     },
     "tuition_escrow": {
@@ -34,6 +43,35 @@ CONTRACTS = {
             "Grant": ("persistent", "Grant"),
             "Term": ("persistent", "Term"),
             "BeneficiaryGrants": ("persistent", "Vec<u64>"),
+            "Version": ("instance", "String"),
+            "PendingAdmin": ("instance", "Address"),
+            "PendingUpgrade": ("instance", "PendingUpgrade"),
+            "Paused": ("instance", "bool"),
+            "ReentrancyGuard": ("temporary", "bool"),
+            "NextAmendmentId": ("instance", "u64"),
+            "NextTemplateId": ("instance", "u64"),
+            "ActiveAmendment": ("instance", "u64"),
+            "AllowedToken": ("persistent", "bool"),
+            "MultiToken": ("persistent", "bool"),
+            "Claimed": ("persistent", "i128"),
+            "TermAsset": ("persistent", "(Address, i128)"),
+            "TermStates": ("persistent", "Vec<u32>"),
+            "TermRecords": ("persistent", "Vec<TermRecord>"),
+            "Template": ("persistent", "(i128, u32)"),
+            "Schedule": ("persistent", "Vec<u64>"),
+            "Attester": ("persistent", "Address"),
+            "Dispute": ("persistent", "Dispute"),
+            "DisputeTierConfig": ("persistent", "DisputeTierConfig"),
+            "GrantSettings": ("persistent", "GrantSettings"),
+            "Amendment": ("persistent", "Amendment"),
+            "Analytics": ("persistent", "Analytics"),
+            "ArchivedGrant": ("persistent", "ArchivedGrant"),
+            "Recovery": ("persistent", "RecoveryProposal"),
+            "SponsorPortfolio": ("persistent", "SponsorPortfolio"),
+            "SponsorGrants": ("persistent", "Vec<u64>"),
+            "SponsorGrantAt": ("persistent", "u64"),
+            "SponsorGrantCount": ("persistent", "u32"),
+            "InstitutionGrants": ("persistent", "Vec<u64>"),
         },
     },
 }
@@ -92,6 +130,18 @@ def _type_definitions(source: str, contract: str) -> dict[str, dict[str, Any]]:
     return definitions
 
 
+
+# Keys the contract no longer declares, kept so a base revision that still has
+# them can be read. Their removal must also be acknowledged in
+# config/storage-layout-acknowledged.json.
+RETIRED_KEYS: dict[str, dict[str, tuple[str, str]]] = {
+    "tuition_escrow": {
+        "MultiSigConfig": ("persistent", "MultiSigConfig"),
+        "Proposal": ("persistent", "MultiSigProposal"),
+        "NextProposalId": ("instance", "u64"),
+    },
+}
+
 def _storage_keys(
     source: str,
     contract: str,
@@ -117,7 +167,11 @@ def _storage_keys(
     if len(variants) != len(data_key["variants"]):
         raise LayoutError(f"{contract}: unsupported DataKey syntax")
 
-    expected = CONTRACTS[contract]["keys"]
+    expected = dict(CONTRACTS[contract]["keys"])
+    if allow_stale_mapping:
+        # A historical revision may still declare keys the contract has since
+        # retired. Map them so the comparison can report their removal.
+        expected = {**RETIRED_KEYS.get(contract, {}), **expected}
     source_names = {name for name, _ in variants}
     unmapped = source_names - expected.keys()
     stale = expected.keys() - source_names
@@ -133,11 +187,28 @@ def _storage_keys(
         args = [part.strip() for part in arguments.split(",") if part.strip()]
         if value_type not in definitions and value_type not in {
             "Address",
+            "String",
+            "bool",
+            "i128",
             "u32",
             "u64",
+            "Vec<u32>",
             "Vec<u64>",
+            "Vec<TermRecord>",
+            "(Address, i128)",
+            "(i128, u32)",
         }:
-            raise LayoutError(f"{contract}.{name}: unknown stored value type {value_type}")
+            # A historical revision predates types the current mapping names.
+            # That is the same situation allow_stale_mapping covers for keys:
+            # the revision is read to compare against, not to validate. Record
+            # it as unresolved rather than under the current name, so a value
+            # type that genuinely changed still reads as a difference instead
+            # of being silently equated with the name it has today.
+            if not allow_stale_mapping:
+                raise LayoutError(
+                    f"{contract}.{name}: unknown stored value type {value_type}"
+                )
+            value_type = f"<absent at this revision: {value_type}>"
         keys.append(
             {
                 "variant": name,
@@ -207,6 +278,33 @@ def breaking_changes(previous: dict[str, Any], current: dict[str, Any]) -> list[
 
 
 def _read_base_snapshot(ref: str) -> dict[str, Any]:
+    """The base revision's storage layout, derived from its contract sources.
+
+    The base's committed snapshot is not used as the baseline. A snapshot is
+    only as current as the last person to regenerate it, and when one drifts
+    the comparison stops describing the contracts and starts describing the
+    drift: every change accumulated since then is reported against whoever
+    regenerates it next. The sources are ground truth and cannot drift, so
+    this reads those, and falls back to the committed snapshot only when the
+    sources cannot be read at that revision.
+    """
+    sources = {}
+    for name, configuration in CONTRACTS.items():
+        path = configuration["source"].relative_to(ROOT).as_posix()
+        try:
+            sources[name] = subprocess.run(
+                ["git", "show", f"{ref}:{path}"],
+                cwd=ROOT,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+        except subprocess.CalledProcessError:
+            sources = None
+            break
+    if sources is not None:
+        return generate_snapshot(sources, allow_stale_mapping=True)
+
     try:
         content = subprocess.run(
             ["git", "show", f"{ref}:config/storage-layout.json"],
@@ -216,25 +314,34 @@ def _read_base_snapshot(ref: str) -> dict[str, Any]:
             text=True,
         ).stdout
         return json.loads(content)
-    except subprocess.CalledProcessError:
-        sources = {}
-        for name, configuration in CONTRACTS.items():
-            path = configuration["source"].relative_to(ROOT).as_posix()
-            try:
-                sources[name] = subprocess.run(
-                    ["git", "show", f"{ref}:{path}"],
-                    cwd=ROOT,
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                ).stdout
-            except subprocess.CalledProcessError as exc:
-                raise LayoutError(
-                    f"cannot load base contract types at {ref}:{path}: {exc}"
-                ) from exc
-        return generate_snapshot(sources, allow_stale_mapping=True)
+    except subprocess.CalledProcessError as exc:
+        raise LayoutError(
+            f"cannot load base contract types or snapshot at {ref}: {exc}"
+        ) from exc
     except json.JSONDecodeError as exc:
         raise LayoutError(f"base storage snapshot at {ref} is invalid: {exc}") from exc
+
+
+def _acknowledged_changes() -> dict[str, str]:
+    """Layout changes a reviewer has accepted, as {"contract.item": reason}.
+
+    The guard reports a breaking change for anything that makes data written
+    under the old layout unreadable. Some of those are intended, and before
+    this file there was no way to say so: the check could only be red or
+    ignored, which is how it came to be ignored. An entry here is a written,
+    reviewable statement that a specific change is deliberate -- it never
+    silences a change nobody listed, and the reason travels with the diff.
+    """
+    if not ACKNOWLEDGED.exists():
+        return {}
+    data = json.loads(ACKNOWLEDGED.read_text(encoding="utf-8"))
+    entries = data.get("acknowledged", {})
+    if not isinstance(entries, dict):
+        raise LayoutError(f"{ACKNOWLEDGED.name}: 'acknowledged' must be an object")
+    for item, reason in entries.items():
+        if not isinstance(reason, str) or not reason.strip():
+            raise LayoutError(f"{ACKNOWLEDGED.name}: {item} needs a non-empty reason")
+    return entries
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -265,10 +372,21 @@ def main(argv: list[str] | None = None) -> int:
             )
         if args.base_ref:
             changes = breaking_changes(_read_base_snapshot(args.base_ref), current)
-            if changes:
+            acknowledged = _acknowledged_changes()
+            unacknowledged = [
+                change for change in changes if change.split(":", 1)[0] not in acknowledged
+            ]
+            if unacknowledged:
                 raise LayoutError(
-                    "breaking storage-layout changes detected:\n- " + "\n- ".join(changes)
+                    "breaking storage-layout changes detected:\n- "
+                    + "\n- ".join(unacknowledged)
+                    + "\n\nEach one makes data already written under the old layout "
+                    + "unreadable. If a change is intended, record it in "
+                    + f"{ACKNOWLEDGED.relative_to(ROOT).as_posix()} with the reason, "
+                    + "and say in the pull request how deployed data is migrated."
                 )
+            for change in changes:
+                print(f"acknowledged layout change: {change}")
         print("Storage layout matches the committed snapshot.")
         return 0
     except (LayoutError, OSError, json.JSONDecodeError) as exc:

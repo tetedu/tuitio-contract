@@ -1,8 +1,7 @@
 mod common;
 
 use common::*;
-use soroban_sdk::{testutils::Address as _, Address};
-use tuition_escrow::{EscrowError, Operation, TermStatus};
+use tuition_escrow::{EscrowError, TermStatus};
 
 fn sum_locked(f: &Fixture) -> i128 {
     let mut total = 0i128;
@@ -16,30 +15,26 @@ fn sum_locked(f: &Fixture) -> i128 {
 }
 
 #[test]
-fn tier3_multisig_resolution_is_blocked_by_the_circuit_breaker() {
-    let f = setup_multisig(2);
+fn tier3_resolution_is_blocked_by_the_circuit_breaker() {
+    let f = setup();
     f.configure_tiers(None, false, i128::MAX);
     let grant_id = f.create();
     f.dispute(grant_id, 0);
     f.advance(TIER1);
     f.escrow.escalate_to_admin(&f.sponsor, &grant_id, &0);
 
-    let first = f.signers.get(0).unwrap();
-    let second = f.signers.get(1).unwrap();
-    let proposal = f
-        .escrow
-        .propose_operation(&first, &Operation::ResolveDispute(grant_id, 0, true));
-    f.escrow.approve_operation(&second, &proposal);
-
-    f.propose_and_execute(Operation::Pause);
+    f.escrow.pause();
     assert_eq!(
-        typed_err(f.escrow.try_execute_operation(&second, &proposal)),
+        typed_err(f.escrow.try_resolve_tier3(&grant_id, &0, &true)),
         EscrowError::ContractPaused
     );
-    assert!(!f.escrow.get_proposal(&proposal).executed);
+    assert_eq!(
+        f.escrow.get_term(&grant_id, &0).status,
+        TermStatus::Disputed
+    );
 
-    f.propose_and_execute(Operation::Unpause);
-    f.escrow.execute_operation(&second, &proposal);
+    f.escrow.unpause();
+    f.escrow.resolve_tier3(&grant_id, &0, &true);
 
     assert_eq!(
         f.escrow.get_term(&grant_id, &0).status,
@@ -74,7 +69,7 @@ fn an_amended_dispute_window_governs_new_attestations() {
 
 #[test]
 fn an_amended_amount_flows_through_mediator_resolution() {
-    let f = setup_multisig(2);
+    let f = setup();
     f.configure_tiers(Some(f.mediator.clone()), false, i128::MAX);
     let grant_id = f.create();
 
@@ -104,45 +99,10 @@ fn an_amended_amount_flows_through_mediator_resolution() {
 }
 
 #[test]
-fn a_signer_change_invalidates_a_pending_tier3_proposal() {
-    let f = setup_multisig(2);
-    f.configure_tiers(None, false, i128::MAX);
-    let grant_id = f.create();
-    f.dispute(grant_id, 0);
-    f.advance(TIER1);
-    f.escrow.escalate_to_admin(&f.sponsor, &grant_id, &0);
-
-    let first = f.signers.get(0).unwrap();
-    let second = f.signers.get(1).unwrap();
-    let stale = f
-        .escrow
-        .propose_operation(&first, &Operation::ResolveDispute(grant_id, 0, true));
-    f.escrow.approve_operation(&second, &stale);
-
-    let new_signer = Address::generate(&f.env);
-    f.propose_and_execute(Operation::AddSigner(new_signer));
-
-    assert_eq!(
-        typed_err(f.escrow.try_execute_operation(&second, &stale)),
-        EscrowError::ProposalStale
-    );
-
-    let fresh = f
-        .escrow
-        .propose_operation(&first, &Operation::ResolveDispute(grant_id, 0, true));
-    f.escrow.approve_operation(&second, &fresh);
-    f.escrow.execute_operation(&second, &fresh);
-    assert_eq!(
-        f.escrow.get_term(&grant_id, &0).status,
-        TermStatus::Released
-    );
-}
-
-#[test]
 fn amendments_pause_and_resume_with_the_circuit_breaker() {
-    let f = setup_multisig(2);
+    let f = setup();
     let grant_id = f.create();
-    f.propose_and_execute(Operation::Pause);
+    f.escrow.pause();
 
     assert_eq!(
         typed_err(f.escrow.try_propose_amendment(
@@ -156,7 +116,7 @@ fn amendments_pause_and_resume_with_the_circuit_breaker() {
         EscrowError::ContractPaused
     );
 
-    f.propose_and_execute(Operation::Unpause);
+    f.escrow.unpause();
     let id = f.escrow.propose_amendment(
         &f.sponsor,
         &grant_id,

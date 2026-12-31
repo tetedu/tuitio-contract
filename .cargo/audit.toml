@@ -1,44 +1,37 @@
-# cargo-audit configuration, picked up by the "Dependency audit" CI job.
+# cargo-audit configuration. cargo-audit reads this file automatically, so a
+# local `cargo audit` and the "Dependency audit" job in malware-scan.yml see
+# exactly the same ignore list. Keeping the list in workflow flags instead let
+# the file and the workflow disagree, and they already had.
 #
-# CI runs `cargo audit --deny warnings`, so every advisory not listed here fails
-# the build. Everything below is a transitive dependency that soroban-sdk 27.x
-# holds at the affected version. Revisit this list on every soroban-sdk upgrade.
+# Every advisory below is a transitive dependency held at the affected version
+# by soroban-sdk 27.x, and cannot be upgraded without a breaking SDK major
+# upgrade. Each one was confirmed live against this Cargo.lock: the list
+# contains no advisory the tree does not actually raise. Revisit it on every
+# soroban-sdk upgrade, and keep it that way -- an ignore entry that no longer
+# matches anything is an ignore entry nobody will question later.
 [advisories]
 ignore = [
-    # crypto-bigint 0.5.5, via k256/p256 in soroban-env-host: timing leaks on
-    # secret integers. The host is only built for native tests, never into the
-    # contract wasm, and handles no real secrets there.
+    # paste: unmaintained. A build-time proc macro, via ark-ff in
+    # soroban-env-host; nothing of it reaches the contract wasm.
+    "RUSTSEC-2024-0436",
+
+    # crypto-bigint 0.5.5, via elliptic-curve 0.13 -> k256/p256 in
+    # soroban-env-host: timing leaks on secret integers. Fixed in >= 0.7.6,
+    # which is not semver-compatible. The host is built only for native tests,
+    # never into the contract wasm, and handles no real secrets there.
     "RUSTSEC-2026-0387",
 
-    # curve25519-dalek 4.1.3, via soroban-env-host: wrong results on the AVX-512
-    # backend. In 4.x that backend needs a nightly compiler; this repo pins
-    # stable. Native tests only, as above.
-    "RUSTSEC-2026-0620",
+    # rustix 1.1.5: unsoundness. Native test dependency only.
+    "RUSTSEC-2026-0486",
 
-    # chrono: unmaintained. An optional dependency of serde_with that is recorded
-    # in Cargo.lock but not enabled, so it is never compiled.
+    # chrono: unmaintained. An optional dependency of serde_with recorded in
+    # Cargo.lock but not enabled, so it is never compiled.
     "RUSTSEC-2026-0543",
-
-    # paste: unmaintained. Build-time proc macro, via ark-ff in soroban-env-host.
-    "RUSTSEC-2024-0436",
 
     # heapless 0.8.0, via stellar-strkey: unsoundness in Deque, IndexMap, spsc,
     # pool, BinaryHeap, SortedLinkedList, HistoryBuf and vec::IntoIter with
-    # elements whose Drop panics. stellar-strkey uses only String and Vec<u8>.
-# cargo-audit configuration. cargo-audit reads this file automatically, so a
-# local `cargo audit` and the Dependency audit job see the same list.
-#
-# Ignored advisories are transitive dependencies pinned by soroban-sdk 27.x.
-# They cannot be upgraded without a breaking Soroban SDK major upgrade. Triaged
-# 2026-12-23. Anything NOT listed here still fails the gate.
-[advisories]
-ignore = [
-    "RUSTSEC-2024-0436",
-    # crypto-bigint 0.5.5 via elliptic-curve 0.13 -> k256/p256 in soroban-env-host.
-    # Fixed in crypto-bigint >= 0.7.6, which is not semver-compatible.
-    "RUSTSEC-2026-0387",
-    "RUSTSEC-2026-0486",
-    "RUSTSEC-2026-0543",
+    # elements whose Drop panics. stellar-strkey uses only String and Vec<u8>,
+    # neither of which is affected.
     "RUSTSEC-2026-0574",
     "RUSTSEC-2026-0575",
     "RUSTSEC-2026-0576",
@@ -48,9 +41,14 @@ ignore = [
     "RUSTSEC-2026-0580",
     "RUSTSEC-2026-0581",
     "RUSTSEC-2026-0582",
-    # curve25519-dalek 4.1.3 via ed25519-dalek 2.2 in soroban-env-host.
-    # Fixed in curve25519-dalek >= 5.1.0, which is not semver-compatible.
+
+    # curve25519-dalek 4.1.3, via ed25519-dalek 2.2 in soroban-env-host: wrong
+    # results on the AVX-512 backend, which in 4.x needs a nightly compiler
+    # while this repo pins stable. Fixed in >= 5.1.0, not semver-compatible.
     "RUSTSEC-2026-0620",
+
+    # serde_json 1.0.151. Native tests and build tooling only; no contract
+    # parses untrusted JSON on chain.
     "RUSTSEC-2026-0649",
     "RUSTSEC-2026-0650",
     "RUSTSEC-2026-0659",

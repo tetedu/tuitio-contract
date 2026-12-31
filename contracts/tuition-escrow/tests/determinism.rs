@@ -98,6 +98,9 @@ fn run_lifecycle(amount_shift: i128) -> ([StorageSnapshot; 3], i128) {
     escrow.initialize(&escrow_admin, &registry_id, &WINDOW);
     // Reputation reports are only accepted from an escrow the registry knows.
     registry.set_escrow(&escrow_id);
+    // After initialize: the allowlist is admin-only and there is no admin
+    // until the escrow is initialized.
+    escrow.allow_token(&token_id);
 
     set_time(&env, 1_700_000_100);
     registry.register(

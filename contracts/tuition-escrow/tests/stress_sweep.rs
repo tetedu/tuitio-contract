@@ -87,6 +87,7 @@ fn setup() -> Fixture {
     let sac = env.register_stellar_asset_contract_v2(token_admin);
     let token_id = sac.address();
     token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &TOTAL_FUNDING);
+    escrow.allow_token(&token_id);
 
     Fixture {
         env: env.clone(),
@@ -251,7 +252,6 @@ fn sweeping_120_grants_in_batches_stays_within_mainnet_resource_limits() {
     assert_eq!(f.escrow.sweep(&settled_batch), 0);
 
     let grant_count = u128::from(GRANTS);
-    let settled_count = grant_count * u128::from(TERMS);
     let batch_count = u128::from(swept_batches);
     let settled_grants = grant_count * u128::from(TERMS);
     let create_avg_cpu = create_cpu / grant_count;

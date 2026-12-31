@@ -6,9 +6,10 @@
 
 [![CI](https://github.com/tetedu/tuitio-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/tetedu/tuitio-contract/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Network](https://img.shields.io/badge/network-Stellar%20testnet-7d00ff)](https://stellar.expert/explorer/testnet/contract/CCTZVSPMIYEA4X2Z6UP5IPIO2HBIZWHLV37OUDBV32YUCP64JNIPBCPO)
+[![Network](https://img.shields.io/badge/network-Stellar%20testnet-7d00ff)](https://stellar.expert/explorer/testnet/contract/CCJ7LTVWVJQJOHAZKJWXDM5RSTSRVUQ2VC4ANB7UWCLSHBRUMIHBBJMU)
 
-**Live demo:** <https://tuitio-frontend.vercel.app> (Stellar testnet, Freighter wallet)
+**Run it:** `./scripts/demo.sh` runs the full grant lifecycle on testnet with one command; see [How to run](#how-to-run-judges-start-here).
+**Live app:** <https://tuitio-frontend.vercel.app> (Stellar testnet, Freighter wallet)
 
 **Soroban contracts that hold a student's tuition in escrow and release it to a verified institution, one academic term at a time.**
 
@@ -69,7 +70,7 @@ Pending ──attest──▶ Attested ──(dispute window closes)──▶ Re
   reported history: timeliness of attestations, dispute rate, and completed
   grants, scored 0–1000 by `reputation()` on the registry. The registry trusts
   one escrow address, set by its admin, so no caller can submit a score.
-  before paying for a `sweep`. Each batch entrypoint accepts at most the
+- **Batches are bounded.** Each batch entrypoint accepts at most the
   configured `max_batch_size` entries (20 by default, and the hard ceiling);
   the admin can lower it with `set_max_batch_size`.
 - **Renewals clone a grant.** `clone_grant` opens a new grant with the same
@@ -139,61 +140,143 @@ sequenceDiagram
     Note over S,E: The grant becomes Completed when its final term settles
 ```
 
-## Verify in 3 minutes
+## How to run (judges start here)
 
-No toolchain required — confirm the contracts are real and live on testnet:
-
-1. **The escrow is deployed and holding state.** Open its on-chain record as
-   JSON, no JavaScript needed —
-   [api.stellar.expert/escrow](https://api.stellar.expert/explorer/testnet/contract/CDPGTHO2O7LTURTJF7L7ZZZTZCXPNABAPGVRDMBYIJ737R6O3DOPWJ34).
-   The `CDPG…` address resolves to a real contract with creation and
-   invocation history.
-2. **The registry it depends on is live too** —
-   [api.stellar.expert/registry](https://api.stellar.expert/explorer/testnet/contract/CCTZVSPMIYEA4X2Z6UP5IPIO2HBIZWHLV37OUDBV32YUCP64JNIPBCPO).
-   The escrow stores this `CCTZ…` address at initialization and cross-calls it
-   on every grant creation.
-3. **Query it live** (Stellar CLI 27+, no key needed to read):
-
-   ```bash
-   stellar contract invoke --id CCTZVSPMIYEA4X2Z6UP5IPIO2HBIZWHLV37OUDBV32YUCP64JNIPBCPO \
-     --source-account <your-key> --network testnet -- count
-   ```
-
-   returns the number of registered institutions straight from the contract.
-
-The full build-and-test path is under [Quick start](#quick-start).
-
-## Deployed on testnet
-
-| Contract | Address |
-|---|---|
-| institution-registry | `CCTZVSPMIYEA4X2Z6UP5IPIO2HBIZWHLV37OUDBV32YUCP64JNIPBCPO` |
-| tuition-escrow | `CDPGTHO2O7LTURTJF7L7ZZZTZCXPNABAPGVRDMBYIJ737R6O3DOPWJ34` |
-
-Verify them on-chain:
-
-- Raw indexer data (JSON, no JavaScript required) —
-  [registry](https://api.stellar.expert/explorer/testnet/contract/CCTZVSPMIYEA4X2Z6UP5IPIO2HBIZWHLV37OUDBV32YUCP64JNIPBCPO)
-  ·
-  [escrow](https://api.stellar.expert/explorer/testnet/contract/CDPGTHO2O7LTURTJF7L7ZZZTZCXPNABAPGVRDMBYIJ737R6O3DOPWJ34)
-- Block explorers —
-  [StellarChain registry](https://testnet.stellarchain.io/contracts/CCTZVSPMIYEA4X2Z6UP5IPIO2HBIZWHLV37OUDBV32YUCP64JNIPBCPO)
-  ·
-  [StellarChain escrow](https://testnet.stellarchain.io/contracts/CDPGTHO2O7LTURTJF7L7ZZZTZCXPNABAPGVRDMBYIJ737R6O3DOPWJ34)
-  ·
-  [StellarExpert registry](https://stellar.expert/explorer/testnet/contract/CCTZVSPMIYEA4X2Z6UP5IPIO2HBIZWHLV37OUDBV32YUCP64JNIPBCPO)
-- Or query them directly:
+**One command, real testnet transactions, no secrets, no Rust needed:**
 
 ```bash
-stellar contract invoke --id CCTZVSPMIYEA4X2Z6UP5IPIO2HBIZWHLV37OUDBV32YUCP64JNIPBCPO \
-  --source-account <your-key> --network testnet -- count
+git clone https://github.com/tetedu/tuitio-contract && cd tuitio-contract
+./scripts/demo.sh
 ```
 
-Deployments are recorded in [`deployments/`](deployments/). The authoritative
-machine-readable testnet manifest is
-[`deployments/testnet-addresses.json`](deployments/testnet-addresses.json);
-[`deployments/testnet.json`](deployments/testnet.json) is the older v0.2.0
-record kept for existing consumers.
+Requirements: the [Stellar CLI](https://developers.stellar.org/docs/tools/cli/install-cli)
+(v23 or newer), `curl`, and `sha256sum` or `shasum`. No environment variables
+are needed. It takes about 4–5 minutes, mostly waiting for testnet ledgers and
+one 30-second dispute window. It works on Linux, macOS and Git Bash on Windows.
+
+What it does, and checks after every step:
+
+1. Creates throwaway accounts (admin, school, sponsor, student, token issuer)
+   and funds them from friendbot. The keys live in a temp directory that is
+   deleted on exit.
+2. Deploys a **fresh** registry and escrow from the WASM already uploaded to
+   testnet, and prints both contract IDs.
+3. Issues TUSD, a test dollar, as a classic Stellar asset with its Stellar
+   Asset Contract, the same shape as USDC on mainnet.
+4. Onboards the school through staged KYB: register → submit documents →
+   review → verify.
+5. **Grant A, the happy path.** The sponsor locks 3 terms × 500 TUSD. The school
+   attests enrolment with an evidence hash. An early release is refused
+   (`DisputeWindowOpen`). After the window, anyone releases the term and 500
+   TUSD reaches the school. The student drops out, the sponsor cancels, and
+   the 1,000 TUSD of unearned terms comes back.
+6. **Grant B, the dispute path.** The school attests, the sponsor disputes, and
+   the admin rules for the sponsor, who gets a full refund. The escrow ends
+   holding 0.
+
+It finishes by printing every transaction hash with a stellar.expert link and
+writes `demo-receipt.json`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DISPUTE_WINDOW` | `30` | seconds a sponsor has to dispute an attestation |
+| `BUILD` | `0` | `1` builds the contracts from this checkout and deploys those bytes instead (needs Rust 1.96 + `wasm32v1-none`) |
+| `STELLAR_RPC_URL`, `STELLAR_NETWORK_PASSPHRASE`, `FRIENDBOT_URL` | testnet | point at another network, such as a local quickstart (CI does this on every PR) |
+
+**Check that the on-chain code is this source.** The deployed bytes are the
+`contract-artifacts` that CI builds on Linux with Rust 1.96 and Stellar CLI
+27.0.0. The **Reproducible build verification** job rebuilds them from source on
+every pull request and compares the result with the manifest and with the
+bytecode fetched from testnet. To reproduce it with the same toolchain:
+
+```bash
+stellar contract build --locked --out-dir out && sha256sum out/*.wasm
+# 0d9fb0c70583fb73987863b7b4e9e7a8d88df77d7ed3340d035fa1b076db1d40  out/institution_registry.wasm
+# 3eac6168f3f404675b94aaeb768c63c6f293622d29067f7b70292cfffa0d3104  out/tuition_escrow.wasm
+```
+
+Those are the WASM hashes the contracts below run
+(`stellar contract info interface --wasm-hash <hash> --network testnet` reads
+them back).
+
+### Verified run on testnet
+
+Recorded in [`deployments/demo-receipt-testnet.json`](deployments/demo-receipt-testnet.json)
+from a run on 2026-12-30:
+
+| Contract | ID |
+|---|---|
+| institution-registry | [`CD6UI6FXQ2OM23EJBJNR7ORHV7UQWDSMQNFM2X4LJAME7YP2ZJ5TOD2M`](https://stellar.expert/explorer/testnet/contract/CD6UI6FXQ2OM23EJBJNR7ORHV7UQWDSMQNFM2X4LJAME7YP2ZJ5TOD2M) |
+| tuition-escrow | [`CCV6TUWRYXAUHCGEVTNVRHKKRM3WEFNEDM7D3RLO3ZNMF43XADVMWKTD`](https://stellar.expert/explorer/testnet/contract/CCV6TUWRYXAUHCGEVTNVRHKKRM3WEFNEDM7D3RLO3ZNMF43XADVMWKTD) |
+| TUSD token (SAC) | [`CC26I4XQYEA3O2MGOLGZ4YDTC2CD47MUIKPTRDAKFC2OGBOVDBBN7KVJ`](https://stellar.expert/explorer/testnet/contract/CC26I4XQYEA3O2MGOLGZ4YDTC2CD47MUIKPTRDAKFC2OGBOVDBBN7KVJ) |
+
+| Step | Transaction |
+|---|---|
+| deploy institution-registry | [`695382d61de8…`](https://stellar.expert/explorer/testnet/tx/695382d61de8510adf031e507b58f10bfc19946a3930ed40c56521a24ed6fff4) |
+| deploy tuition-escrow | [`4ba86b50fe39…`](https://stellar.expert/explorer/testnet/tx/4ba86b50fe39b0b45154468a057f5075013c07e81617ee1c894b0c6d6639f4af) |
+| registry.initialize | [`18107aca69e8…`](https://stellar.expert/explorer/testnet/tx/18107aca69e811fc4c3c018ac4a95b30061f8b843bf3c6e8aeae5196c37953a4) |
+| escrow.initialize | [`9b7dde013d7d…`](https://stellar.expert/explorer/testnet/tx/9b7dde013d7d6da902e0eb6fe06c8097fbcffe18bdb4cf94f9845b5d34a84386) |
+| registry.set_escrow | [`f26fd8564c1a…`](https://stellar.expert/explorer/testnet/tx/f26fd8564c1a9d5bfbfbeec57f94a43ac74a4eeeba7a520eb27219ba5a07d17f) |
+| deploy TUSD asset contract | [`0710e4e667b3…`](https://stellar.expert/explorer/testnet/tx/0710e4e667b327f99865215decdb96fd583670d8281308bc6fbecfd187d68896) |
+| sponsor trusts TUSD | [`20974dc363f2…`](https://stellar.expert/explorer/testnet/tx/20974dc363f214da6371dc9170f1a50736f5f91a26956575353f2a175262e73f) |
+| school trusts TUSD | [`c4e1471cf204…`](https://stellar.expert/explorer/testnet/tx/c4e1471cf204ba0f6eb21377e9e91341970cd5bedf22a959c28a4ef4533ef897) |
+| issue 2,000 TUSD to sponsor | [`1cd8d5a342f7…`](https://stellar.expert/explorer/testnet/tx/1cd8d5a342f710e87774d2d34734a17e739a74ad85ab9afa35b72cd0d2aad180) |
+| escrow.allow_token | [`5014c587ecb8…`](https://stellar.expert/explorer/testnet/tx/5014c587ecb896643c4111304e0447c64d9bab73a4674b5c59189e168d13cbb9) |
+| registry.register | [`3649c8e15076…`](https://stellar.expert/explorer/testnet/tx/3649c8e1507655f1c4bba2111cd72638e4451d66ab773de8cdcab84847dbc8a4) |
+| registry.submit_documentation | [`5fefc5dc64a9…`](https://stellar.expert/explorer/testnet/tx/5fefc5dc64a9949784d90726976e02dd569c71c88032a261f97db00c9f52f5ad) |
+| registry.begin_verification | [`b90db411c702…`](https://stellar.expert/explorer/testnet/tx/b90db411c7027589b43148372937208590e60709d50b73adf5a2c017bb94a11c) |
+| registry.verify | [`363f5559a421…`](https://stellar.expert/explorer/testnet/tx/363f5559a4211f63ac2cccd3154ac998505bacd6760444065261d0446bc188ac) |
+| escrow.create_grant (A) | [`41039da2a67a…`](https://stellar.expert/explorer/testnet/tx/41039da2a67a58c5520c49be7aa0fdf27d9c1472f0b5febc10cf46d9d94ada33) |
+| escrow.attest_term (A, term 1) | [`fa732d6f9e16…`](https://stellar.expert/explorer/testnet/tx/fa732d6f9e165c6ee83a35956c9ca3da962d839cf9274551b505ac75baef6f07) |
+| escrow.release_term (A, term 1) | [`f0f4021ee25b…`](https://stellar.expert/explorer/testnet/tx/f0f4021ee25bced0b943ed7e717431b92ad572f11afd0f5da4041b78348a0ec2) |
+| escrow.cancel_grant (A) | [`8a284ca009fa…`](https://stellar.expert/explorer/testnet/tx/8a284ca009faf98ad67c1191e0d5ff67b2e25764e46671258fa84964cacc054c) |
+| escrow.create_grant (B) | [`1689f75f4e2a…`](https://stellar.expert/explorer/testnet/tx/1689f75f4e2af23074ca8a23ca20166c34565ff85ade945d3f84b139eae057ed) |
+| escrow.attest_term (B) | [`17bab10c5126…`](https://stellar.expert/explorer/testnet/tx/17bab10c512624dc3e472a535c0d83c4b35483e190276cd06c89d1341e4d5ed6) |
+| escrow.dispute_term (B) | [`d402e1a742c4…`](https://stellar.expert/explorer/testnet/tx/d402e1a742c44c6e3f527ea72e83c522e199011c212334e4969abcae821b350d) |
+| escrow.resolve_dispute (B, refund) | [`e7434c17f37a…`](https://stellar.expert/explorer/testnet/tx/e7434c17f37acce9a76b7bfcce53cf4ebcfce4bbb60103589f75ee0a81dc45e9) |
+
+### The app deployment
+
+The [web app](https://tuitio-frontend.vercel.app) and the
+[indexer](https://github.com/tetedu/tuitio-backend) use a long-lived instance
+built from the same WASM. It allows native XLM, so a Freighter wallet funded by
+friendbot can act as a sponsor. Its dispute window is 300 s, and it has one
+verified demo institution, `GDU4KGU64HVECQAHX47JGU54QU4TQY66GJGYAFZAYTUGHM7UTX6HUUVK`.
+
+| Contract | ID | WASM hash |
+|---|---|---|
+| institution-registry | [`CCNTDFXVFQDEEQNEAO6XVJKFZJVXJ6RWMXPGH47C6WU727QENTD2NT4X`](https://stellar.expert/explorer/testnet/contract/CCNTDFXVFQDEEQNEAO6XVJKFZJVXJ6RWMXPGH47C6WU727QENTD2NT4X) | `0d9fb0c70583fb73987863b7b4e9e7a8d88df77d7ed3340d035fa1b076db1d40` |
+| tuition-escrow | [`CCJ7LTVWVJQJOHAZKJWXDM5RSTSRVUQ2VC4ANB7UWCLSHBRUMIHBBJMU`](https://stellar.expert/explorer/testnet/contract/CCJ7LTVWVJQJOHAZKJWXDM5RSTSRVUQ2VC4ANB7UWCLSHBRUMIHBBJMU) | `3eac6168f3f404675b94aaeb768c63c6f293622d29067f7b70292cfffa0d3104` |
+
+Machine-readable: [`deployments/testnet-addresses.json`](deployments/testnet-addresses.json).
+Read it without a key:
+
+```bash
+stellar contract invoke --network testnet --id CCJ7LTVWVJQJOHAZKJWXDM5RSTSRVUQ2VC4ANB7UWCLSHBRUMIHBBJMU \
+  --source-account GDU4KGU64HVECQAHX47JGU54QU4TQY66GJGYAFZAYTUGHM7UTX6HUUVK --send no -- get_grant --grant_id 0
+```
+
+### What is finished, and what is not
+
+Honest status, as the submission rules ask:
+
+- **Done and exercised on testnet:** institution registry with staged KYB and
+  suspension, grant escrow, attestation with evidence hashes, the dispute
+  window, permissionless release and `sweep`, sponsor disputes and admin
+  resolution, cancellation refunds, and the token allowlist. All of it runs in
+  `demo.sh` and in the quickstart CI job on every pull request.
+- **Implemented and unit-tested, not in the demo:** tiered dispute escalation
+  (mediator, then admin, with a refund by default at the deadline),
+  mutual-consent amendments, scheduled (stipend) grants, term dependencies,
+  grant templates and cloning, archival, timelocked upgrades, timelocked
+  emergency recovery, and the analytics views.
+- **Not done:** no security audit (the threat model and known limitations are
+  in [`audit/`](audit/)). Mainnet is not deployed. Institution verification is
+  a manual admin decision, with no KYB provider behind it. The escrow admin is
+  a single address. For multi-party control, make it a Stellar multisig
+  account; see the note in `lib.rs`.
+- **Escrow size:** 120,711 bytes optimized, against Soroban's 131,072-byte
+  limit. CI refuses any size budget above the network limit.
 
 ## Quick start
 

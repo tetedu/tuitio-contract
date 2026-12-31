@@ -58,7 +58,6 @@ fn action_strategy() -> impl Strategy<Value = Action> {
 struct ChaosWorld {
     env: Env,
     escrow: TuitionEscrowClient<'static>,
-    registry: InstitutionRegistryClient<'static>,
     token: token::TokenClient<'static>,
     sponsor: Address,
     escrow_admin: Address,
@@ -70,7 +69,7 @@ struct ChaosWorld {
     dispute_window: u64,
 }
 
-fn world(terms_total: u32, dispute_window: Option<u64>) -> World {
+fn world(terms_total: u32, dispute_window: Option<u64>) -> ChaosWorld {
     let env = Env::default();
     env.mock_all_auths();
 
@@ -122,7 +121,6 @@ fn world(terms_total: u32, dispute_window: Option<u64>) -> World {
         env,
         escrow_address: escrow.address.clone(),
         escrow,
-        registry,
         token,
         sponsor,
         escrow_admin,
@@ -134,7 +132,82 @@ fn world(terms_total: u32, dispute_window: Option<u64>) -> World {
     }
 }
 
-impl World {
+/// The same world, but with a grant whose terms unlock on a fixed schedule
+/// instead of by attestation. Attest and dispute are always rejected on one of
+/// these, so time alone moves it: it exercises the release path against the
+/// clock rather than against the institution.
+fn scheduled_world(terms_total: u32) -> ChaosWorld {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let registry_admin = Address::generate(&env);
+    let escrow_admin = Address::generate(&env);
+    let sponsor = Address::generate(&env);
+    let beneficiary = Address::generate(&env);
+    let institution = Address::generate(&env);
+    let school_payout = Address::generate(&env);
+    let recovery_recipient = Address::generate(&env);
+    let token_admin = Address::generate(&env);
+
+    let registry_id = env.register(InstitutionRegistry, ());
+    let registry = InstitutionRegistryClient::new(&env, &registry_id);
+    registry.initialize(&registry_admin);
+
+    let escrow_id = env.register(TuitionEscrow, ());
+    let escrow = TuitionEscrowClient::new(&env, &escrow_id);
+    escrow.initialize(&escrow_admin, &registry_id, &WINDOW);
+    registry.set_escrow(&escrow_id);
+
+    let sac = env.register_stellar_asset_contract_v2(token_admin);
+    let token_id = sac.address();
+    token::StellarAssetClient::new(&env, &token_id).mint(&sponsor, &FUNDING);
+    escrow.allow_token(&token_id);
+
+    registry.register(
+        &institution,
+        &school_payout,
+        &String::from_str(&env, "Chaos School"),
+        &String::from_str(&env, "RW"),
+    );
+    registry.submit_documentation(&institution, &String::from_str(&env, "sha256:kyb-pack"));
+    registry.begin_verification(&institution);
+    registry.verify(&institution);
+
+    // Strictly ascending and starting in the future, as create_scheduled_grant
+    // requires. One window between terms keeps the unlocks far enough apart
+    // that a single PassWindow action moves at most one term.
+    let now = env.ledger().timestamp();
+    let mut unlock_times = Vec::new(&env);
+    for term in 1..=u64::from(terms_total) {
+        unlock_times.push_back(now + term * WINDOW);
+    }
+
+    let grant_id = escrow.create_scheduled_grant(
+        &sponsor,
+        &beneficiary,
+        &institution,
+        &token_id,
+        &TERM_AMOUNT,
+        &unlock_times,
+    );
+    let token = token::TokenClient::new(&env, &token_id);
+
+    ChaosWorld {
+        env,
+        escrow_address: escrow.address.clone(),
+        escrow,
+        token,
+        sponsor,
+        escrow_admin,
+        school_payout,
+        recovery_recipient,
+        grant_id,
+        terms_total,
+        dispute_window: WINDOW,
+    }
+}
+
+impl ChaosWorld {
     /// Every token is either with the sponsor, with the school, with the
     /// emergency recovery recipient, or still in escrow. Nothing is minted and
     /// nothing disappears.
@@ -237,71 +310,27 @@ impl World {
         let grant = self.escrow.get_grant(&self.grant_id);
         let index = grant.next_term.min(grant.terms_total.saturating_sub(1));
         match action {
-            Action::Create => {
-                let beneficiary = Address::generate(&self.env);
-                let terms_total = 3u32;
-                let new_grant = self.escrow.create_grant(
-                    &self.sponsor,
-                    &beneficiary,
-                    &self.institution,
-                    &self.token_id,
-                    &TERM_AMOUNT,
-                    &terms_total,
-                );
-                self.grants.push(new_grant);
-                self.terms_total_map.push(terms_total);
+            Action::Attest => {
+                let _ = self.escrow.try_attest_term(&self.grant_id, &index, &None);
             }
-            Action::Attest(idx) => {
-                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
-                    let grant = self.escrow.get_grant(&grant_id);
-                    let terms_total = self.terms_total_map[*idx % self.grants.len()];
-                    let index = grant.next_term.min(terms_total.saturating_sub(1));
-                    let _ = self.escrow.try_attest_term(&grant_id, &index);
-                }
+            Action::Release => {
+                let _ = self.escrow.try_release_term(&self.grant_id, &index);
             }
-            Action::Release(idx) => {
-                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
-                    let grant = self.escrow.get_grant(&grant_id);
-                    let terms_total = self.terms_total_map[*idx % self.grants.len()];
-                    let index = grant.next_term.min(terms_total.saturating_sub(1));
-                    let _ = self.escrow.try_release_term(&grant_id, &index);
-                }
+            Action::Dispute => {
+                let _ = self.escrow.try_dispute_term(&self.grant_id, &index);
             }
-            Action::Dispute(idx) => {
-                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
-                    let grant = self.escrow.get_grant(&grant_id);
-                    let terms_total = self.terms_total_map[*idx % self.grants.len()];
-                    let index = grant.next_term.min(terms_total.saturating_sub(1));
-                    let _ = self.escrow.try_dispute_term(&grant_id, &index);
-                }
+            Action::ResolveRelease => {
+                let _ = self
+                    .escrow
+                    .try_resolve_dispute(&self.grant_id, &index, &true);
             }
-            Action::ResolveRelease(idx) => {
-                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
-                    let grant = self.escrow.get_grant(&grant_id);
-                    let terms_total = self.terms_total_map[*idx % self.grants.len()];
-                    let index = grant.next_term.min(terms_total.saturating_sub(1));
-                    let _ = self.escrow.try_resolve_dispute(&grant_id, &index, &true);
-                }
+            Action::ResolveRefund => {
+                let _ = self
+                    .escrow
+                    .try_resolve_dispute(&self.grant_id, &index, &false);
             }
-            Action::ResolveRefund(idx) => {
-                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
-                    let grant = self.escrow.get_grant(&grant_id);
-                    let terms_total = self.terms_total_map[*idx % self.grants.len()];
-                    let index = grant.next_term.min(terms_total.saturating_sub(1));
-                    let _ = self.escrow.try_resolve_dispute(&grant_id, &index, &false);
-                }
-            }
-            Action::Cancel(idx) => {
-                if let Some(&grant_id) = self.grants.get(*idx % self.grants.len()) {
-                    let _ = self.escrow.try_cancel_grant(&grant_id);
-                }
-            }
-            Action::Sweep => {
-                let mut vec = Vec::new(&self.env);
-                for &g in &self.grants {
-                    vec.push_back(g);
-                }
-                let _ = self.escrow.try_sweep(&vec);
+            Action::Cancel => {
+                let _ = self.escrow.try_cancel_grant(&self.grant_id);
             }
             Action::ProposeRecovery => {
                 let _ = self
@@ -464,7 +493,7 @@ proptest! {
         terms_total in 1u32..4,
         actions in proptest::collection::vec(action_strategy(), 1..32),
     ) {
-        let w = world(terms_total);
+        let w = world(terms_total, None);
         for action in &actions {
             let before_proposal = w.escrow.get_recovery(&w.grant_id);
             let now = w.env.ledger().timestamp();

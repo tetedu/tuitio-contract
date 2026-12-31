@@ -477,9 +477,26 @@ def _validate_references(spec: ContractSpec) -> None:
         function_names.add(function.name)
 
 
+def _normalize_type_keys(value: Any) -> Any:
+    """Accept both spec JSON dialects.
+
+    Stellar CLI 27 writes the type of a parameter, field or tuple as ``type_``;
+    CLI 28 writes ``type``. The two are otherwise identical, so the newer
+    spelling is mapped onto the older one the parser validates.
+    """
+    if isinstance(value, dict):
+        return {
+            ("type_" if key == "type" and "type_" not in value else key): _normalize_type_keys(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_normalize_type_keys(item) for item in value]
+    return value
+
+
 def load_contract_spec(path: Path) -> ContractSpec:
     path = Path(path)
-    return parse_contract_spec(load_json(path), path.stem)
+    return parse_contract_spec(_normalize_type_keys(load_json(path)), path.stem)
 
 
 # --------------------------------------------------------------------------- #

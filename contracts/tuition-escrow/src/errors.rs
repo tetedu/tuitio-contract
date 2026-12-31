@@ -159,4 +159,12 @@ pub enum EscrowError {
     TooManyTerms = 74,
     /// An address argument is unusable, such as the escrow contract itself.
     InvalidAddress = 75,
+    /// A recovery proposal is already outstanding for this grant.
+    RecoveryAlreadyProposed = 76,
+    /// No recovery proposal is outstanding for this grant.
+    NoPendingRecovery = 77,
+    /// The recovery proposal's timelock has not yet elapsed.
+    RecoveryTimelockActive = 78,
+    /// Only the grant's sponsor or the escrow admin may veto a recovery.
+    NotRecoveryCanceller = 79,
 }
