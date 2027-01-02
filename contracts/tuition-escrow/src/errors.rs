@@ -167,4 +167,6 @@ pub enum EscrowError {
     RecoveryTimelockActive = 78,
     /// Only the grant's sponsor or the escrow admin may veto a recovery.
     NotRecoveryCanceller = 79,
+    /// No active renegotiation proposal exists for this grant.
+    RenegotiationNotFound = 80,
 }

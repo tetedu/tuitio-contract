@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address, BytesN, String};
+use soroban_sdk::{contracttype, Address, BytesN, String, Map};
 
 /// Lifecycle of a whole grant.
 ///
@@ -126,6 +126,8 @@ pub struct Grant {
     /// Predecessor grant that must be `Completed` before this grant's terms
     /// may be attested. `None` for a standalone grant.
     pub depends_on: Option<u64>,
+    /// Whether this grant automatically rolls over to a new term cycle upon completion.
+    pub recurring: bool,
 }
 
 /// Compact record of a finished grant, kept after its hot state is archived.
@@ -419,6 +421,12 @@ pub enum DataKey {
     SponsorGrants(Address),
     /// Grant ids naming an institution, in creation order.
     InstitutionGrants(Address),
+    /// Global event nonce for off-chain webhook replay detection.
+    EventNonce,
+    /// Tags attached to a grant.
+    GrantTags(u64),
+    /// Term renegotiation proposal by grant id.
+    TermRenegotiation(u64),
 }
 
 /// An upgrade the admin has proposed but not yet applied. It cannot apply
@@ -454,7 +462,7 @@ pub enum SkipReason {
 ///
 /// Statuses live in the packed bitmap under [`DataKey::TermStates`]. This
 /// record holds only the timestamps and optional proof hash, so a grant needs
-/// one metadata entry instead of one full record per term.
+    /// one metadata entry instead of one full record per term.
 #[contracttype]
 #[derive(Clone, Debug)]
 pub struct TermRecord {
@@ -496,4 +504,12 @@ pub struct RecoveryProposal {
     pub proposed_at: u64,
     /// Earliest ledger timestamp at which `execute_recovery` may run.
     pub execute_after: u64,
+}
+
+/// Term renegotiation proposal before attestation.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TermRenegotiation {
+    pub new_amount: i128,
+    pub proposed_by: Address,
 }
