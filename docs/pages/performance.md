@@ -50,6 +50,30 @@ change that unexpectedly increases work per item fails CI:
 These ceilings are not protocol limits; they are early-warning guards for
 this benchmark shape. Update them alongside the documented numbers when the
 contract intentionally changes the cost profile.
+
+## Per-entrypoint resource baseline
+
+`contracts/tuition-escrow/tests/resource_baseline.rs` measures every exported
+entrypoint once on a deterministic native fixture after
+`budget().reset_unlimited()`. The committed baseline in
+`contracts/tuition-escrow/tests/resource_baseline.tsv` records the CPU
+instructions and memory bytes for each call. Normal `cargo test` runs assert
+that:
+
+- every wasm-exported entrypoint has a benchmark scenario and baseline row;
+- no baseline row is missing or extra;
+- actual CPU instructions and memory bytes stay within 10% of the baseline.
+
+Because it is an ordinary integration test it runs in CI on every pull request.
+Native contract calls do not model wasm execution, so read the numbers as a
+relative regression guard rather than an absolute mainnet estimate.
+
+Regenerate the baseline after an intentional cost change and include the
+updated file in the same review:
+
+```bash
+UPDATE_RESOURCE_BASELINE=1 cargo test -p tuition-escrow --test resource_baseline
+```
 # Resource limits and benchmarks
 
 Soroban charges for an invocation in modelled CPU instructions, memory, and
