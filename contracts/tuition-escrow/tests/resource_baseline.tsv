@@ -1,0 +1,94 @@
+# Per-entrypoint resource baseline for tuition-escrow.
+# Columns: name\tcpu_instructions\tmem_bytes\tdescription
+# Regenerate with:
+#   UPDATE_RESOURCE_BASELINE=1 cargo test -p tuition-escrow --test resource_baseline
+name	cpu	mem	description
+accept_admin	183897	33065	Accept a pending admin handover
+active_amendment	68400	12572	Read the active amendment id for a grant
+active_grant_count	64294	10576	Read the number of active grants
+allow_token	155993	29773	Add a token to the allowlist
+analytics	72407	11475	Read aggregate escrow analytics
+apply_upgrade	212346	39325	Apply a timelocked wasm upgrade
+approve_amendment	272336	43827	Approve an amendment as a grant party
+archive	424572	68885	Archive a finished grant
+attest_term	880569	139741	Attest the next grant term
+average_time_to_release	61984	11256	Read average seconds from attestation to release
+beneficiary_grants	60271	10322	List grant ids for a beneficiary
+cancel_admin_proposal	145478	26910	Cancel a pending admin handover
+cancel_amendment	278935	50580	Cancel a pending amendment
+cancel_grant	1633957	243287	Cancel an active grant and refund remaining terms
+cancel_recovery	196440	34519	Cancel a pending emergency recovery
+cancel_upgrade	162759	29250	Cancel a pending upgrade
+clone_grant	1390627	209884	Clone an existing grant under a new sponsor
+create_dependent_grant	1481830	222687	Create a grant dependent on an earlier grant
+create_grant	1169424	201419	Create a standard grant
+create_grant_from_template	1205715	210820	Create a grant from a stored template
+create_multi_token_grant	1119079	206100	Create a grant with per-term tokens
+create_scheduled_grant	1193636	211064	Create a grant with timed unlock terms
+create_template	187855	37494	Store a reusable grant template
+dispute_term	889477	128512	Open a dispute on an attested term
+escalate_to_admin	239756	37382	Escalate an overdue dispute to tier 3
+escalate_to_mediator	241044	37462	Escalate an overdue dispute to tier 2
+execute_amendment	706271	111698	Execute a fully approved amendment
+execute_recovery	1390271	212283	Execute an elapsed emergency recovery
+extend_grant	439892	71952	Extend a grant by additional funded terms
+get_amendment	85604	14639	Read an amendment by id
+get_archived_grant	82831	13580	Read an archived grant summary
+get_attester	49947	9225	Read an institution's attester delegate
+get_config	83875	13595	Read the escrow configuration
+get_dispute	62940	11417	Read a term dispute record
+get_dispute_tiers	70858	10812	Read the dispute tier configuration
+get_grant	171124	26022	Read a grant record with derived totals
+get_grant_rate_limit	68079	10890	Read the sponsor grant rate limit config
+get_grant_settings	103927	18189	Read per-grant settings
+get_max_batch_size	80072	13183	Read the configured batch limit
+get_mediator	63359	10079	Read the configured mediator
+get_recovery	54438	10485	Read a pending recovery proposal
+get_schedule	105092	16009	Read a scheduled grant's unlock times
+get_sponsor_portfolio	86785	13097	Read a sponsor's portfolio aggregates
+get_term	133300	25247	Read one term record
+get_terms	196189	30484	Read every term record of a grant
+grants_by_institution	61731	10322	List grant ids for an institution
+grants_by_sponsor	80625	12091	Page through a sponsor's grant ids
+initialize	157083	19490	Initialize a fresh escrow contract
+is_paused	61162	10284	Read the circuit-breaker flag
+is_token_allowed	50388	8933	Check whether a token is allowed
+locked_amount	109397	16524	Read a grant's remaining locked amount
+next_amendment_id	66154	12556	Read the next amendment id
+next_grant_id	62189	11343	Read the next grant id
+pause	159956	28629	Engage the circuit breaker
+pending_admin	68023	11264	Read the pending admin address
+pending_upgrade	77364	12586	Read the pending upgrade proposal
+propose_admin	159498	28794	Propose an admin handover
+propose_amendment	328015	63319	Propose a grant amendment
+propose_recovery	299845	48810	Propose an emergency recovery
+propose_upgrade	164600	29520	Propose a wasm upgrade
+prune	171426	29200	Delete a finished grant's records without archiving
+releasable_terms	88567	15125	Count currently releasable terms
+release_partial	714824	116031	Partially release a due term
+release_term	1024911	151938	Release a due term in full
+released_term_count	61984	11256	Read the cumulative released term count
+remove_token	135868	23941	Remove a token from the allowlist
+resolve_dispute	931376	136276	Resolve a tier-1 dispute as admin
+resolve_tier1	980219	134399	Auto-resolve an overdue tier-1 dispute
+resolve_tier2	947729	139867	Resolve a tier-2 dispute as mediator
+resolve_tier3	961379	139144	Resolve a tier-3 dispute as admin
+resolve_tier3_default	908012	126808	Refund a tier-3 dispute after its deadline
+revoke_attester	116293	21655	Revoke an institution's attester
+set_attester	175450	35398	Set an institution's attester
+set_dispute_tiers	168177	28032	Replace dispute tier timeouts and outcome
+set_grant_rate_limit	162360	28733	Set the sponsor grant rate limit
+set_max_batch_size	162143	29074	Set the batch size limit
+set_mediator	188004	29448	Set or clear the mediator
+settleable	252407	34444	Filter grant ids with a settleable term
+sponsor_grant_count	54665	10218	Read a sponsor's grant count
+sweep	1021700	152023	Settle a batch of due grants
+term_counts	116286	21576	Read grouped term status counts
+total_disputed	87509	15261	Read a grant's total disputed amount
+total_locked_value	64294	10576	Read total value locked across active grants
+total_refunded	279800	29242	Read a grant's total refunded amount
+total_refunded_value	57534	11256	Read cumulative refunded value
+total_released	293170	29242	Read a grant's total released amount
+total_released_value	61984	11256	Read cumulative released value
+unpause	159659	28901	Disengage the circuit breaker
+version	60559	10284	Read the contract version string
